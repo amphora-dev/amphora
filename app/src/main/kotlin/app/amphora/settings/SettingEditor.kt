@@ -265,7 +265,7 @@ private fun TextEditor(
     context: SettingsContext,
     onSet: (String?) -> Unit,
 ) {
-    var text by rememberSaveable(item.spec.id) { mutableStateOf(item.value) }
+    var text by rememberSaveable(item.spec.id, item.value) { mutableStateOf(item.value) }
     val error = type.validate(text)
     val changed = text != item.value
     TextInput(

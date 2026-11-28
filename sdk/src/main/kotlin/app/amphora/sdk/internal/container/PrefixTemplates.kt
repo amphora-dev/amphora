@@ -38,7 +38,7 @@ internal data class TemplateRecord(
     val bytes: Long,
 ) {
     companion object {
-        const val FORMAT = 1
+        const val FORMAT = 2
     }
 }
 
@@ -120,9 +120,13 @@ internal class PrefixTemplates(
         if (!stagingTree.mkdirs()) throw IOException("cannot create $stagingTree")
         val log = File(staging, LOG)
         try {
+            // Link runtime TTF/TTC fonts before wineboot so wine.inf's relative
+            // `Fonts` entries resolve in C:\windows\Fonts (required by DirectWrite)
+            // and Wine does not record them under `External Fonts`.
+            val linkedFonts = linkFonts(stagingTree, runtime)
             initializer.initialize(stagingTree, runtime, log)
             deleteTree(File(stagingTree, SERVER_DIR))
-            val linked = linkIdenticalFiles(stagingTree, runtime.dir) + linkDirect3d(stagingTree, runtime)
+            val linked = linkedFonts + linkIdenticalFiles(stagingTree, runtime.dir) + linkDirect3d(stagingTree, runtime)
             val size = measureTree(stagingTree)
             val record =
                 TemplateRecord(
@@ -222,8 +226,36 @@ internal fun linkDirect3d(tree: File, runtime: InstalledRuntime): Int {
     return linked
 }
 
+/**
+ * Links the runtime's scalable fonts (`*.ttf`, `*.ttc`) from `share/wine/fonts`
+ * and `share/fonts` into `drive_c/windows/Fonts`. Bitmap `.fon` files stay in
+ * `share/wine/fonts` where Wine loads them per codepage. Must run before
+ * `wineboot` so `wine.inf`'s relative font entries resolve in `C:\windows\Fonts`
+ * and do not get recorded as `External Fonts`.
+ */
+internal fun linkFonts(tree: File, runtime: InstalledRuntime): Int {
+    val destDir = File(tree, "drive_c/windows/Fonts")
+    if (!destDir.isDirectory && !destDir.mkdirs()) throw IOException("cannot create $destDir")
+    var linked = 0
+    for (rel in FONT_DIRS) {
+        val dir = File(runtime.dir, rel).takeIf { it.isDirectory } ?: continue
+        val files =
+            dir.listFiles { f ->
+                f.isFile && (f.name.endsWith(".ttf", ignoreCase = true) || f.name.endsWith(".ttc", ignoreCase = true))
+            }?.sortedBy { it.name }.orEmpty()
+        for (source in files) {
+            linkTo(File(destDir, source.name), source)
+            linked++
+        }
+    }
+    return linked
+}
+
 /** Where a runtime's PE directory goes in a prefix. */
 private val D3D_DIRS = listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")
+
+/** Runtime directories holding TTF/TTC fonts to link into `C:\windows\Fonts`. */
+private val FONT_DIRS = listOf("share/wine/fonts", "share/fonts")
 
 /** Visits everything that is not a directory under [root], without following links. */
 private fun walkFiles(root: Path, visit: (Path, BasicFileAttributes) -> Unit) {

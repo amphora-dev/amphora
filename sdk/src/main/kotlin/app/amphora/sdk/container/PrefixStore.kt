@@ -36,6 +36,8 @@ public data class PrefixRecord(
     val thin: Boolean = false,
     /** Which installation of the runtime the links point into. */
     val stamp: Long = 0,
+    /** [TemplateRecord.format] the prefix was copied from. */
+    val templateFormat: Int = 0,
 ) {
     internal companion object {
         const val FILE = ".amphora/prefix.json"
@@ -93,6 +95,7 @@ public class PrefixStore internal constructor(
     private val io: CoroutineContext,
     initializer: PrefixInitializer = WineBoot(paths),
     freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
+    private val sessionBusy: suspend () -> Boolean = { false },
 ) {
     private val templates = PrefixTemplates(paths, recipe, initializer, freeSpace)
     private val builder = PrefixBuilder(paths)
@@ -124,13 +127,17 @@ public class PrefixStore internal constructor(
      */
     public suspend fun reset(id: String) {
         check(id)
-        lock.withLock { withContext(io) { moveToTrashAndDelete(paths.prefix(id), paths.trash) } }
+        lock.withLock {
+            check(!sessionBusy()) { "会话运行中，无法重建前缀" }
+            withContext(io) { moveToTrashAndDelete(paths.prefix(id), paths.trash) }
+        }
     }
 
     /** Deletes the prefix and its `C:\users`: everything the game wrote outside its own directory. */
     public suspend fun delete(id: String) {
         check(id)
         lock.withLock {
+            check(!sessionBusy()) { "会话运行中，无法删除前缀" }
             withContext(io) {
                 moveToTrashAndDelete(paths.prefix(id), paths.trash)
                 moveToTrashAndDelete(paths.userdata(id), paths.trash)
@@ -167,6 +174,7 @@ public class PrefixStore internal constructor(
                             createdAt = System.currentTimeMillis(),
                             thin = true,
                             stamp = template.stamp,
+                            templateFormat = template.format,
                         ),
                     )
                 }
@@ -205,6 +213,7 @@ public class PrefixStore internal constructor(
         record.recipe == template.recipe &&
         record.runtime == template.runtime &&
         record.stamp == template.stamp &&
+        record.templateFormat == template.format &&
         File(dir, "system.reg").isFile
 
     private fun mapDrive(prefix: File, letter: Char, target: File?) {

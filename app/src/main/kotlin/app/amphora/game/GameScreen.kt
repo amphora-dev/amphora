@@ -40,7 +40,6 @@ import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
-import app.amphora.sdk.session.LiveSession
 import app.amphora.sdk.session.SessionState
 import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
@@ -188,9 +187,13 @@ private fun GameContent(
                         )
                     }
                     Spacer(Modifier.width(12.dp))
-                    AmphoraButton("移除", {
-                        confirmRemove = true
-                    }, kind = ButtonKind.Danger, icon = Icons.Outlined.DeleteOutline)
+                    AmphoraButton(
+                        "移除",
+                        { confirmRemove = true },
+                        kind = ButtonKind.Danger,
+                        icon = Icons.Outlined.DeleteOutline,
+                        enabled = session is SessionState.Idle,
+                    )
                 }
             }
         }
@@ -292,13 +295,13 @@ private fun Hero(
                 }
                 if (layout.wide) {
                     Spacer(Modifier.height(22.dp))
-                    Actions(game, live, ready, gate::request, model, onOpenLog)
+                    Actions(game, session, ready, gate::request, model, onOpenLog)
                 }
             }
         }
         if (!layout.wide) {
             Spacer(Modifier.height(16.dp))
-            Actions(game, live, ready, gate::request, model, onOpenLog)
+            Actions(game, session, ready, gate::request, model, onOpenLog)
         }
     }
 }
@@ -307,13 +310,14 @@ private fun Hero(
 @Composable
 private fun Actions(
     game: Game,
-    live: LiveSession?,
+    session: SessionState,
     ready: Boolean,
     launch: (LaunchTarget) -> Unit,
     model: GameViewModel,
     onOpenLog: (String) -> Unit,
 ) {
     val colors = Amphora.colors
+    val live = (session as? SessionState.Live)?.session
     if (live != null && live.gameId == game.id) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AmphoraButton("回到游戏", model::resume, kind = ButtonKind.Primary, icon = Icons.Outlined.PlayArrow)
@@ -327,12 +331,13 @@ private fun Actions(
         { launch(LaunchTarget.Play(game)) },
         kind = ButtonKind.Primary,
         icon = Icons.Outlined.PlayArrow,
-        enabled = ready && live == null,
+        enabled = ready && session is SessionState.Idle,
     )
     val reason =
         when {
             !ready -> "先在游戏库装好运行时"
             live != null -> "「${live.title}」正在运行，先结束它"
+            session is SessionState.Launching -> "正在启动「${session.title}」"
             else -> null
         }
     if (reason != null) {

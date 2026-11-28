@@ -3,6 +3,8 @@ package app.amphora.sdk.internal.session
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Process
+import android.system.ErrnoException
+import android.system.Os
 import android.view.View
 import androidx.annotation.MainThread
 import app.amphora.sdk.internal.AmphoraLog
@@ -172,12 +174,22 @@ internal object SessionHost : WindowTree.Events {
                     spec.frameRate.toIntOrNull(),
                 )
             this@SessionHost.tree = tree
+            val ipcSocket =
+                "amphora-wine-${context.packageName}-${Process.myPid()}".takeIf { name ->
+                    try {
+                        Os.setenv(IPC_SOCKET_ENV, name, true)
+                        true
+                    } catch (e: ErrnoException) {
+                        AmphoraLog.w("failed to set $IPC_SOCKET_ENV", e)
+                        false
+                    }
+                }
             WineDriver.start(tree)
             stage(Stage.Launch)
 
             val process =
                 try {
-                    withContext(Dispatchers.IO) { startWine(spec) }
+                    withContext(Dispatchers.IO) { startWine(spec, ipcSocket) }
                 } catch (e: IOException) {
                     return@launch fail("无法启动 Wine：${e.message}", e)
                 }
@@ -189,12 +201,14 @@ internal object SessionHost : WindowTree.Events {
         }
     }
 
-    private fun startWine(spec: SessionSpec): java.lang.Process = ProcessBuilder(spec.argv())
+    private fun startWine(spec: SessionSpec, ipcSocket: String?): java.lang.Process = ProcessBuilder(spec.argv())
         .directory(File(spec.workingDir))
         .redirectErrorStream(true)
         .redirectOutput(ProcessBuilder.Redirect.appendTo(File(spec.logFile)))
-        .apply { environment().putAll(spec.env) }
-        .start()
+        .apply {
+            environment().putAll(spec.env)
+            if (ipcSocket != null) environment()[IPC_SOCKET_ENV] = ipcSocket
+        }.start()
 
     private suspend fun onWineExited(code: Int) {
         log?.line("wine exited with code $code")
@@ -288,6 +302,7 @@ internal object SessionHost : WindowTree.Events {
         scope.launch(writer) { records.write(record) }
     }
 
+    private const val IPC_SOCKET_ENV = "WINE_ANDROID_SOCKET"
     private const val HEARTBEAT_MS = 5_000L
     private const val EXIT_GRACE_MS = 4_000L
 }

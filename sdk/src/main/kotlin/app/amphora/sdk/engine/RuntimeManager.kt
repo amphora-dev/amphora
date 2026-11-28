@@ -38,6 +38,7 @@ public class RuntimeManager internal constructor(
     private val io: CoroutineContext,
     private val downloader: Downloader,
     private val installer: RuntimeInstaller,
+    private val sessionBusy: suspend () -> Boolean = { false },
 ) {
     public val artifact: RuntimeArtifact get() = recipe.runtime
 
@@ -46,6 +47,7 @@ public class RuntimeManager internal constructor(
 
     private val lock = Any()
     private var job: Job? = null
+    private var installing: Boolean = false
 
     /** The installed runtime, if ready. */
     public val current: InstalledRuntime? get() = (state.value as? RuntimeState.Ready)?.runtime
@@ -58,6 +60,7 @@ public class RuntimeManager internal constructor(
     public fun refresh() {
         synchronized(lock) {
             if (job?.isActive == true) return
+            installing = false
             job = scope.launch { _state.value = withContext(io) { inspect() } }
         }
     }
@@ -65,20 +68,34 @@ public class RuntimeManager internal constructor(
     /** Starts (or resumes) installing. Idempotent while running or ready. */
     public fun install() {
         synchronized(lock) {
-            if (job?.isActive == true || state.value is RuntimeState.Ready) return
-            job = scope.launch { _state.value = withContext(io) { runInstall() } }
+            if (installing || state.value is RuntimeState.Ready) return
+            val prior = job
+            installing = true
+            job = scope.launch {
+                try {
+                    prior?.join()
+                    _state.value = withContext(io) { runInstall() }
+                } finally {
+                    synchronized(lock) { installing = false }
+                }
+            }
         }
     }
 
     /** Stops an install. The partial download is kept and resumed next time. */
     public fun cancel() {
-        synchronized(lock) { job?.cancel() }
+        synchronized(lock) { if (installing) job?.cancel() }
     }
 
     /** Deletes the installed runtime and any downloads. Prefixes stay. */
     public suspend fun uninstall() {
-        synchronized(lock) { job?.cancel() }
-        job?.join()
+        check(!sessionBusy()) { "会话运行中，无法卸载运行时" }
+        val active =
+            synchronized(lock) {
+                job?.cancel()
+                job
+            }
+        active?.join()
         withContext(io) {
             runCatching { deleteTree(paths.runtimes) }.onFailure { AmphoraLog.w("uninstall runtime", it) }
             runCatching { deleteTree(paths.downloads) }

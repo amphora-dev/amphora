@@ -13,6 +13,7 @@ import app.amphora.sdk.session.LaunchResult
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.settings.SettingsCatalog
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -27,14 +28,17 @@ import kotlinx.coroutines.launch
  *     [--es args "--bench 8"] [--es set "display.frameRate=game|debug.dxvkLog=info"]
  * am start -n app.amphora/.debug.RunActivity --es end 1
  * am start -n app.amphora/.debug.RunActivity --es remove /sdcard/…/Game.exe
+ * am start -n app.amphora/.debug.RunActivity --es install 1
  * ```
  *
  * `exe` is added to the library when it is not there. `args` and `set`
  * replace all of the game's own settings, so a run does not depend on what an
  * earlier one left behind. A session that is still running is ended first.
  * `remove` takes the game out of the library again, with its prefix and
- * settings (the exe stays). The outcome is one line in the system log under
- * [TAG]: `started <id>`, `ended`, `removed`, or `failed: <why>`.
+ * settings (the exe stays). `install` downloads (or resumes) and installs the
+ * recipe's runtime if it is not already ready. The outcome is one line in the
+ * system log under [TAG]: `started <id>`, `ended`, `removed`, `installed`, or
+ * `failed: <why>`.
  */
 class RunActivity : ComponentActivity() {
     private var finishOnStop = false
@@ -49,11 +53,14 @@ class RunActivity : ComponentActivity() {
                     sdk.sessions.end()
                     when {
                         intent.hasExtra("end") -> "ended"
+                        intent.hasExtra("install") -> installRuntime(sdk)
                         intent.hasExtra("remove") -> remove(sdk)
                         else -> run(sdk)
                     }
                 } catch (e: IllegalStateException) {
                     "failed: ${e.message}"
+                } catch (e: IOException) {
+                    "failed: ${e.message ?: e.javaClass.simpleName}"
                 }
             Log.i(TAG, outcome)
             // Finishing while SessionActivity's new-task transition is still in flight can
@@ -94,6 +101,21 @@ class RunActivity : ComponentActivity() {
             is LaunchResult.Busy -> "failed: ${result.session.title} is still running"
             LaunchResult.RuntimeNotReady -> "failed: the runtime is not installed"
             is LaunchResult.Failed -> "failed: ${result.message}"
+        }
+    }
+
+    private suspend fun installRuntime(sdk: AmphoraSdk): String {
+        val before = sdk.runtime.state.first { it !is RuntimeState.Checking }
+        if (before is RuntimeState.Ready) return "installed"
+        sdk.runtime.install()
+        val done =
+            sdk.runtime.state.first { state ->
+                state !== before && (state is RuntimeState.Ready || state is RuntimeState.Failed)
+            }
+        return when (done) {
+            is RuntimeState.Ready -> "installed"
+            is RuntimeState.Failed -> "failed: ${done.error}"
+            else -> error("unexpected runtime state: $done")
         }
     }
 

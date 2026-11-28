@@ -36,6 +36,7 @@ public class GameLibrary internal constructor(
     private val paths: AmphoraPaths,
     private val io: CoroutineContext,
     scope: CoroutineScope,
+    private val sessionBusy: suspend () -> Boolean = { false },
     /** Called with the removed game and the games that remain. */
     private val onRemoved: suspend (Game, List<Game>) -> Unit,
 ) {
@@ -115,7 +116,9 @@ public class GameLibrary internal constructor(
      * Returns why it failed, or null.
      */
     public suspend fun remove(id: String): String? {
+        load()
         val game = find(id) ?: return null
+        if (sessionBusy()) return "会话运行中，无法移除游戏"
         return guarded("remove $id") {
             mutate { games -> games.filterNot { it.id == id } }
             onRemoved(game, _games.value.orEmpty())
@@ -127,6 +130,7 @@ public class GameLibrary internal constructor(
      * updated. Returns why it failed, or null.
      */
     public suspend fun refresh(id: String): String? {
+        load()
         val game = find(id) ?: return null
         val exe = File(game.exePath)
         if (!exe.isFile) return "找不到 ${exe.path}"
@@ -158,6 +162,9 @@ public class GameLibrary internal constructor(
         block()
         null
     } catch (e: IOException) {
+        AmphoraLog.e("library: $what failed", e)
+        e.message ?: e.javaClass.simpleName
+    } catch (e: IllegalStateException) {
         AmphoraLog.e("library: $what failed", e)
         e.message ?: e.javaClass.simpleName
     }

@@ -155,4 +155,72 @@ class SettingsCatalogTest {
             assertEquals(item.spec.id, expected, item.availability)
         }
     }
+
+    @Test
+    fun `every available setting that can be changed produces an effect`() {
+        val sampleTextValues =
+            mapOf(
+                SettingsCatalog.RESOLUTION_CUSTOM to "1000x600",
+                SettingsCatalog.STEAM_APP_ID to "440",
+                SettingsCatalog.DLL_OVERRIDES to "xinput1_3=b",
+                SettingsCatalog.ARGS to "-windowed",
+                SettingsCatalog.ENV to "FOO=1",
+                SettingsCatalog.WINE_LOG_CUSTOM to "+seh",
+                "debug.turnip" to "noconform",
+            )
+        val components = Component.entries.toSet()
+
+        fun buildWith(global: Map<String, String>, game: Map<String, String>): EffectiveConfig {
+            val withLocale = if ("wine.locale" in global) global else global + ("wine.locale" to "en_US")
+            val resolved = SettingsResolver.resolve(all, components, withLocale, GameLayer("g1", game, emptyList()))
+            return EffectiveConfig.build(resolved, emptyMap(), detectedAppId = null, engineDlls = emptyMap())
+        }
+
+        val baseline = buildWith(emptyMap(), emptyMap())
+        for (spec in all) {
+            if (spec.planned != null) continue
+            val candidates =
+                when (val type = spec.type) {
+                    is SettingType.Choice ->
+                        type.options.filter { it.available && it.key != spec.default }.map { it.key }
+                    SettingType.Toggle -> listOf(
+                        if (spec.default ==
+                            SettingType.Toggle.ON
+                        ) {
+                            SettingType.Toggle.OFF
+                        } else {
+                            SettingType.Toggle.ON
+                        },
+                    )
+                    is SettingType.Text -> {
+                        val sample = sampleTextValues[spec.id]
+                        assertNotNull("${spec.id}: add a sample value to test its effect", sample)
+                        assertNull("${spec.id}: sample '$sample' invalid", type.validate(sample!!))
+                        listOf(sample)
+                    }
+                }
+            if (candidates.isEmpty()) continue
+            val parent = spec.visibleWhen?.let { (id, v) -> mapOf(id to v) }.orEmpty()
+            val parentGlobal = parent.filterKeys { SettingsCatalog[it]!!.scope.global }
+            val parentGame = parent.filterKeys { SettingsCatalog[it]!!.scope.game }
+            val base = if (parent.isEmpty()) baseline else buildWith(parentGlobal, parentGame)
+            val changed =
+                candidates.any { value ->
+                    val global = if (spec.scope.global) parentGlobal + (spec.id to value) else parentGlobal
+                    val game = if (!spec.scope.global) parentGame + (spec.id to value) else parentGame
+                    buildWith(global, game) != base
+                }
+            assertTrue("${spec.id}: available setting has selectable values $candidates but no effect", changed)
+        }
+    }
+
+    @Test
+    fun `steamAppId rejects zero`() {
+        val spec = SettingsCatalog[SettingsCatalog.STEAM_APP_ID]!!
+        assertNotNull(spec.type.validate("0"))
+        assertNotNull(spec.type.validate("000"))
+        assertNull(spec.type.validate("440"))
+        assertNull(spec.type.validate("none"))
+        assertNull(spec.type.validate(""))
+    }
 }

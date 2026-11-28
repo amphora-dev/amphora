@@ -37,7 +37,7 @@ public enum class SettingGroup(public val title: String, public val tag: String,
     Windows("Windows 环境", "WINE", "游戏身份、版本、语言、DLL 与逃生口"),
     AudioInput("音频与输入", "I/O", "音频缓冲与触控方式"),
     Storage("存储与缓存", "STORAGE", "着色器缓存、FEX 代码缓存、盘符"),
-    Debug("调试", "DEBUG", "日志与驱动对比"),
+    Debug("调试", "DEBUG", "日志与驱动调试"),
 }
 
 /** Basic is shown, advanced is folded, developer needs developer mode (13 §1). */

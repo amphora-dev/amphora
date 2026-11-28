@@ -57,6 +57,7 @@ public class SessionController internal constructor(
     private val logs: LogStore,
     scope: CoroutineScope,
     private val io: CoroutineContext,
+    private val isAlive: (Int) -> Boolean = { pid -> SessionProcess.alive(pid, context.packageName) },
 ) {
     private val records = SessionRecords(paths.currentSession)
     private val lock = Mutex()
@@ -65,17 +66,18 @@ public class SessionController internal constructor(
     private val last = MutableStateFlow<EndedSession?>(null)
     private val live = MutableStateFlow<LiveSession?>(null)
 
-    private val polled =
+    private val ticker =
         flow {
+            emit(Unit)
             while (currentCoroutineContext().isActive) {
-                emit(observe())
+                observe()
                 delay(if (live.value != null) POLL_LIVE_MS else POLL_IDLE_MS)
             }
         }
 
     /** Polls only while someone is watching. */
     public val state: StateFlow<SessionState> =
-        combine(polled, launching, ending, last) { session, starting, isEnding, ended ->
+        combine(live, launching, ending, last, ticker) { session, starting, isEnding, ended, _ ->
             when {
                 session != null ->
                     SessionState.Live(if (isEnding) session.copy(phase = SessionPhase.Ending) else session)
@@ -83,6 +85,9 @@ public class SessionController internal constructor(
                 else -> SessionState.Idle(ended)
             }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), SessionState.Idle(null))
+
+    /** True while a session is starting, running, or ending. */
+    internal suspend fun isBusy(): Boolean = launching.value != null || ending.value || observe() != null
 
     /** What [launch] would run for [target]; null until the runtime is installed. */
     public suspend fun preview(target: LaunchTarget): LaunchPreview? {
@@ -153,7 +158,7 @@ public class SessionController internal constructor(
         val session =
             withContext(io) {
                 val record = records.read() ?: return@withContext null
-                if (SessionProcess.alive(record.pid, context.packageName)) return@withContext record.toLive()
+                if (isAlive(record.pid)) return@withContext record.toLive()
                 finalize(record)
                 null
             }
@@ -243,10 +248,10 @@ public class SessionController internal constructor(
     private suspend fun waitForExit(pid: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (!SessionProcess.alive(pid, context.packageName)) return true
+            if (!isAlive(pid)) return true
             delay(100)
         }
-        return !SessionProcess.alive(pid, context.packageName)
+        return !isAlive(pid)
     }
 
     private fun SessionRecord.toLive(): LiveSession = LiveSession(

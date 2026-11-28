@@ -47,14 +47,22 @@ public class AmphoraSdk private constructor(context: Context) {
     public val recipe: Recipe = loadRecipe(app)
 
     public val runtime: RuntimeManager =
-        RuntimeManager(recipe, paths, scope, io, Downloader(userAgent(app), io), RuntimeInstaller(paths.runtimes))
+        RuntimeManager(
+            recipe = recipe,
+            paths = paths,
+            scope = scope,
+            io = io,
+            downloader = Downloader(userAgent(app), io),
+            installer = RuntimeInstaller(paths.runtimes),
+            sessionBusy = { sessions.isBusy() },
+        )
 
     public val settings: SettingsRepository = SettingsRepository(SettingsStore(paths, io), recipe)
 
-    public val prefixes: PrefixStore = PrefixStore(paths, recipe, io)
+    public val prefixes: PrefixStore = PrefixStore(paths, recipe, io, sessionBusy = { sessions.isBusy() })
 
     public val library: GameLibrary =
-        GameLibrary(paths, io, scope) { game, remaining ->
+        GameLibrary(paths, io, scope, sessionBusy = { sessions.isBusy() }) { game, remaining ->
             settings.forget(game.id)
             val shared = game.prefixId == Game.DEFAULT_PREFIX || remaining.any { it.prefixId == game.prefixId }
             if (!shared) prefixes.delete(game.prefixId)

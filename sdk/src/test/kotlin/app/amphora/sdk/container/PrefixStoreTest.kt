@@ -11,7 +11,9 @@ import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrefixInitializer
 import app.amphora.sdk.internal.container.PrepareStep
+import app.amphora.sdk.internal.container.TemplateRecord
 import app.amphora.sdk.internal.container.linkDirect3d
+import app.amphora.sdk.internal.container.linkFonts
 import app.amphora.sdk.internal.container.linkIdenticalFiles
 import java.io.File
 import java.io.IOException
@@ -70,8 +72,55 @@ class PrefixStoreTest {
         val info = store.template()!!
         assertEquals("test", info.recipe)
         assertEquals(RUNTIME, info.runtime)
-        assertEquals(SYSTEM_FILES.size + 2, info.links)
+        assertEquals(SYSTEM_FILES.size + FONT_FILES.size + 2, info.links)
         assertEquals(5, info.files)
+    }
+
+    @Test
+    fun `fonts from share fonts and share wine fonts are linked before wineboot, skipping fon`() = runTest {
+        val store = store()
+        val dir = store.prepare("g1", runtime, gameDir)
+
+        assertEquals(
+            "fonts must be linked before wineboot runs",
+            setOf("arial.ttf", "tahoma.ttf"),
+            wine.fontsAtInit,
+        )
+        val tree = File(paths.template("test"), "tree")
+        for (root in listOf(tree, dir)) {
+            for ((path, source) in FONT_FILES) {
+                val file = File(root, path)
+                assertTrue(path, Files.isSymbolicLink(file.toPath()))
+                assertEquals(path, File(runtime.dir, source).canonicalFile, file.canonicalFile)
+                assertFalse("$path is a relative link", Files.readSymbolicLink(file.toPath()).isAbsolute)
+            }
+            assertFalse("bitmap .fon files are not linked", File(root, "drive_c/windows/Fonts/vgasys.fon").exists())
+        }
+    }
+
+    @Test
+    fun `a runtime without share fonts still links Wine's own fonts`() {
+        File(runtime.dir, "share/fonts").deleteRecursively()
+        val tree = temp.newFolder("tree")
+        assertEquals(1, linkFonts(tree, runtime))
+        assertTrue(Files.isSymbolicLink(File(tree, "drive_c/windows/Fonts/tahoma.ttf").toPath()))
+        assertFalse(File(tree, "drive_c/windows/Fonts/vgasys.fon").exists())
+    }
+
+    @Test
+    fun `a prefix from an older template format is stale and rebuilt`() = runTest {
+        val store = store()
+        val dir = store.prepare("g1", runtime, gameDir)
+        val old =
+            AmphoraJson.decodeFromString(PrefixRecord.serializer(), File(dir, PrefixRecord.FILE).readText())
+                .copy(templateFormat = TemplateRecord.FORMAT - 1)
+        File(dir, PrefixRecord.FILE).writeText(AmphoraJson.encodeToString(PrefixRecord.serializer(), old))
+
+        assertTrue(store.info("g1").stale)
+        store.prepare("g1", runtime, gameDir)
+        assertFalse(store.info("g1").stale)
+        val rebuilt = AmphoraJson.decodeFromString(PrefixRecord.serializer(), File(dir, PrefixRecord.FILE).readText())
+        assertEquals(TemplateRecord.FORMAT, rebuilt.templateFormat)
     }
 
     @Test
@@ -297,8 +346,8 @@ class PrefixStoreTest {
         assertTrue(after.initialized)
         assertFalse(after.stale)
         assertEquals("registry, timestamp, win.ini and the record", 6, after.files)
-        // System files, C:, Z:, D: and users.
-        assertEquals(SYSTEM_FILES.size + 4, after.links)
+        // System files, fonts, C:, Z:, D: and users.
+        assertEquals(SYSTEM_FILES.size + FONT_FILES.size + 4, after.links)
         assertEquals(paths.userdata("g1"), after.userdata)
         assertEquals(1, after.userdataFiles)
         assertEquals(7L, after.userdataBytes)
@@ -394,12 +443,32 @@ class PrefixStoreTest {
         assertThrows(IOException::class.java) { linkDirect3d(tree, broken) }
     }
 
+    @Test
+    fun `reset and delete are refused while a session is busy`() {
+        var busy = false
+        val store =
+            PrefixStore(paths, recipe("test", RUNTIME), EmptyCoroutineContext, wine, { Long.MAX_VALUE }) { busy }
+        runBlockingPrepare(store, "g1")
+        File(paths.userdata("g1"), "save.dat").apply { parentFile!!.mkdirs() }.writeText("ok")
+
+        busy = true
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.reset("g1") } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { store.delete("g1") } }
+        assertTrue(File(paths.prefix("g1"), "system.reg").isFile)
+        assertTrue(File(paths.userdata("g1"), "save.dat").isFile)
+
+        busy = false
+        runBlocking { store.delete("g1") }
+        assertFalse(paths.prefix("g1").exists())
+        assertFalse(paths.userdata("g1").exists())
+    }
+
     private fun runBlockingPrepare(store: PrefixStore, id: String = "default") {
         runBlocking { store.prepare(id, runtime, null) }
     }
 
     private fun store(recipe: Recipe = recipe("test", RUNTIME), freeSpace: Long = Long.MAX_VALUE) =
-        PrefixStore(paths, recipe, EmptyCoroutineContext, wine) { freeSpace }
+        PrefixStore(paths, recipe, EmptyCoroutineContext, wine, freeSpace = { freeSpace })
 
     private fun recipe(id: String, runtime: String) = Recipe(
         format = Recipe.FORMAT,
@@ -411,7 +480,10 @@ class PrefixStoreTest {
     /** A runtime tree with a few system files of distinct content. */
     private fun installRuntime(name: String): InstalledRuntime {
         val dir = paths.runtime(name)
-        for (source in SYSTEM_FILES.values.toSet() + "lib/wine/i386-windows/kernel32.dll") {
+        for (
+        source in SYSTEM_FILES.values.toSet() + FONT_FILES.values +
+            listOf("lib/wine/i386-windows/kernel32.dll", "share/wine/fonts/vgasys.fon")
+        ) {
             File(dir, source).apply { parentFile!!.mkdirs() }.writeText("$name:$source")
         }
         File(dir, "share/wine/wine.inf").apply { parentFile!!.mkdirs() }.writeText("[Version]")
@@ -435,9 +507,16 @@ class PrefixStoreTest {
     private class FakeWine : PrefixInitializer {
         var runs = 0
         var failure: String? = null
+        var fontsAtInit: Set<String> = emptySet()
 
         override suspend fun initialize(prefix: File, runtime: InstalledRuntime, log: File) {
             runs++
+            fontsAtInit =
+                File(prefix, "drive_c/windows/Fonts")
+                    .listFiles()
+                    ?.filter { Files.isSymbolicLink(it.toPath()) }
+                    ?.mapTo(HashSet()) { it.name }
+                    .orEmpty()
             log.writeText("wine output")
             failure?.let { throw IOException(it) }
             for ((path, source) in SYSTEM_FILES) {
@@ -470,6 +549,13 @@ class PrefixStoreTest {
                 "drive_c/windows/system32/l_intl.nls" to "share/wine/nls/l_intl.nls",
                 "drive_c/windows/winsxs/arm64_common-controls/comctl32.dll" to
                     "lib/wine/aarch64-windows/comctl32_v6.dll",
+            )
+
+        /** Prefix path → the runtime font linked before wineboot. */
+        val FONT_FILES =
+            mapOf(
+                "drive_c/windows/Fonts/arial.ttf" to "share/fonts/arial.ttf",
+                "drive_c/windows/Fonts/tahoma.ttf" to "share/wine/fonts/tahoma.ttf",
             )
     }
 }

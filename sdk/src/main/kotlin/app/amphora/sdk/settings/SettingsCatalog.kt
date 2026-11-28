@@ -196,7 +196,13 @@ public object SettingsCatalog {
                 id = "d3d.d3d11",
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("dxvk" to "DXVK", "wined3d" to "WineD3D"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("dxvk", "DXVK"),
+                        ChoiceOption("wined3d", "WineD3D", "需要 OpenGL（Zink），暂未构建", available = false),
+                    ),
+                ),
                 default = "dxvk",
                 scope = SettingScope.Both,
                 doc =
@@ -218,7 +224,13 @@ public object SettingsCatalog {
                 id = "d3d.d3d8",
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("dxvk" to "DXVK", "wined3d" to "WineD3D"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("dxvk", "DXVK"),
+                        ChoiceOption("wined3d", "WineD3D", "需要 OpenGL（Zink），暂未构建", available = false),
+                    ),
+                ),
                 default = "dxvk",
                 scope = SettingScope.Both,
                 doc =
@@ -276,6 +288,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("dxvk.conf：d3d9.samplerAnisotropy、d3d11.samplerAnisotropy"),
                 requires = Component.Dxvk,
+                planned = "待接入 dxvk.conf 生成",
             ),
         )
         add(
@@ -294,6 +307,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("dxvk.conf：dxgi.maxFrameLatency、d3d9.maxFrameLatency"),
                 requires = Component.Dxvk,
+                planned = "待接入 dxvk.conf 生成",
             ),
         )
         add(
@@ -313,6 +327,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("dxvk.conf：dxgi.customVendorId / customDeviceId"),
                 requires = Component.Dxvk,
+                planned = "待接入 dxvk.conf 生成",
             ),
         )
         add(
@@ -332,6 +347,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("dxvk.conf：dxgi.maxDeviceMemory、dxgi.maxSharedMemory"),
                 requires = Component.Dxvk,
+                planned = "待接入 dxvk.conf 生成",
             ),
         )
         add(
@@ -420,6 +436,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("Mesa WGL（opengl32）"),
                 requires = Component.Mesa,
+                planned = "待构建 OpenGL（Zink）",
             ),
         )
         add(
@@ -438,6 +455,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("MESA_EXTENSION_MAX_YEAR=2003"),
                 requires = Component.Mesa,
+                planned = "待构建 OpenGL（Zink）",
                 effect = { if (it == ON) env("MESA_EXTENSION_MAX_YEAR", "2003") },
             ),
         )
@@ -465,6 +483,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("MESA_GL_VERSION_OVERRIDE"),
                 requires = Component.Mesa,
+                planned = "待构建 OpenGL（Zink）",
                 effect = { if (it.isNotEmpty()) env("MESA_GL_VERSION_OVERRIDE", it) },
             ),
         )
@@ -562,12 +581,11 @@ public object SettingsCatalog {
                 SettingType.Text(
                     "自动（steam_appid.txt）",
                     check = { v ->
-                        if (v.isEmpty() || v == "none" ||
-                            v.all(Char::isDigit) && v.length <= 10
-                        ) {
+                        val positiveId = v.all(Char::isDigit) && v.length <= 10 && (v.toLongOrNull() ?: 0L) > 0L
+                        if (v.isEmpty() || v == "none" || positiveId) {
                             null
                         } else {
-                            "填数字，或 none"
+                            "填正整数，或 none"
                         }
                     },
                 ),
@@ -623,9 +641,9 @@ public object SettingsCatalog {
                     summary = "决定老游戏 ANSI 文本的代码页和字体替换。",
                     rationale =
                     "日文、中文老游戏乱码多半是它。自动：跟随系统语言，不在列表里的用英语。" +
-                        "Bionic 的 setlocale 总是返回 C.UTF-8，代码页还要写进注册表（计划中）。",
+                        "Wine 的 ntdll 会按 LC_ALL 算出代码页与区域，并自动更新前缀注册表与字体链接。",
                 ),
-                targets = listOf("LC_ALL", "LANG", "注册表 ACP / OEMCP / LCID（计划中）"),
+                targets = listOf("LC_ALL", "LANG"),
                 effect = {
                     val locale = if (it == "auto") systemLocale() else it
                     env("LC_ALL", "$locale.UTF-8")
@@ -819,6 +837,7 @@ public object SettingsCatalog {
                 ),
                 targets = listOf("音频后端参数"),
                 requires = Component.Audio,
+                planned = "待接入音频后端",
             ),
         )
         add(
@@ -860,10 +879,10 @@ public object SettingsCatalog {
                 doc =
                 SettingDoc(
                     title = "着色器缓存上限",
-                    summary = "每个游戏的着色器缓存最多占多少空间。",
-                    rationale = "每个游戏单独目录，互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧。",
+                    summary = "Mesa 着色器缓存最多占多少空间。",
+                    rationale = "Steam 允许每游戏约 5 GB，手机存储更紧；按游戏独立缓存目录在 M5 接入。",
                 ),
-                targets = listOf("MESA_SHADER_CACHE_DIR", "MESA_SHADER_CACHE_MAX_SIZE", "vkd3d-proton 缓存路径"),
+                targets = listOf("MESA_SHADER_CACHE_MAX_SIZE", "MESA_SHADER_CACHE_DIR / vkd3d 缓存路径（计划中）"),
                 requires = Component.Mesa,
                 effect = { env("MESA_SHADER_CACHE_MAX_SIZE", "${it}M") },
             ),

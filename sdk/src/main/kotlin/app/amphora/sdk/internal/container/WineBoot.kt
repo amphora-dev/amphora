@@ -31,6 +31,10 @@ internal class WineBoot(private val paths: AmphoraPaths) : PrefixInitializer {
                     // Menu entries and file associations mean nothing here.
                     "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
                     "WINEDEBUG" to "fixme-all",
+                    // Keep the shared template independent of the device locale;
+                    // sessions apply the effective locale via LC_ALL / LANG.
+                    "LC_ALL" to "en_US.UTF-8",
+                    "LANG" to "en_US.UTF-8",
                 )
         try {
             val boot = run(listOf(SessionSpec.LINKER, runtime.loader.path, "wineboot.exe", "--init"), prefix, env, log)

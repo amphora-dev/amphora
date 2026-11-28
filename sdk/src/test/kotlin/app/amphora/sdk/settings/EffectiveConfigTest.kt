@@ -96,17 +96,14 @@ class EffectiveConfigTest {
         val engine = mapOf("d3d11" to "n", "d3d12" to "n")
         val config =
             build(
-                global = mapOf("d3d.d3d11" to "wined3d"),
+                game = mapOf("wine.hideD3d11" to "on"),
                 components = setOf(Component.Wine, Component.Dxvk),
                 engineDlls = engine,
             )
         assertEquals(
             listOf(
-                ConfigEntry("d3d11", "b", "d3d.d3d11"),
+                ConfigEntry("d3d11", "", "wine.hideD3d11"),
                 ConfigEntry("d3d12", "n", ConfigEntry.ENGINE),
-                ConfigEntry("d3d9", "b", "d3d.d3d11"),
-                ConfigEntry("d3d10core", "b", "d3d.d3d11"),
-                ConfigEntry("dxgi", "b", "d3d.d3d11"),
             ),
             config.dllOverrides,
         )
@@ -152,17 +149,14 @@ class EffectiveConfigTest {
 
     @Test
     fun `settings the recipe cannot apply are listed as inactive when changed`() {
-        val withoutDxvk = build(global = mapOf("d3d.d3d11" to "wined3d", "display.hud" to "fps"))
-        assertEquals(listOf("display.hud", "d3d.d3d11"), withoutDxvk.inactive.map { it.spec.id })
-        assertEquals(emptyList<ConfigEntry>(), withoutDxvk.dllOverrides)
+        val withoutVkd3d = build(global = mapOf("display.hud" to "fps"), game = mapOf("d3d12.featureLevel" to "12_0"))
+        assertEquals(listOf("display.hud", "d3d12.featureLevel"), withoutVkd3d.inactive.map { it.spec.id })
+        assertNull(withoutVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
 
-        val withDxvk =
-            build(global = mapOf("d3d.d3d11" to "wined3d"), components = setOf(Component.Wine, Component.Dxvk))
-        assertEquals(emptyList<ResolvedSetting>(), withDxvk.inactive)
-        assertEquals(
-            listOf("d3d9", "d3d10core", "d3d11", "dxgi").map { ConfigEntry(it, "b", "d3d.d3d11") },
-            withDxvk.dllOverrides,
-        )
+        val withVkd3d =
+            build(game = mapOf("d3d12.featureLevel" to "12_0"), components = setOf(Component.Wine, Component.Vkd3d))
+        assertEquals(emptyList<ResolvedSetting>(), withVkd3d.inactive)
+        assertEquals("12_0", withVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
     }
 
     @Test

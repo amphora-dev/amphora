@@ -96,6 +96,28 @@ class GameLibraryTest {
         assertEquals(1, library.games.value?.size)
     }
 
+    @Test
+    fun `remove is refused while a session is busy`() = runTest {
+        val dir = temp.newFolder("busy")
+        val exe = File(dir, "Game.exe").apply { writeBytes(pe()) }
+        var busy = true
+        val library =
+            GameLibrary(
+                AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null),
+                EmptyCoroutineContext,
+                backgroundScope,
+                sessionBusy = { busy },
+            ) { _, _ -> }
+
+        val added = library.add(exe) as AddResult.Added
+        assertEquals("会话运行中，无法移除游戏", library.remove(added.game.id))
+        assertEquals(1, library.games.value?.size)
+
+        busy = false
+        assertNull(library.remove(added.game.id))
+        assertEquals(0, library.games.value?.size)
+    }
+
     private fun library(scope: CoroutineScope) = GameLibrary(
         AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null),
         EmptyCoroutineContext,
