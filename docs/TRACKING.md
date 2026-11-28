@@ -27,6 +27,7 @@
 | wineandroid | Twaik Yont 的拆进程系列 34 个 + Rémi Bernon 1 个 + 旧仓库对 Proton win32u ABI 的 5 个适配；旧仓库的 Box64 / WSI 改动全部没带（D5、D14） | 全部干净 cherry-pick |
 | 键盘输入 | 桌面窗口建好时把它所在的桌面设成输入桌面（`280718371b09`）。键盘事件不带窗口，wineserver 把它排到窗口站的输入桌面，也就是窗口站里第一个建的桌面，不是 explorer 给视图建的 `shell`；鼠标事件带窗口，会顺带切过来 | 不修则程序启动后要先点一下才能打字 |
 | 薄前缀 | wineserver `open_fd()` 写时复制（`WINE_COW_STORE`）；`SetFileAttributesW` 按 Windows 的做法带 `FILE_WRITE_ATTRIBUTES` 打开 | 后者不改的话，改属性会经链接改到仓库文件的权限和 xattr |
+| 补丁（M3 图形） | `wineandroid` 交换链 + Turnip HAL 加载 + 帧率控制（`2421d241e4`..`061cda5ec2`）；win32u 1.0 实例下用 `vkGetPhysicalDeviceProperties2KHR`（`770268ec7a`）；按 `AHardwareBuffer_isSupported()` 过滤 Vulkan surface 格式，避免不支持 10-bit `R10G10B10A2` gralloc 的驱动建交换链失败（`5f55868172`） | 见里程碑 3 |
 
 WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入：里面的 esync、关 fsync、写死盘符、FLS 回调绕过等是混在一起的；以上只按编译错误和设备上的实际失败逐个加。
 
@@ -34,7 +35,8 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 - 桌面尺寸已解决：桌面大小由 SDK 按设置定（默认 1280×720），再等比缩放到屏幕。DPI 设置（`display.dpi`）经 `wine_config_changed` 生效：150% 下文件管理器的标题栏、菜单和字体按 1.5 倍绘制；但任务栏在 DPI 送达之前已经建好，仍是 100% 的大小。
 - 软键盘只验证了能弹出、回车能到 Wine；用 adb 注入的字母会先进中文输入法的拼音候选，真实触摸软键盘打字还没测。
-- 前缀写时复制的残余缺口：Wine 不检查句柄权限，程序如果用没带 `FILE_WRITE_ATTRIBUTES` 的句柄改属性，仍会改到仓库文件（Windows 上这样调用会失败，正常程序不会这么做）。删除和改名现在会先复制再删 / 改，浪费一次复制，以后可以只删 / 改链接本身。
+- 前缀写时复制的残余缺口：Wine 不检查句柄权限，程序如果用没带 `FILE_WRITE_ATTRIBUTES` 的句柄改属性，仍会改到仓库文件（Windows 上这样调用会失败，正常程序不会这么做）。删除和改名现在会先复制再删 / 改，浪费一次复制，以后可以只删 / 改链接本身。另有一处待验证：安装程序“写临时文件再 `MoveFileEx(REPLACE_EXISTING)` 覆盖仍是链接的系统 DLL”时，`server/fd.c` 跟随链接拿到仓库 `0444` 可能报只读拒绝，待补进 `cowtest` 实测。
+- 会话进程没有前台 `<service>`：切后台较久后，Wine 及其子进程在 Android 12+ 上可能被 phantom process 机制杀掉；目前只测过三角形短暂切后台，跑真实游戏前再评估。
 - Wine 只链了 FreeType 和 Vulkan：gnutls（`bcrypt` 报 no encryption support）、音频等按里程碑加。
 - 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
 - runtime 归档下载 153 MiB，解包 845 MiB、1702 个文件（PE 只部分 strip），还没瘦身。
@@ -59,7 +61,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 里程碑 3：图形栈（Vulkan 和 Direct3D 完成，2026-11-22；OpenGL 没做）
 
-**现在的状态**：runtime `amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`（配方 `2026.11-m3.1`，CI 发布；和 `2026.11-m3` 只差 FEX 改回 tag 的版本）里有 Wine（带 Vulkan 和自己的交换链）、FEX、DXVK、vkd3d-proton、Turnip。Y700 上从 Release 下载安装后，AIO 图形测试的 vk、dx8、dx9、dx10、dx11、dx12 在 64 位和 32 位下都出画。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
+**现在的状态**：最新配方是 `2026.11-m3.2`（runtime `amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e`，CI 发布；在 `2026.11-m3.1` 基础上加了 Wine `5f55868172` 按 `AHardwareBuffer_isSupported` 过滤交换链格式，用于不支持 10-bit gralloc 的驱动/云端 ReDroid 环境）。`2026.11-m3.2` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full`（17 tests, 0 failed，82 秒），并在云端 CI（ReDroid 15 + Lavapipe，禁用 DXVK GPL，AIO v2.3.1）通过全部 17 项冒烟测试（`tools/device/cloud-smoke.sh`、`.github/workflows/device-smoke.yml`）。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
 
 这一节分两段：先是当前这套（Turnip + 我们构建的 DXVK / vkd3d-proton），后面"交换链"一段是当天早些时候在高通系统驱动上做交换链时的记录，数字留作同驱动对比。
 
@@ -69,11 +71,11 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 |---|---|---|
 | Turnip | amphora-engine `mesa/turnip.bst`：Mesa 26.3.1，Android 构建，只带 KGSL，产物是 Vulkan HAL 模块 `lib/libvulkan_freedreno.so`（14 MiB）。带一个补丁（高通新 gralloc 不写 `gmsm` 标记，读不到 AHB 的 UBWC 标志）；旧构建回移的 KGSL 修复（MR 44838）26.3 已自带 | amphora-engine `44372ac` |
 | Wine 打开 Turnip | `wineandroid.drv` 按 `WINE_ANDROID_VULKAN_HAL` 直接 `dlopen` 这个模块，取它的 `HMI`、打开 `vk0` 设备，把它的 `vkGetInstanceProcAddr` 换给 win32u；没有 loader。实例级的 `VK_KHR_surface`、`VK_KHR_get_surface_capabilities2` 改由驱动自己报。SDK 每次启动都设这个变量 | Wine `f71b97922d`；logcat 每个用 Vulkan 的进程一行 `wine: vulkan: using Mesa 3D Vulkan HAL from …/lib/libvulkan_freedreno.so`；程序里看到的设备是 `Adreno (TM) 830v1, Vulkan 1.4.363` |
-| 32 位 Vulkan | 通过：`vktest32` 离屏渲染回读正确，映射地址在 4 GiB 以下（`readback buffer mapped at 01550000`）。在高通驱动上这一步是 `VK_ERROR_OUT_OF_HOST_MEMORY`（见下面"32 位"） | `tools/device/vkrun.sh vktest32 ""`；三个架构的离屏测试都 `PASS (0 failed)` |
+| 32 位 Vulkan | 通过：`vktest32` 离屏渲染回读正确，映射地址在 4 GiB 以下（`readback buffer mapped at 01550000`）。在高通驱动上这一步是 `VK_ERROR_OUT_OF_HOST_MEMORY`（见下面"32 位"） | `tools/device/vkrun.sh x86 ""`；三个架构的离屏测试都 `PASS (0 failed)` |
 | win32u 修一处 | 32 位程序建 Vulkan 1.0 实例时在 `vkCreateInstance` 里崩（`Exception 0xc0000005 in Unix call`，pc=0）：win32u 查 placed map 对齐时用了不带 KHR 后缀的 `vkGetPhysicalDeviceProperties2`，1.0 的实例上 Mesa 不给这个名字（loader 会给）。改成 KHR 名 | Wine `770268ec7a`；修之前 AIO 32 位的 vk 和 dx12 起不来，修之后见下表 |
 | DXVK、vkd3d-proton 的构建 | amphora-engine `dxvk/dxvk.bst`（`a78a467`，`v3.1.1-97-ga78a467cadb22be`）、`vkd3d-proton/vkd3d-proton.bst`（`cae2e00`）：Proton tag 的子模块提交，照它的 `Makefile.in` 构建，布局 `lib/wine/{dxvk,vkd3d-proton}/{aarch64,i386}-windows`。64 位文件是 **ARM64EC，不是 tag 的 ARM64X**（要 Valve 打过补丁的 llvm-mingw，12 §3.1 末尾） | amphora-engine `a3c5ade`；会话日志 `info: DXVK: v3.1.1-97-ga78a467cadb22be`、`vkd3d-proton - build: cae2e003bb82516`、`Found device: Adreno (TM) 830v1 (turnip Mesa driver 26.3.1)` |
 | 进前缀 | 建模板时把 `system32`（ARM64EC）和 `syswow64`（i386）里的 `d3d8`、`d3d9`、`d3d10core`、`d3d11`、`dxgi`、`d3d12`、`d3d12core` 链到 runtime 里的 DXVK / vkd3d-proton；每次启动设 `WINEDLLOVERRIDES=…=n`（同 Proton）。模板 1699 个链接 + 46 个实体文件 3.9 MiB，生成 12.6 秒；前缀 `du` 4.3–6.7 MiB | 设备上 `templates/2026.11-m3.1/tree/drive_c/windows/system32/d3d11.dll -> …/lib/wine/dxvk/aarch64-windows/d3d11.dll`；单元测试 |
-| 帧率设置 | `display.frameRate` 接通（`WINE_ANDROID_FRAME_RATE`）。640×480 三角形：跟随屏幕（默认）时程序要 IMMEDIATE 也是 120.8 fps；不限时程序要 FIFO 也是 9069 fps；30 / 45 / 60 实测 30.1 / 45.1 / 60.1 fps（三个架构各测一个）。AIO：dx11 限 60 平均 60，dx9-32 跟随屏幕平均 120 | Wine `061cda5ec2`；`tools/device/vkrun.sh vktest64 "--window --frames 240 --mode mailbox" 16 "" display.frameRate=30` 等 |
+| 帧率设置 | `display.frameRate` 接通（`WINE_ANDROID_FRAME_RATE`）。640×480 三角形：跟随屏幕（默认）时程序要 IMMEDIATE 也是 120.8 fps；不限时程序要 FIFO 也是 9069 fps；30 / 45 / 60 实测 30.1 / 45.1 / 60.1 fps（三个架构各测一个）。AIO：dx11 限 60 平均 60，dx9-32 跟随屏幕平均 120 | Wine `061cda5ec2`；`tools/device/vkrun.sh x64 "--window --frames 240 --mode mailbox" "" display.frameRate=30` 等 |
 | 切后台 | Turnip 上 Home 再回来（从 App 的"回到游戏"）：三角形继续转 | Y700 截图，帧号继续增加 |
 | 回归 | hello32（FEX；控制台窗口和消息框，都是 GDI 窗口）在 CI 发布的 runtime 上正常，六项检查都 `ok`。记事本、命令提示符没重测 | Y700 截图 |
 
@@ -106,7 +108,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 | 前提验证 | 像 Wine 那样启动的进程（经 `linker64`，app 沙箱）里：自己分配的 AHardwareBuffer 能导入成可渲染的 VkImage（RGBA8 unorm / sRGB、A2B10G10R10、RGBA16F、RGB565，1280×720 和 1283×721），渲染后回读正确；渲染完成能导出成 sync fd；sync fd（含 -1）能导入信号量和 fence | `tools/probe/vkahb.c`，全部 `ok` |
 | 离屏渲染 | `tools/vktest` 不带参数：真正的图形管线画三角形、回读、逐像素核对。aarch64 通过，x86_64（FEX）通过；**i386（WoW64）在 `vkMapMemory` 失败**，见下面"32 位" | Y700 截图（经 App 启动） |
 | 交换链 | `wineandroid.drv` 自己提供 `VK_KHR_surface` / `VK_KHR_swapchain`：图像是 Wine 进程分配的 AHB，建链时一次发给宿主；每帧只发下标和渲染完成的 sync fd；宿主在窗口 client 视图（SurfaceView）里的一个子层上用 `ASurfaceTransaction_setBuffer` 送显，被替换下来的图像连同合成器的 release fence 发回。`vktest --window` 在 aarch64、x86_64、i386 上都出画，窗口有标题栏和边框，client 区上的点击能到程序 | Y700 截图；Wine `2421d241e4`、`b10583d4a3`，本仓库 `0c4853d` |
-| 帧率（640×480 三角形） | FIFO：120.5 fps（面板 120 Hz，每帧都显示）。MAILBOX：aarch64 8810、x86_64 9329 fps；IMMEDIATE：8402 fps（不受刷新率限制，多出的帧在宿主里就还给程序，不进合成器） | `tools/device/vkrun.sh vktest-arm64 "--window --frames 20000 --mode mailbox"` |
+| 帧率（640×480 三角形） | FIFO：120.5 fps（面板 120 Hz，每帧都显示）。MAILBOX：aarch64 8810、x86_64 9329 fps；IMMEDIATE：8402 fps（不受刷新率限制，多出的帧在宿主里就还给程序，不进合成器） | `tools/device/vkrun.sh arm64 "--window --frames 20000 --mode mailbox" "" display.frameRate=game` |
 | AIO 图形测试（Vulkan） | `AIO-Graphics-Test-64bit.exe --cube vk --no-menu --bench 8`（x86_64，经 FEX；500×500，程序要的是不限帧）：平均 3005 fps，最低 294，最高 3611。旧仓库记录的 Y700 基线是 vk 832 fps，同样在高通系统驱动上。其余几项见上面的矩阵 | 设备上 `AIO Results/Benchmark/AIO-Graphics-Test_bench_Vulkan.txt`：`3005\|294\|3611`；截图。非 FIFO 的交换链最少 4 张图像：3 张时同一测试只有 126 fps（程序还是得等合成器还图） |
 | DXVK 预演（不是配方的构建） | 把上游发布的 DXVK 3.1.1 的 x64 DLL 放在 exe 旁边、用"DLL 覆盖"设成 native，只为确认交换链接得住 DXVK；配方要的是按 Proton pin（`a78a467ca`）构建的 ARM64X + i386，还没做。`--cube dx11`：出画，平均 4712 fps（最低 193，最高 20790），DXVK 选了 IMMEDIATE、4 张图像、632×446。`--cube dx9`：帧照常提交（5497 fps），**方块没画**：高通驱动编译不了 DXVK 的固定功能着色器（`DxvkGraphicsPipeline: Failed to compile pipeline: -13`，`FF VS` / `FF FS`），和旧仓库记录的是同一个问题，要 Turnip | 截图；会话日志里 DXVK 的 `info:` / `err:` 行。这两个数字不能直接和旧基线（dx11 926）比：窗口大小、DXVK 版本和构建都不同，只说明新交换链不是瓶颈 |
 | HWC | 交换链的层由 HWC 直接叠加（`DEVICE`），640×480 放大到 1520×1141 也是 HWC 做的；整屏没有 GPU 合成（`usesClientComposition=false`） | `dumpsys SurfaceFlinger`：`wine-vulkan#… DEVICE ROT_90 500 152 1641 1672 / 0.0 0.0 640.0 480.0` |
@@ -130,7 +132,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - Turnip 打不开时没有 Vulkan，不回退到系统驱动（有意的）；这种情况界面上现在没有提示，只在会话日志里有 `err:vulkan`。
 - 固定帧率是驱动里按时钟睡的，没用 `ASurfaceTransaction_setFrameTimeline`；`display.frameRate` 设成数字时宿主对层投这个数的票，Y700 上面板有没有因此降档没确认（当时 `dumpsys` 看到的仍是 120 Hz）。
 - 性能浮层（`display.hud`）、DXVK 的几项 `dxvk.conf` 设置（各向异性、帧延迟、显卡伪装、显存）、着色器缓存目录还没接；vkd3d-proton 的缓存现在写在游戏目录（`vkd3d-proton.cache`）。
-- 交换链只报 RGBA8（unorm / sRGB）和 A2B10G10R10，色彩空间只有 sRGB；不报 BGRA（AHB 没有公开的 BGRA 格式）。HDR、`VK_KHR_present_wait` / `present_id`、`VK_EXT_swapchain_maintenance1` 都没实现，对应的宿主扩展对程序隐藏；vkd3d-proton 因此报 `supports neither present_wait1 or present_wait2. Latency will increase`。
+- 交换链按 `AHardwareBuffer_isSupported()` 过滤候选格式（RGBA8 unorm / sRGB 和 A2B10G10R10，Wine `5f55868172`），色彩空间只有 sRGB；不报 BGRA（AHB 没有公开的 BGRA 格式）。HDR、`VK_KHR_present_wait` / `present_id`、`VK_EXT_swapchain_maintenance1` 都没实现，对应的宿主扩展对程序隐藏；vkd3d-proton 因此报 `supports neither present_wait1 or present_id` / `supports neither present_wait1 or present_wait2. Latency will increase`。
 - UBWC、电流这两项 12 §3.1 的验收数据没量。
 - 一个窗口上同时有两个 Vulkan surface 时宿主会建两个层（没拦）。宿主主线程和合成器回调线程上有可能阻塞的 socket 发送。
 - 保留 window surface 后，Vulkan 窗口的 client 区是否还会被 GDI 画一遍没查（画了也被层盖住，只是浪费）。
@@ -142,6 +144,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 设备上的测试状态
 
-- Y700 `HA262AAH`：装的是本仓库的 `app.amphora`（debug 包，配方 `2026.11-m3.1`）。runtime 是 **CI 发布版** `amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`，2026-11-22 16:16 在 App 里从 Release 下载安装（sha256 `0a824070…`），之后没用 `dev/push.sh` 换过文件。里程碑 3 的 AIO 表、快测、里程碑 2 的"进程退出"都是在它上面跑的。帧率设置、切后台是在更早的开发构建上测的（同一份 Wine 源码），没在它上面重测。
+- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.2`）。2026-11-29 00:07 经 `RunActivity --es install 1` 从 Release 下载安装了 CI 发布版 `amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e`，纯净发布版通过 `tools/device/smoke.sh full`（17 tests, 0 failed，82 秒）；01:57 经 `amphora-engine/dev/push.sh` 换入了本地增量构建的 Wine unix `.so`（含 `wineandroid.drv` 修复与 `ntdll/unix/env.c` Android 区域读取）、UTF-8 BOM `share/wine/wine.inf`（含 Georgia 注册与 45 条 CJK `Replacements` 候选链）及 `fonts/liberation.bst` 产出的 6 个 Liberation 西文字体（`share/fonts/*.ttf`）。**设备当前不是发布版**。实测验证：模板按 `FORMAT=2` 在 `wineboot` 前软链了全部 12 个 `.ttf`（无 `.fon`，`External Fonts` 无 Tahoma 残留）；64/32 位同前缀切换 `zh_CN`（ACP 936）、`ja_JP`（932）、`zh_TW`（950）、`en_US`（1252/437）全部生效；GDI（含 `宋体`/`微软雅黑`/`ＭＳ ゴシック`/`微軟正黑體`/`맑은 고딕`）15 组 `missing=0`、DirectWrite 238 族命中全部西文与 CJK 替换族、`+font` 确认未选中 `AndroidClock` 且 `Tahoma` 已自动 `SystemLink` 到 `NotoSansCJK-Regular.ttc`；AIO `D3D11 Cube` 截图数字粗细恢复正常；默认 `auto`（`zh_CN`）下 `tools/device/smoke.sh full` 通过（17 tests, 0 failed，81 秒；注：此前连续两轮各偶发 1 次 32 位 AIO 跑完后 15 秒未退出，单独复测 `en_US`/`zh_CN` 8/8 正常退出）。里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
+- 云端 CI（ReDroid 15 + Mesa 26.3.1 Lavapipe，`tools/device/cloud-smoke.sh` / `.github/workflows/device-smoke.yml`）：2026-11-28 在 `2026.11-m3.2` 上跑通全部 17 项冒烟（hello64/32、三架构 vktest 离屏、64/32 位 AIO v2.3.1 的 vk 与 dx8–dx12）。云端环境临时把 Turnip 换成 Lavapipe 并关了 DXVK GPL，不替代 Y700 上的 Turnip / KGSL / UBWC 验证。
 - 游戏库 7 个：`hello64`、`hello32`（`/storage/emulated/0/Download/amphora-test/x86/`），`vktest-arm64`、`vktest64`、`vktest32`（`…/amphora-test/vk/`），`AIO-Graphics-Test-64bit`、`AIO-Graphics-Test-32bit`（`…/amphora-test/aio/`，`amphora-dev` fork 的 2.1.0 构建）。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
 - M1 宿主 `app.amphora.next` 已不在设备上，`tools/` 里依赖它的两个工具要重新跑得先装回提交 `4efaf0f` 的宿主。
