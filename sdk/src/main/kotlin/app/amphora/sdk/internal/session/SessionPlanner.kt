@@ -18,7 +18,12 @@ import java.util.Date
 import java.util.Locale
 
 /** A launch, worked out: the spec for the session process and what it will use. */
-internal data class Plan(val spec: SessionSpec, val config: EffectiveConfig, val warnings: List<String>)
+internal data class Plan(
+    val spec: SessionSpec,
+    val config: EffectiveConfig,
+    val warnings: List<String>,
+    val cacheDir: File,
+)
 
 /** The display a session goes full screen on, in pixels, either orientation. */
 internal data class ScreenSize(val width: Int, val height: Int)
@@ -36,10 +41,11 @@ internal class SessionPlanner(
         val resolved = settings.resolve(game)
         val prefixId = game?.prefixId ?: Game.DEFAULT_PREFIX
         val prefixDir = paths.prefix(prefixId)
+        val cacheDir = paths.gameCache(game?.id ?: TOOLS_CACHE)
         val config =
             EffectiveConfig.build(
                 resolved,
-                engineEnv(paths, runtime, prefixDir),
+                engineEnv(paths, runtime, prefixDir, cacheDir),
                 game?.detectedAppId,
                 engineDllOverrides(runtime),
             )
@@ -88,14 +94,19 @@ internal class SessionPlanner(
                 frameRate = config.frameRate,
                 logFile = paths.log(id).path,
                 recordFile = paths.currentSession.path,
+                lockFile = paths.sessionLock.path,
                 createdAt = now,
             )
-        return Plan(spec, config, warnings)
+        return Plan(spec, config, warnings, cacheDir)
     }
 
     private fun sessionId(now: Long, title: String): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date(now))
         val slug = title.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(24).trimEnd('-')
         return if (slug.isEmpty()) stamp else "$stamp-$slug"
+    }
+
+    private companion object {
+        const val TOOLS_CACHE = "tools"
     }
 }

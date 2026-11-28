@@ -11,9 +11,9 @@ import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrepareStep
 import app.amphora.sdk.internal.session.Plan
 import app.amphora.sdk.internal.session.SessionActivity
+import app.amphora.sdk.internal.session.SessionLock
 import app.amphora.sdk.internal.session.SessionLog
 import app.amphora.sdk.internal.session.SessionPlanner
-import app.amphora.sdk.internal.session.SessionProcess
 import app.amphora.sdk.internal.session.SessionRecord
 import app.amphora.sdk.internal.session.SessionRecords
 import app.amphora.sdk.internal.session.SessionSpec
@@ -57,7 +57,7 @@ public class SessionController internal constructor(
     private val logs: LogStore,
     scope: CoroutineScope,
     private val io: CoroutineContext,
-    private val isAlive: (Int) -> Boolean = { pid -> SessionProcess.alive(pid, context.packageName) },
+    private val isAlive: () -> Boolean = SessionLock(paths.sessionLock)::heldByOther,
 ) {
     private val records = SessionRecords(paths.currentSession)
     private val lock = Mutex()
@@ -141,10 +141,10 @@ public class SessionController internal constructor(
             withContext(io) {
                 SessionLog(File(record.spec.logFile)).line("end requested from the app")
                 WineServer.kill(record.spec)
-                if (!waitForExit(record.pid, END_GRACE_MS)) {
+                if (!waitForExit(END_GRACE_MS)) {
                     SessionLog(File(record.spec.logFile)).line("session process still alive, killing pid ${record.pid}")
                     android.os.Process.killProcess(record.pid)
-                    waitForExit(record.pid, KILL_GRACE_MS)
+                    waitForExit(KILL_GRACE_MS)
                 }
             }
             observe()
@@ -158,7 +158,7 @@ public class SessionController internal constructor(
         val session =
             withContext(io) {
                 val record = records.read() ?: return@withContext null
-                if (isAlive(record.pid)) return@withContext record.toLive()
+                if (isAlive()) return@withContext record.toLive()
                 finalize(record)
                 null
             }
@@ -219,6 +219,7 @@ public class SessionController internal constructor(
             paths.home.mkdirs()
             paths.tmp.mkdirs()
             paths.sessions.mkdirs()
+            plan.cacheDir.mkdirs()
             val log = SessionLog(File(spec.logFile))
             log.start()
             log.header(spec, plan.config, plan.warnings)
@@ -245,13 +246,13 @@ public class SessionController internal constructor(
         AmphoraLog.w("session $id did not report within ${REPORT_TIMEOUT_MS}ms")
     }
 
-    private suspend fun waitForExit(pid: Int, timeoutMs: Long): Boolean {
+    private suspend fun waitForExit(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            if (!isAlive(pid)) return true
+            if (!isAlive()) return true
             delay(100)
         }
-        return !isAlive(pid)
+        return !isAlive()
     }
 
     private fun SessionRecord.toLive(): LiveSession = LiveSession(

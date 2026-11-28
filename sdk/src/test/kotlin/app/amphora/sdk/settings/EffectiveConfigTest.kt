@@ -167,6 +167,27 @@ class EffectiveConfigTest {
     }
 
     @Test
+    fun `Mesa disk shader cache is explicitly enabled by default and can be turned off`() {
+        val on = build(components = setOf(Component.Wine, Component.Mesa))
+        assertEquals("false", on.envMap()["MESA_SHADER_CACHE_DISABLE"])
+
+        val off =
+            build(
+                game = mapOf("debug.shaderCache" to "off"),
+                components = setOf(Component.Wine, Component.Mesa),
+            )
+        assertEquals("true", off.envMap()["MESA_SHADER_CACHE_DISABLE"])
+
+        val overridden =
+            build(
+                game = mapOf(SettingsCatalog.ENV to "MESA_SHADER_CACHE_DISABLE=true"),
+                components = setOf(Component.Wine, Component.Mesa),
+            )
+        assertEquals("false", overridden.envMap()["MESA_SHADER_CACHE_DISABLE"])
+        assertEquals(listOf("MESA_SHADER_CACHE_DISABLE"), overridden.rejectedEnv.map { it.name })
+    }
+
+    @Test
     fun `the Steam AppID comes from the setting, else from detection`() {
         val detected = build(detectedAppId = 70)
         assertEquals(70L, detected.steamAppId)

@@ -83,6 +83,10 @@ internal object SessionHost : WindowTree.Events {
     @SuppressLint("StaticFieldLeak")
     private var tree: WindowTree? = null
     private var wine: java.lang.Process? = null
+
+    // Read by writeRecord() and kept @Volatile so R8 cannot eliminate it in release builds.
+    @Volatile
+    private var sessionLock: SessionLock? = null
     private var records: SessionRecords? = null
     private var log: SessionLog? = null
 
@@ -130,7 +134,6 @@ internal object SessionHost : WindowTree.Events {
         check(this.spec == null) { "session already running in this process" }
         this.spec = spec
         startedAt = System.currentTimeMillis()
-        records = SessionRecords(File(spec.recordFile))
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
         val desktop = spec.desktop
         val scale = ScaleMode.of(spec.scale)
@@ -146,17 +149,26 @@ internal object SessionHost : WindowTree.Events {
                 logFile = File(spec.logFile),
             )
         surface?.mode = scale
-        writeRecord()
-        heartbeat =
-            scope.launch {
-                while (isActive) {
-                    delay(HEARTBEAT_MS)
-                    writeRecord()
-                }
-            }
         log.line("session process pid ${Process.myPid()}, screen ${screenWidth}x$screenHeight, desktop $desktop")
 
         scope.launch {
+            val lock = SessionLock(File(spec.lockFile))
+            try {
+                withContext(Dispatchers.IO) { lock.hold() }
+            } catch (e: IOException) {
+                return@launch fail("无法锁定会话状态：${e.message}", e)
+            }
+            sessionLock = lock
+            records = SessionRecords(File(spec.recordFile))
+            writeRecord()
+            heartbeat =
+                scope.launch {
+                    while (isActive) {
+                        delay(HEARTBEAT_MS)
+                        writeRecord()
+                    }
+                }
+
             try {
                 withContext(Dispatchers.IO) { WineDriver.load(File(spec.unixLibDir)) }
             } catch (e: UnsatisfiedLinkError) {
@@ -296,6 +308,7 @@ internal object SessionHost : WindowTree.Events {
     }
 
     private fun writeRecord() {
+        if (sessionLock?.isHeld != true) return
         val spec = spec ?: return
         val records = records ?: return
         val record = SessionRecord(spec, Process.myPid(), startedAt, System.currentTimeMillis(), phase, desktopSize)

@@ -10,34 +10,44 @@ import java.io.File
  * session or the one-off prefix initialization; settings and user lines
  * cannot override them.
  */
-internal fun engineEnv(paths: AmphoraPaths, runtime: InstalledRuntime, prefixDir: File): Map<String, String> =
-    linkedMapOf<String, String>(
-        "WINEPREFIX" to prefixDir.path,
-        "LD_LIBRARY_PATH" to runtime.libraryPath.joinToString(":") { it.path },
-        "HOME" to paths.home.path,
-        // Proton's user name, so save paths under drive_c/users match Proton's.
-        "USER" to "steamuser",
-        "TMPDIR" to paths.tmp.path,
-        // Prefix files are links into the runtime; the wineserver gives the prefix
-        // its own copy before one is modified (12 §3.3).
-        "WINE_COW_STORE" to runtime.dir.path,
-        // Proton's fullscreen hack renders at the game's resolution and scales to the screen
-        // inside the swapchain. Here the desktop has the game's size and the host scales the
-        // layer (12 §3.1), so the swapchain must stay the one the driver made.
-        "WINE_DISABLE_FULLSCREEN_HACK" to "1",
-    ).apply {
-        runtime.manifest.mesa?.let {
-            // Turnip, the one GPU driver (D4): Wine's display driver opens it instead of the
-            // system's Vulkan driver.
-            put("WINE_ANDROID_VULKAN_HAL", File(runtime.dir, it.vulkanDriver).path)
-        }
-        if (runtime.manifest.fex != null) {
-            // FEX's defaults (Valve's, shipped in the runtime), as Proton sets it. FEX opens
-            // the file from inside Windows, where a bare unix path would resolve against the
-            // current drive (D: for a game), so it gets the Z: form.
-            put("FEX_APP_CONFIG_LOCATION", dosPath(File(runtime.dir, FexInfo.CONFIG_DIR)) + "\\")
-        }
+internal fun engineEnv(
+    paths: AmphoraPaths,
+    runtime: InstalledRuntime,
+    prefixDir: File,
+    cacheDir: File? = null,
+): Map<String, String> = linkedMapOf<String, String>(
+    "WINEPREFIX" to prefixDir.path,
+    "LD_LIBRARY_PATH" to runtime.libraryPath.joinToString(":") { it.path },
+    "HOME" to paths.home.path,
+    // Proton's user name, so save paths under drive_c/users match Proton's.
+    "USER" to "steamuser",
+    "TMPDIR" to paths.tmp.path,
+    // Prefix files are links into the runtime; the wineserver gives the prefix
+    // its own copy before one is modified (12 §3.3).
+    "WINE_COW_STORE" to runtime.dir.path,
+    // Proton's fullscreen hack renders at the game's resolution and scales to the screen
+    // inside the swapchain. Here the desktop has the game's size and the host scales the
+    // layer (12 §3.1), so the swapchain must stay the one the driver made.
+    "WINE_DISABLE_FULLSCREEN_HACK" to "1",
+).apply {
+    runtime.manifest.mesa?.let {
+        // Turnip, the one GPU driver (D4): Wine's display driver opens it instead of the
+        // system's Vulkan driver.
+        put("WINE_ANDROID_VULKAN_HAL", File(runtime.dir, it.vulkanDriver).path)
+        if (cacheDir != null) put("MESA_SHADER_CACHE_DIR", cacheDir.path)
     }
+    if (cacheDir != null) {
+        val dosCache = dosPath(cacheDir)
+        if (runtime.manifest.vkd3d != null) put("VKD3D_SHADER_CACHE_PATH", dosCache)
+        if (runtime.manifest.dxvk != null) put("DXVK_SHADER_CACHE_PATH", dosCache)
+    }
+    if (runtime.manifest.fex != null) {
+        // FEX's defaults (Valve's, shipped in the runtime), as Proton sets it. FEX opens
+        // the file from inside Windows, where a bare unix path would resolve against the
+        // current drive (D: for a game), so it gets the Z: form.
+        put("FEX_APP_CONFIG_LOCATION", dosPath(File(runtime.dir, FexInfo.CONFIG_DIR)) + "\\")
+    }
+}
 
 /**
  * DLL overrides the engine sets for every session, as Proton does for the

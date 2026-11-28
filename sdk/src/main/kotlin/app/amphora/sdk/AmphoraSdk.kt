@@ -15,6 +15,7 @@ import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.engine.Downloader
 import app.amphora.sdk.internal.engine.RuntimeInstaller
 import app.amphora.sdk.internal.io.emptyTrash
+import app.amphora.sdk.internal.io.moveToTrashAndDelete
 import app.amphora.sdk.internal.session.ScreenSize
 import app.amphora.sdk.internal.session.SessionPlanner
 import app.amphora.sdk.library.Game
@@ -66,6 +67,10 @@ public class AmphoraSdk private constructor(context: Context) {
             settings.forget(game.id)
             val shared = game.prefixId == Game.DEFAULT_PREFIX || remaining.any { it.prefixId == game.prefixId }
             if (!shared) prefixes.delete(game.prefixId)
+            withContext(io) {
+                runCatching { moveToTrashAndDelete(paths.gameCache(game.id), paths.trash) }
+                    .onFailure { AmphoraLog.w("could not remove shader cache for ${game.id}", it) }
+            }
         }
 
     public val logs: LogStore = LogStore(app, paths, io)

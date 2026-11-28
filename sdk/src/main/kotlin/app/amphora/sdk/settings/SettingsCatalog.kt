@@ -879,10 +879,10 @@ public object SettingsCatalog {
                 doc =
                 SettingDoc(
                     title = "着色器缓存上限",
-                    summary = "Mesa 着色器缓存最多占多少空间。",
-                    rationale = "Steam 允许每游戏约 5 GB，手机存储更紧；按游戏独立缓存目录在 M5 接入。",
+                    summary = "每游戏着色器缓存目录中 Mesa 缓存的上限。",
+                    rationale = "每个游戏单独缓存目录（Mesa、DXVK、vkd3d-proton 共用，由引擎设置），互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧。",
                 ),
-                targets = listOf("MESA_SHADER_CACHE_MAX_SIZE", "MESA_SHADER_CACHE_DIR / vkd3d 缓存路径（计划中）"),
+                targets = listOf("MESA_SHADER_CACHE_MAX_SIZE"),
                 requires = Component.Mesa,
                 effect = { env("MESA_SHADER_CACHE_MAX_SIZE", "${it}M") },
             ),
@@ -986,7 +986,8 @@ public object SettingsCatalog {
                 doc = SettingDoc("着色器缓存", "关掉 Mesa 的着色器缓存。", "只在怀疑缓存损坏导致画面错误时关。"),
                 targets = listOf("MESA_SHADER_CACHE_DISABLE"),
                 requires = Component.Mesa,
-                effect = { if (it == OFF) env("MESA_SHADER_CACHE_DISABLE", "true") },
+                // Mesa's Android build disables the disk cache by default; pass "false" explicitly when on.
+                effect = { env("MESA_SHADER_CACHE_DISABLE", if (it == OFF) "true" else "false") },
             ),
         )
         add(

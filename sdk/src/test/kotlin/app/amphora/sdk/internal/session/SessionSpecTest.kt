@@ -76,5 +76,6 @@ internal fun sampleSpec(command: List<String> = listOf("notepad.exe"), gameId: S
     frameRate = "screen",
     logFile = "/data/logs/20261109-103000-test.log",
     recordFile = "/data/sessions/current.json",
+    lockFile = "/data/sessions/current.lock",
     createdAt = 1_762_655_400_000,
 )

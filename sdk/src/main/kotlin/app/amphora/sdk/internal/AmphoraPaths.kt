@@ -18,9 +18,11 @@ import java.io.File
  * ├── home/                       $HOME for Wine
  * ├── logs/<session>.log          one log per session
  * ├── sessions/current.json       the running session, written by the :wine process
+ * ├── sessions/current.lock       fcntl lock held by the :wine process while alive
  * └── trash/                      directories being deleted
  * cache/amphora/
  * ├── downloads/                  partial and complete runtime archives
+ * ├── games/<id>/                 per-game Mesa / DXVK / vkd3d-proton shader caches
  * └── tmp/                        $TMPDIR for Wine
  * ```
  */
@@ -49,10 +51,12 @@ internal class AmphoraPaths(
     val logs: File = File(root, "logs")
     val sessions: File = File(root, "sessions")
     val currentSession: File = File(sessions, "current.json")
+    val sessionLock: File = File(sessions, "current.lock")
     val trash: File = File(root, "trash")
 
     val cacheRoot: File = File(cache, "amphora")
     val downloads: File = File(cacheRoot, "downloads")
+    val gamesCache: File = File(cacheRoot, "games")
     val tmp: File = File(cacheRoot, "tmp")
 
     fun runtime(name: String): File = File(runtimes, name)
@@ -66,4 +70,6 @@ internal class AmphoraPaths(
     fun gameSettings(gameId: String): File = File(gameSettings, "$gameId.json")
 
     fun log(sessionId: String): File = File(logs, "$sessionId.log")
+
+    fun gameCache(id: String): File = File(gamesCache, id)
 }

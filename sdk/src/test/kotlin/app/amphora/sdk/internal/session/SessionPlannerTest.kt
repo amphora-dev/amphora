@@ -86,6 +86,7 @@ class SessionPlannerTest {
         assertEquals(File(paths.runtime(RUNTIME), "lib/wine/aarch64-unix").path, spec.unixLibDir)
         assertEquals(paths.log(spec.id).path, spec.logFile)
         assertEquals(paths.currentSession.path, spec.recordFile)
+        assertEquals(paths.sessionLock.path, spec.lockFile)
         assertEquals(NOW, spec.createdAt)
     }
 
@@ -207,12 +208,31 @@ class SessionPlannerTest {
                 runtime.dir,
             )
 
-        val env = planner().plan(LaunchTarget.Tool(BuiltinTool.Notepad), graphics, NOW).spec.env
+        val plan = planner().plan(LaunchTarget.Tool(BuiltinTool.Notepad), graphics, NOW)
+        val env = plan.spec.env
+        val expectedCache = paths.gameCache("tools")
+        val expectedDosCache = "Z:" + expectedCache.path.replace('/', '\\')
+        assertEquals(expectedCache, plan.cacheDir)
         assertEquals(File(runtime.dir, "lib/libvulkan_freedreno.so").path, env["WINE_ANDROID_VULKAN_HAL"])
+        assertEquals(expectedCache.path, env["MESA_SHADER_CACHE_DIR"])
+        assertEquals(expectedDosCache, env["VKD3D_SHADER_CACHE_PATH"])
+        assertEquals(expectedDosCache, env["DXVK_SHADER_CACHE_PATH"])
         assertEquals("d3d11=n;dxgi=n;d3d12=n", env["WINEDLLOVERRIDES"])
+        assertTrue(
+            plan.config.env.filter {
+                it.name in setOf("MESA_SHADER_CACHE_DIR", "VKD3D_SHADER_CACHE_PATH", "DXVK_SHADER_CACHE_PATH")
+            }.all { it.origin == ConfigEntry.ENGINE },
+        )
+
+        val gamePlan = planner().plan(LaunchTarget.Play(game()), graphics, NOW)
+        assertEquals(paths.gameCache("g1"), gamePlan.cacheDir)
+        assertEquals(paths.gameCache("g1").path, gamePlan.spec.env["MESA_SHADER_CACHE_DIR"])
 
         val plain = planner().plan(LaunchTarget.Tool(BuiltinTool.Notepad), runtime, NOW).spec.env
         assertNull(plain["WINE_ANDROID_VULKAN_HAL"])
+        assertNull(plain["MESA_SHADER_CACHE_DIR"])
+        assertNull(plain["VKD3D_SHADER_CACHE_PATH"])
+        assertNull(plain["DXVK_SHADER_CACHE_PATH"])
         assertNull(plain["WINEDLLOVERRIDES"])
     }
 

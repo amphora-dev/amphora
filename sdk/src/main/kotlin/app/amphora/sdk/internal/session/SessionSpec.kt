@@ -34,6 +34,7 @@ internal data class SessionSpec(
     val frameRate: String,
     val logFile: String,
     val recordFile: String,
+    val lockFile: String,
     val createdAt: Long,
 ) {
     val desktop: Resolution get() = Resolution(desktopWidth, desktopHeight)
