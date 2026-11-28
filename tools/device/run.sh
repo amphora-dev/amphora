@@ -85,71 +85,107 @@ case "${1:-}" in
   log) sh "run-as $PKG sh -c 'cd files/amphora/logs; f=\$(ls | tail -1); echo \$f; grep -v \"amphora: env\" \$f | tail -${2:-40}'" ;;
   shot) adb -s "$S" exec-out screencap -p > "${2:?file.png}" ;;
   drawn)
-    # Pure Python stdlib PNG decoder (works on both macOS and Linux, no sips/Pillow needed).
+    # Fast native decode via sips (macOS) or Pillow when available; pure-Python PNG fallback
+    # keeps Linux cloud CI dependency-free while staying fast on high-res Y700 screenshots.
     python3 - "${2:?file.png}" <<'PY'
-import struct, sys, zlib
+import os, shutil, struct, subprocess, sys, tempfile, zlib
 
-raw = open(sys.argv[1], "rb").read()
-if raw[:8] != b"\x89PNG\r\n\x1a\n":
-    print("not a PNG screenshot")
-    sys.exit(1)
+path = sys.argv[1]
+pixels = None
 
-pos = 8
-width = height = bit_depth = color_type = 0
-idat = bytearray()
-while pos < len(raw):
-    length, ctype = struct.unpack_from(">I4s", raw, pos)
-    data = raw[pos + 8: pos + 8 + length]
-    pos += 12 + length
-    if ctype == b"IHDR":
-        width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", data)
-        if bit_depth != 8 or color_type not in (2, 6) or comp != 0 or filt != 0 or interlace != 0:
-            print(f"unsupported PNG format depth={bit_depth} color={color_type} interlace={interlace}")
-            sys.exit(1)
-    elif ctype == b"IDAT":
-        idat.extend(data)
-    elif ctype == b"IEND":
-        break
+if shutil.which("sips"):
+    fd, bmp = tempfile.mkstemp(prefix="amphora-shot-", suffix=".bmp")
+    os.close(fd)
+    try:
+        subprocess.run(["sips", "-Z", "400", "-s", "format", "bmp", path, "--out", bmp],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        data = open(bmp, "rb").read()
+        offset, = struct.unpack_from("<I", data, 10)
+        bw, bh, _, bits = struct.unpack_from("<iiHH", data, 18)
+        step, bh = bits // 8, abs(bh)
+        row = (bw * step + 3) & ~3
+        pixels = [
+            [(line[x + 2], line[x + 1], line[x]) for x in range(0, bw * step, step)]
+            for line in (data[offset + y * row: offset + (y + 1) * row] for y in range(bh))
+        ]
+    except Exception:
+        pixels = None
+    finally:
+        if os.path.exists(bmp):
+            os.unlink(bmp)
 
-bpp = 3 if color_type == 2 else 4
-stride = width * bpp
-decompressed = zlib.decompress(bytes(idat))
+if pixels is None:
+    try:
+        from PIL import Image
+        im = Image.open(path).convert("RGB")
+        im.thumbnail((400, 400))
+        pw, ph = im.size
+        flat = list(im.getdata())
+        pixels = [flat[y * pw: (y + 1) * pw] for y in range(ph)]
+    except Exception:
+        pixels = None
 
-# Reconstruct scanlines (PNG filters 0..4) and downsample to <= 400 px max dimension.
-sample = max(1, max(width, height) // 400)
-pixels = []
-prev = bytearray(stride)
-mv = memoryview(decompressed)
-off = 0
-for y in range(height):
-    ftype = mv[off]
-    row = bytearray(mv[off + 1: off + 1 + stride])
-    off += 1 + stride
-    if ftype == 1:  # Sub
-        for i in range(bpp, stride):
-            row[i] = (row[i] + row[i - bpp]) & 0xFF
-    elif ftype == 2:  # Up
-        for i in range(stride):
-            row[i] = (row[i] + prev[i]) & 0xFF
-    elif ftype == 3:  # Average
-        for i in range(stride):
-            a = row[i - bpp] if i >= bpp else 0
-            row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
-    elif ftype == 4:  # Paeth
-        for i in range(stride):
-            a = row[i - bpp] if i >= bpp else 0
-            b = prev[i]
-            c = prev[i - bpp] if i >= bpp else 0
-            p = a + b - c
-            pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-            pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
-            row[i] = (row[i] + pr) & 0xFF
-    elif ftype != 0:
-        print(f"unsupported PNG filter {ftype}")
+if pixels is None:
+    raw = open(path, "rb").read()
+    if raw[:8] != b"\x89PNG\r\n\x1a\n":
+        print("not a PNG screenshot")
         sys.exit(1)
-    if y % sample == 0:
-        pixels.append([(row[x], row[x + 1], row[x + 2]) for x in range(0, stride, bpp * sample)])
-    prev = row
+
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat = bytearray()
+    while pos < len(raw):
+        length, ctype = struct.unpack_from(">I4s", raw, pos)
+        data = raw[pos + 8: pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type, comp, filt, interlace = struct.unpack(">IIBBBBB", data)
+            if bit_depth != 8 or color_type not in (2, 6) or comp != 0 or filt != 0 or interlace != 0:
+                print(f"unsupported PNG format depth={bit_depth} color={color_type} interlace={interlace}")
+                sys.exit(1)
+        elif ctype == b"IDAT":
+            idat.extend(data)
+        elif ctype == b"IEND":
+            break
+
+    bpp = 3 if color_type == 2 else 4
+    stride = width * bpp
+    decompressed = zlib.decompress(bytes(idat))
+
+    sample = max(1, max(width, height) // 400)
+    pixels = []
+    prev = bytearray(stride)
+    mv = memoryview(decompressed)
+    off = 0
+    for y in range(height):
+        ftype = mv[off]
+        row = bytearray(mv[off + 1: off + 1 + stride])
+        off += 1 + stride
+        if ftype == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif ftype == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif ftype == 3:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif ftype == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        elif ftype != 0:
+            print(f"unsupported PNG filter {ftype}")
+            sys.exit(1)
+        if y % sample == 0:
+            pixels.append([(row[x], row[x + 1], row[x + 2]) for x in range(0, stride, bpp * sample)])
+        prev = row
 
 h, w = len(pixels), len(pixels[0])
 near = lambda p, q, by: all(abs(a - b) <= by for a, b in zip(p, q))

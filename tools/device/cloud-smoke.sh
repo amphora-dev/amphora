@@ -6,7 +6,7 @@
 # or from a developer machine with `--ssh user@host`:
 #
 #   tools/device/cloud-smoke.sh --apk app/build/outputs/apk/debug/app-debug.apk [tests...]
-#   tools/device/cloud-smoke.sh --ssh ubuntu@161.33.214.60 --apk app/build/outputs/apk/debug/app-debug.apk [tests...]
+#   tools/device/cloud-smoke.sh --ssh user@host --apk app/build/outputs/apk/debug/app-debug.apk [tests...]
 #
 # Environment / defaults:
 #   CI_CONTAINER   isolated container name (default: redroid-ci; leaves redroid15 untouched)
@@ -208,14 +208,19 @@ RT_DIR="/data/user/0/app.amphora/files/amphora/runtimes/${RUNTIME_NAME}"
 
 if ! adb -s "$SERIAL" shell "run-as app.amphora test -f '$RT_DIR/amphora-runtime.json'" 2>/dev/null; then
   echo "Installing runtime $RUNTIME_NAME inside Amphora..."
-  ANDROID_SERIAL="$SERIAL" "$HERE/ui.sh" home
-  ANDROID_SERIAL="$SERIAL" "$HERE/ui.sh" tap "下载并安装"
+  adb -s "$SERIAL" logcat -c
+  adb -s "$SERIAL" shell am start -W -n app.amphora/.debug.RunActivity --es install 1 >/dev/null
   ready=0
   for i in $(seq 1 120); do
     if adb -s "$SERIAL" shell "run-as app.amphora test -f '$RT_DIR/amphora-runtime.json'" 2>/dev/null; then
       echo "Runtime installed in $((i * 2))s"
       ready=1
       break
+    fi
+    failed="$(adb -s "$SERIAL" logcat -d -s AmphoraRun:I 2>/dev/null | grep -m1 'failed:' || true)"
+    if [ -n "$failed" ]; then
+      echo "Runtime installation failed: $failed" >&2
+      exit 1
     fi
     sleep 2
   done
