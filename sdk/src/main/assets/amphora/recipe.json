@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "id": "2026.11-m3.1",
+  "id": "2026.11-m3.2",
   "runtime": {
-    "name": "amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e",
-    "url": "https://github.com/amphora-dev/amphora-engine/releases/download/amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e/amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e.tar.gz",
-    "sha256": "0a82407091fc23643b674eee83ceb9d6f5e74ef9bab4dff6a22d4cc367283958",
-    "size": 182513358,
+    "name": "amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e",
+    "url": "https://github.com/amphora-dev/amphora-engine/releases/download/amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e/amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e.tar.gz",
+    "sha256": "2d88d448728f96a6774c53b147c4b198912a4778cffb825dbb1b1b4a376c33be",
+    "size": 182518730,
     "files": 1722,
-    "bytes": 954577679
+    "bytes": 954578583
   },
   "components": [
     "wine",
