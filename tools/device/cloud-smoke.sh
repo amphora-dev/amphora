@@ -91,9 +91,14 @@ CI_LOCK="/data/redroid/ci-work/ci.lock"
 LVP_RELEASE_URL="https://github.com/amphora-dev/amphora-engine/releases/download/ci-lavapipe-mesa-26.3.1"
 LVP_SHA256_LIB="b024cc25442908fb14777070a55d85792bedfc3b530ad59152a85063bb227466"
 LVP_SHA256_HAL="f7432c571212c7af6294d6c06494c9966491d1ca989b87117b51e8f7f3cf3329"
+ASSETS_TAR_URL="https://github.com/amphora-dev/amphora/releases/download/ci-test-assets-v1/ci-test-assets-v1.tar.gz"
+ASSETS_TAR_SHA256="1d086a0151a09053a414d73c57d1bee7887420282ace7b996016740e136d6e52"
+AIO_RELEASE_URL="https://cnb.cool/atowerlight/aio-graphics-test/-/releases/download/amphora"
+AIO_SHA256_64="236c5539869f942a218ba6f8486b0d395eb562dee8be612702c0f868cbf09623"
+AIO_SHA256_32="107dfbe80837e20b01118dde2da12fce63fd91ee30424ad2c5e63b836a48e1f0"
 SERIAL="127.0.0.1:${CI_PORT}"
 
-mkdir -p "$(dirname "$CI_LOCK")" "$CI_OUT_DIR" "$CI_LVP_DIR"
+mkdir -p "$(dirname "$CI_LOCK")" "$CI_OUT_DIR" "$CI_LVP_DIR" "$CI_ASSETS_DIR"
 exec 9>"$CI_LOCK"
 echo "Acquiring cloud CI lock ($CI_LOCK)..."
 flock 9
@@ -105,26 +110,40 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# 1. Verify /dev/udmabuf and pinned Mesa 26.3.1 Lavapipe binaries.
+# 1. Verify /dev/udmabuf, pinned Mesa 26.3.1 Lavapipe binaries, and pinned test assets.
 if [ -e /dev/udmabuf ] && [ "$(stat -c '%a' /dev/udmabuf)" != "666" ]; then
   sudo chmod 666 /dev/udmabuf
 fi
 
-ensure_lvp() {
-  local name="$1" want="$2" path="$CI_LVP_DIR/$1"
+ensure_file() {
+  local url="$1" want="$2" path="$3" mode="${4:-644}"
   if [ -f "$path" ] && [ "$(sha256sum "$path" | awk '{print $1}')" = "$want" ]; then
     return 0
   fi
-  echo "Fetching pinned $name from ci-lavapipe-mesa-26.3.1..."
-  curl -fsSL -o "${path}.tmp" "$LVP_RELEASE_URL/$name"
+  echo "Fetching $(basename "$path")..."
+  mkdir -p "$(dirname "$path")"
+  curl -fsSL -o "${path}.tmp" "$url"
   local got
   got="$(sha256sum "${path}.tmp" | awk '{print $1}')"
-  [ "$got" = "$want" ] || { echo "SHA256 mismatch for $name: got $got want $want" >&2; rm -f "${path}.tmp"; exit 1; }
-  chmod 644 "${path}.tmp"
+  [ "$got" = "$want" ] || { echo "SHA256 mismatch for $path: got $got want $want" >&2; rm -f "${path}.tmp"; exit 1; }
+  chmod "$mode" "${path}.tmp"
   mv "${path}.tmp" "$path"
 }
-ensure_lvp libvulkan_lvp.so "$LVP_SHA256_LIB"
-ensure_lvp vulkan.lvp.so "$LVP_SHA256_HAL"
+
+ensure_file "$LVP_RELEASE_URL/libvulkan_lvp.so" "$LVP_SHA256_LIB" "$CI_LVP_DIR/libvulkan_lvp.so"
+ensure_file "$LVP_RELEASE_URL/vulkan.lvp.so" "$LVP_SHA256_HAL" "$CI_LVP_DIR/vulkan.lvp.so"
+
+# Test binaries: x86/vk from ci-test-assets-v1, AIO from the Amphora CNB fork (v2.3.1 + D3D8/watchdog fixes).
+if [ "$(cat "$CI_ASSETS_DIR/.ci-test-assets.sha256" 2>/dev/null || true)" != "$ASSETS_TAR_SHA256" ] \
+   || [ ! -f "$CI_ASSETS_DIR/x86/hello64.exe" ] \
+   || [ ! -f "$CI_ASSETS_DIR/vk/vktest-arm64.exe" ]; then
+  ensure_file "$ASSETS_TAR_URL" "$ASSETS_TAR_SHA256" "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz"
+  tar -xzf "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz" -C "$CI_ASSETS_DIR"
+  rm -f "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz"
+  printf '%s\n' "$ASSETS_TAR_SHA256" > "$CI_ASSETS_DIR/.ci-test-assets.sha256"
+fi
+ensure_file "$AIO_RELEASE_URL/AIO-Graphics-Test-64bit.exe" "$AIO_SHA256_64" "$CI_ASSETS_DIR/aio/AIO-Graphics-Test-64bit.exe" 755
+ensure_file "$AIO_RELEASE_URL/AIO-Graphics-Test-32bit.exe" "$AIO_SHA256_32" "$CI_ASSETS_DIR/aio/AIO-Graphics-Test-32bit.exe" 755
 
 # 2. Start isolated redroid-ci container (1280x720 landscape matches Wine desktop 1:1).
 sudo mkdir -p "$CI_DATA_DIR"
@@ -172,7 +191,7 @@ adb -s "$SERIAL" shell '
 # AIO benchmark results under /sdcard/Download/amphora-test/aio/ without permission issues.
 sudo rm -rf "$CI_DATA_DIR/media/0/Download/amphora-test"
 adb -s "$SERIAL" shell "mkdir -p /sdcard/Download/amphora-test"
-adb -s "$SERIAL" push "$CI_ASSETS_DIR/." /sdcard/Download/amphora-test/ >/dev/null
+adb -s "$SERIAL" push "$CI_ASSETS_DIR/x86" "$CI_ASSETS_DIR/vk" "$CI_ASSETS_DIR/aio" /sdcard/Download/amphora-test/ >/dev/null
 # Lavapipe (CPU software Vulkan) hits DXVK's 5s submission timeout on D3D8/D3D9 GPL
 # compilation; disable GPL only inside this ephemeral cloud CI test harness.
 adb -s "$SERIAL" shell "printf 'dxvk.enableGraphicsPipelineLibrary = False\n' > /sdcard/Download/amphora-test/aio/dxvk.conf"
