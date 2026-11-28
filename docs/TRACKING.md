@@ -61,7 +61,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 里程碑 3：图形栈（Vulkan 和 Direct3D 完成，2026-11-22；OpenGL 没做）
 
-**现在的状态**：最新配方是 `2026.11-m3.2`（runtime `amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e`，CI 发布；在 `2026.11-m3.1` 基础上加了 Wine `5f55868172` 按 `AHardwareBuffer_isSupported` 过滤交换链格式，用于不支持 10-bit gralloc 的驱动/云端 ReDroid 环境）。`2026.11-m3.2` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full`（17 tests, 0 failed，82 秒），并在云端 CI（ReDroid 15 + Lavapipe，禁用 DXVK GPL，AIO v2.3.1）通过全部 17 项冒烟测试（`tools/device/cloud-smoke.sh`、`.github/workflows/device-smoke.yml`）。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
+**现在的状态**：最新配方是 `2026.11-m3.3`（runtime `amphora-wine-11.0-931eb958d916-fex-1c4f04b-gfx-514eb56b`，CI 发布，1728 文件 / 175 MiB 下载；在 `2026.11-m3.2` 基础上含 Wine `931eb958d916` 的 `wineandroid.drv` IPC/fd 强化、Android `LC_ALL`/`LANG` 区域读取、UTF-8 BOM `wine.inf` 45 条 CJK `Replacements` 与 Georgia 注册，以及 `fonts/liberation.bst` 6 个 Liberation 2.1.5 核心西文字体）。`2026.11-m3.3` 纯净 CI 发布版已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full`（17 tests, 0 failed，94 秒，含新建 `FORMAT=2` 模板），同时通过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活验证。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
 
 这一节分两段：先是当前这套（Turnip + 我们构建的 DXVK / vkd3d-proton），后面"交换链"一段是当天早些时候在高通系统驱动上做交换链时的记录，数字留作同驱动对比。
 
@@ -131,7 +131,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - **DXVK、vkd3d-proton 的 64 位文件是 ARM64EC，不是 Proton tag 的 ARM64X**：本身是 ARM64 的 Windows 程序加载不了它们（x86_64 和 32 位不受影响）。要对齐得在 buildstream-sdk 里从源码构建 Valve 那套 llvm-mingw（12 §3.1 末尾）。
 - Turnip 打不开时没有 Vulkan，不回退到系统驱动（有意的）；这种情况界面上现在没有提示，只在会话日志里有 `err:vulkan`。
 - 固定帧率是驱动里按时钟睡的，没用 `ASurfaceTransaction_setFrameTimeline`；`display.frameRate` 设成数字时宿主对层投这个数的票，Y700 上面板有没有因此降档没确认（当时 `dumpsys` 看到的仍是 120 Hz）。
-- 性能浮层（`display.hud`）、DXVK 的几项 `dxvk.conf` 设置（各向异性、帧延迟、显卡伪装、显存）、着色器缓存目录还没接；vkd3d-proton 的缓存现在写在游戏目录（`vkd3d-proton.cache`）。
+- 性能浮层（`display.hud`）、DXVK 的几项 `dxvk.conf` 设置（各向异性、帧延迟、显卡伪装、显存）还没接。每游戏着色器缓存目录（`cache/amphora/games/<id>/`，统一承接 `MESA_SHADER_CACHE_DIR`、`VKD3D_SHADER_CACHE_PATH`、`DXVK_SHADER_CACHE_PATH`）与 `MESA_SHADER_CACHE_DISABLE=false` 已在 `2026.11-m3.3` 接入并在 Y700 实测生效。
 - 交换链按 `AHardwareBuffer_isSupported()` 过滤候选格式（RGBA8 unorm / sRGB 和 A2B10G10R10，Wine `5f55868172`），色彩空间只有 sRGB；不报 BGRA（AHB 没有公开的 BGRA 格式）。HDR、`VK_KHR_present_wait` / `present_id`、`VK_EXT_swapchain_maintenance1` 都没实现，对应的宿主扩展对程序隐藏；vkd3d-proton 因此报 `supports neither present_wait1 or present_id` / `supports neither present_wait1 or present_wait2. Latency will increase`。
 - UBWC、电流这两项 12 §3.1 的验收数据没量。
 - 一个窗口上同时有两个 Vulkan surface 时宿主会建两个层（没拦）。宿主主线程和合成器回调线程上有可能阻塞的 socket 发送。
@@ -144,7 +144,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 设备上的测试状态
 
-- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.2`）。2026-11-29 00:07 经 `RunActivity --es install 1` 从 Release 下载安装了 CI 发布版 `amphora-wine-11.0-5f55868172d9-fex-1c4f04b-gfx-400b6f9e`，纯净发布版通过 `tools/device/smoke.sh full`（17 tests, 0 failed，82 秒）；01:57 经 `amphora-engine/dev/push.sh` 换入了本地增量构建的 Wine unix `.so`（含 `wineandroid.drv` 修复与 `ntdll/unix/env.c` Android 区域读取）、UTF-8 BOM `share/wine/wine.inf`（含 Georgia 注册与 45 条 CJK `Replacements` 候选链）及 `fonts/liberation.bst` 产出的 6 个 Liberation 西文字体（`share/fonts/*.ttf`）。**设备当前不是发布版**。实测验证：模板按 `FORMAT=2` 在 `wineboot` 前软链了全部 12 个 `.ttf`（无 `.fon`，`External Fonts` 无 Tahoma 残留）；64/32 位同前缀切换 `zh_CN`（ACP 936）、`ja_JP`（932）、`zh_TW`（950）、`en_US`（1252/437）全部生效；GDI（含 `宋体`/`微软雅黑`/`ＭＳ ゴシック`/`微軟正黑體`/`맑은 고딕`）15 组 `missing=0`、DirectWrite 238 族命中全部西文与 CJK 替换族、`+font` 确认未选中 `AndroidClock` 且 `Tahoma` 已自动 `SystemLink` 到 `NotoSansCJK-Regular.ttc`；AIO `D3D11 Cube` 截图数字粗细恢复正常；默认 `auto`（`zh_CN`）下 `tools/device/smoke.sh full` 通过（17 tests, 0 failed，81 秒；注：此前连续两轮各偶发 1 次 32 位 AIO 跑完后 15 秒未退出，单独复测 `en_US`/`zh_CN` 8/8 正常退出）。里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
+- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.3`）。2026-11-29 02:32 经 `RunActivity --es install 1` 从 Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-931eb958d916-fex-1c4f04b-gfx-514eb56b`（1728 文件，含 Liberation 2.1.5 6 字体与 Wine `931eb958d916`），通过 `tools/device/smoke.sh full`（17 tests, 0 failed，94 秒，默认 `auto`→`zh_CN`）。实测验证：`cache/amphora/games/<id>/` 正常落盘 `mesa_shader_cache/`、`*.dxvk.bin`/`.lut`、`vkd3d-proton.*.cache.write`，游戏目录不再产出 `vkd3d-proton.cache`，`debug.shaderCache=off` 可关闭 Mesa 磁盘缓存；同版本 `app-release.apk`（R8 混淆非 debuggable）实测启动记事本 10 秒后主界面稳定显示「运行中」、点「结束会话」后 `:wine` 干净退出且日志零误判。里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
 - 云端 CI（ReDroid 15 + Mesa 26.3.1 Lavapipe，`tools/device/cloud-smoke.sh` / `.github/workflows/device-smoke.yml`）：2026-11-28 在 `2026.11-m3.2` 上跑通全部 17 项冒烟（hello64/32、三架构 vktest 离屏、64/32 位 AIO v2.3.1 的 vk 与 dx8–dx12）。云端环境临时把 Turnip 换成 Lavapipe 并关了 DXVK GPL，不替代 Y700 上的 Turnip / KGSL / UBWC 验证。
 - 游戏库 7 个：`hello64`、`hello32`（`/storage/emulated/0/Download/amphora-test/x86/`），`vktest-arm64`、`vktest64`、`vktest32`（`…/amphora-test/vk/`），`AIO-Graphics-Test-64bit`、`AIO-Graphics-Test-32bit`（`…/amphora-test/aio/`，`amphora-dev` fork 的 2.1.0 构建）。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
 - M1 宿主 `app.amphora.next` 已不在设备上，`tools/` 里依赖它的两个工具要重新跑得先装回提交 `4efaf0f` 的宿主。
