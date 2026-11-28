@@ -15,7 +15,7 @@
 #   CI_ASSETS_DIR  test binaries directory on host (default: /data/redroid/ci-assets)
 #   CI_LVP_DIR     Lavapipe HAL directory on host (default: /data/redroid/lavapipe)
 #   CI_OUT_DIR     directory to save logs and screenshots (default: /data/redroid/ci-work/last-out)
-#   BENCH          AIO benchmark seconds per test (default: 2)
+#   BENCH          AIO benchmark seconds per test (default: 4)
 #   KEEP_RUNNING   set to 1 to leave redroid-ci running after exit
 set -euo pipefail
 
@@ -39,19 +39,21 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Default cloud test set: all architectures + Vulkan + DX10/DX11/DX12.
-# (dx8/dx9 need wineandroid.drv to gate A2B10G10R10 on AHardwareBuffer_isSupported.)
-if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ]; then
+# Default cloud test set: full 17-test matrix matching `smoke.sh full`
+# (x86 translation, 3-arch Vulkan offscreen, and AIO vk/dx8-dx12 x 64/32-bit).
+if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ] || [ "${TESTS[0]}" = "full" ]; then
   TESTS=(
     hello64 hello32
     vk-arm64 vk-x64 vk-x86
     aio64-vk aio32-vk
+    aio64-dx8 aio32-dx8
+    aio64-dx9 aio32-dx9
     aio64-dx10 aio32-dx10
     aio64-dx11 aio32-dx11
     aio64-dx12 aio32-dx12
   )
 elif [ "${TESTS[0]}" = "quick" ]; then
-  TESTS=(hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-dx11 aio32-dx11 aio64-dx12)
+  TESTS=(hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-dx11 aio32-dx9)
 fi
 
 # Remote mode: stage APK + tools/device + recipe.json to the OCI host and run there.
@@ -171,6 +173,9 @@ adb -s "$SERIAL" shell '
 sudo rm -rf "$CI_DATA_DIR/media/0/Download/amphora-test"
 adb -s "$SERIAL" shell "mkdir -p /sdcard/Download/amphora-test"
 adb -s "$SERIAL" push "$CI_ASSETS_DIR/." /sdcard/Download/amphora-test/ >/dev/null
+# Lavapipe (CPU software Vulkan) hits DXVK's 5s submission timeout on D3D8/D3D9 GPL
+# compilation; disable GPL only inside this ephemeral cloud CI test harness.
+adb -s "$SERIAL" shell "printf 'dxvk.enableGraphicsPipelineLibrary = False\n' > /sdcard/Download/amphora-test/aio/dxvk.conf"
 
 # 4. Install debug APK and grant storage permission.
 echo "Installing $APK..."
@@ -199,6 +204,13 @@ if ! adb -s "$SERIAL" shell "run-as app.amphora test -f '$RT_DIR/amphora-runtime
 else
   echo "Runtime $RUNTIME_NAME already present in $CI_CONTAINER"
 fi
+
+# Prune older runtimes inside ephemeral redroid-ci so disk usage stays bounded.
+adb -s "$SERIAL" shell "run-as app.amphora sh -c '
+  for d in files/amphora/runtimes/*; do
+    [ -d \"\$d\" ] && [ \"\$(basename \"\$d\")\" != \"$RUNTIME_NAME\" ] && rm -rf \"\$d\"
+  done
+'" 2>/dev/null || true
 
 # Inject Lavapipe into runtime/lib/libvulkan_freedreno.so (test rig only).
 adb -s "$SERIAL" push "$CI_LVP_DIR/libvulkan_lvp.so" /data/local/tmp/libvulkan_lvp.so >/dev/null
