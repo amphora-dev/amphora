@@ -69,6 +69,9 @@ aio() {
   local tries=0
   until "$RUN" shot "$shot" && drawn="$("$RUN" drawn "$shot")"; do
     tries=$((tries + 1))
+    if ! adb -s "$S" shell "pidof app.amphora:wine" >/dev/null 2>&1; then
+      report "$name" "$t0" fail "session exited before cube was drawn ($drawn), $shot"; "$RUN" end; return
+    fi
     if [ "$tries" -ge $((BENCH * 2 + 4)) ]; then
       report "$name" "$t0" fail "cube not drawn ($drawn), $shot"; "$RUN" end; return
     fi
