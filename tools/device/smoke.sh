@@ -5,8 +5,10 @@
 #   smoke.sh            the quick set: x86 translation (hello64, hello32), Vulkan off screen
 #                       on the three architectures, one Direct3D back end per bitness
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
-#   smoke.sh full       every AIO back end that should work (vk, dx8-dx12), 64 and 32 bit
-#   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api> aio32-<api>
+#   smoke.sh full       everything: quick + all AIO back ends (vk, dx8-dx12 x 64/32) +
+#                       audio64/32, tls64/32, font (zh_CN + CJK), cow (D13), maps (H6)
+#   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api>
+#                       aio32-<api> audio64 audio32 tls64 tls32 font cow maps
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -32,15 +34,17 @@ now() { python3 -c 'import time; print(time.time())'; }
 # A program that writes its own report (--log) and ends it with a verdict line. With a
 # fourth argument the program is one that exits by itself, and the session must end with
 # it: a translator that hangs while the process terminates fails here.
+# Any extra arguments ($5...) are passed as per-game setting=value overrides to run.sh.
 program() {
   local name="$1" exe="$2" args="$3" exits="${4:-}" verdict t0 out
+  shift 4 2>/dev/null || shift $#
   t0="$(now)"
   adb -s "$S" shell "run-as app.amphora rm -f cache/smoke.log"
-  if ! out="$("$RUN" start "$exe" "$args --log $LOG" 2>&1)"; then report "$name" "$t0" fail "$out"; return; fi
-  if "$RUN" wait-line cache/smoke.log '^(PASS|FAIL|PASSED|FAILED)' 40; then
-    verdict="$("$RUN" cat cache/smoke.log | grep -E '^(PASS|FAIL)' | tail -n 1)"
+  if ! out="$("$RUN" start "$exe" "$args --log $LOG" "$@" 2>&1)"; then report "$name" "$t0" fail "$out"; return; fi
+  if "$RUN" wait-line cache/smoke.log '^(RESULT (PASS|FAIL)|PASS \(|FAIL \(|PASSED|FAILED)' 45; then
+    verdict="$("$RUN" cat cache/smoke.log | tr -d '\r' | grep -E '^(RESULT (PASS|FAIL)|PASS \(|FAIL \(|PASSED|FAILED)' | tail -n 1)"
     case "$verdict" in
-      PASS*)
+      PASS*|"RESULT PASS"*)
         if [ -z "$exits" ]; then report "$name" "$t0" ok "$verdict"
         elif "$RUN" wait-exit 15; then report "$name" "$t0" ok "$verdict, exited by itself"
         else report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s"
@@ -51,6 +55,131 @@ program() {
     report "$name" "$t0" fail "no verdict; $("$RUN" log 3 | tail -n 1)"
   fi
   "$RUN" end
+}
+
+# D13 thin-prefix copy-on-write: link C:\cowtest\*.txt to a real 0444 file inside
+# WINE_COW_STORE (the installed runtime), run cowtest64.exe, and verify both that
+# the store file is byte-for-byte untouched and every mutated entry became a real file.
+cow() {
+  local t0 out pfx rt_file hash0 hash1 mode0 mode1 verdict log_body check_err="" note=""
+  t0="$(now)"
+  pfx="$(adb -s "$S" shell 'run-as app.amphora cat files/amphora/library.json 2>/dev/null' | python3 -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+    for g in data.get("games", []):
+        if g.get("exePath", "").endswith("/cow/cowtest64.exe"):
+            print(g.get("prefixId", g.get("id", "")))
+            break
+except Exception:
+    pass
+')"
+  if [ -z "$pfx" ] || ! adb -s "$S" shell "run-as app.amphora test -d 'files/amphora/prefixes/$pfx/drive_c'"; then
+    # Prime once so the game is registered and its thin prefix exists.
+    "$RUN" start cow/cowtest64.exe "--log $LOG" >/dev/null 2>&1 || { report cow "$t0" fail "failed to prime cowtest prefix"; return; }
+    "$RUN" wait-exit 20 || "$RUN" end >/dev/null 2>&1 || true
+    pfx="$(adb -s "$S" shell 'run-as app.amphora cat files/amphora/library.json 2>/dev/null' | python3 -c '
+import json, sys
+for g in json.load(sys.stdin).get("games", []):
+    if g.get("exePath", "").endswith("/cow/cowtest64.exe"):
+        print(g.get("prefixId", g.get("id", "")))
+        break
+')"
+  fi
+  if [ -z "$pfx" ]; then report cow "$t0" fail "could not locate cowtest prefix id"; return; fi
+
+  rt_file="$(adb -s "$S" shell 'run-as app.amphora sh -c "ls /data/user/0/app.amphora/files/amphora/runtimes/*/amphora-runtime.json | head -n 1"' | tr -d '\r')"
+  if [ -z "$rt_file" ]; then report cow "$t0" fail "no installed runtime manifest found"; return; fi
+
+  hash0="$(adb -s "$S" shell "run-as app.amphora sha256sum '$rt_file'" | awk '{print $1}')"
+  mode0="$(adb -s "$S" shell "run-as app.amphora stat -c '%a' '$rt_file'" | tr -d '\r')"
+  adb -s "$S" shell "run-as app.amphora sh -eu -c '
+    d=\"files/amphora/prefixes/$pfx/drive_c/cowtest\"
+    rm -rf \"\$d\" && mkdir -p \"\$d\"
+    for n in read delete move create_always truncate overwrite attrib map replace_dst; do
+      ln -s \"$rt_file\" \"\$d/\$n.txt\"
+    done
+    rm -f cache/smoke.log
+  '"
+
+  if ! out="$("$RUN" start cow/cowtest64.exe "${COW_ARGS:-} --log $LOG" 2>&1)"; then report cow "$t0" fail "$out"; return; fi
+  if ! "$RUN" wait-line cache/smoke.log '^RESULT (PASS|FAIL)' 30; then
+    report cow "$t0" fail "no verdict; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
+  fi
+  log_body="$("$RUN" cat cache/smoke.log | tr -d '\r')"
+  verdict="$(printf '%s\n' "$log_body" | grep -E '^RESULT (PASS|FAIL)' | tail -n 1)"
+  "$RUN" wait-exit 15 || true
+  "$RUN" end
+
+  hash1="$(adb -s "$S" shell "run-as app.amphora sha256sum '$rt_file'" | awk '{print $1}')"
+  mode1="$(adb -s "$S" shell "run-as app.amphora stat -c '%a' '$rt_file'" | tr -d '\r')"
+  [ "$hash0" = "$hash1" ] || check_err="store hash mutated! "
+  [ "$mode0" = "$mode1" ] || check_err="${check_err}store mode changed $mode0->$mode1! "
+  check_err="${check_err}$(adb -s "$S" shell "run-as app.amphora sh -c '
+    d=\"files/amphora/prefixes/$pfx/drive_c/cowtest\"
+    [ -L \"\$d/read.txt\" ] || printf \"read-not-link \"
+    [ ! -e \"\$d/delete.txt\" ] && [ ! -L \"\$d/delete.txt\" ] || printf \"delete-remains \"
+    [ ! -e \"\$d/move.txt\" ] && [ ! -L \"\$d/move.txt\" ] || printf \"move-src-remains \"
+    for n in moved create_always truncate overwrite attrib map; do
+      if [ ! -f \"\$d/\$n.txt\" ] || [ -L \"\$d/\$n.txt\" ]; then printf \"%s-not-real \" \"\$n\"; fi
+    done
+  '" | tr -d '\r')"
+  if printf '%s\n' "$log_body" | grep -q 'MoveFileEx_REPLACE.*XFAIL'; then
+    note=", MoveFileEx_REPLACE XFAIL (known server/fd.c:3109)"
+  else
+    check_err="${check_err}$(adb -s "$S" shell "run-as app.amphora sh -c '
+      f=\"files/amphora/prefixes/$pfx/drive_c/cowtest/replace_dst.txt\"
+      [ -f \"\$f\" ] && [ ! -L \"\$f\" ] || printf \"replace_dst-not-real \"
+    '" | tr -d '\r')"
+  fi
+
+  if [[ "$verdict" == "RESULT PASS"* ]] && [ -z "$check_err" ]; then
+    report cow "$t0" ok "$verdict, store 0$mode1 untouched${note}"
+  else
+    local failed_lines
+    failed_lines="$(printf '%s\n' "$log_body" | grep 'FAILED' | tr '\n' ';' | sed 's/;$/ /')"
+    report cow "$t0" fail "$verdict ${failed_lines}${check_err}"
+  fi
+}
+
+# H6 runtime process cleanliness: verify Wine processes map libnativewindow.so and
+# libaaudio.so without pulling libandroid.so / libandroid_runtime.so into non-JVM processes.
+maps_check() {
+  local t0 out bad good
+  t0="$(now)"
+  if ! out="$("$RUN" start audio/audiotest64.exe "--hold --seconds 4 --log $LOG" 2>&1)"; then
+    report maps "$t0" fail "$out"; return
+  fi
+  if ! "$RUN" wait-line cache/smoke.log '^PASS enum:' 20; then
+    report maps "$t0" fail "audiotest did not start; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
+  fi
+  sleep 0.5
+  out="$(adb -s "$S" shell 'run-as app.amphora sh -c "
+    pids=\"\"
+    for p in /proc/[0-9]*; do
+      [ -r \"\$p/cmdline\" ] || continue
+      cmd=\$(tr \"\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null || true)
+      case \"\$cmd\" in
+        *audiotest64.exe*|*explorer.exe*) pids=\"\$pids \${p#/proc/}\" ;;
+      esac
+    done
+    [ -n \"\$pids\" ] || { echo NO_WINE_PIDS; exit 0; }
+    for pid in \$pids; do
+      grep -oE \"lib(android|android_runtime|nativewindow|aaudio|freetype)\\.so\" \"/proc/\$pid/maps\" 2>/dev/null | sort -u
+    done | sort -u
+  "' | tr -d '\r')"
+  "$RUN" end
+  bad="$(printf '%s\n' "$out" | grep -E '^(libandroid\.so|libandroid_runtime\.so)$' || true)"
+  good="$(printf '%s\n' "$out" | grep -E '^(libnativewindow\.so|libaaudio\.so)$' | tr '\n' ',' | sed 's/,$//')"
+  if echo "$out" | grep -q 'NO_WINE_PIDS'; then
+    report maps "$t0" fail "could not find live Wine processes"
+  elif [ -n "$bad" ]; then
+    report maps "$t0" fail "forbidden system libs mapped: $(echo "$bad" | tr '\n' ' ')"
+  elif [ -z "$good" ]; then
+    report maps "$t0" fail "expected native libs not found in maps"
+  else
+    report maps "$t0" ok "0 libandroid.so; mapped: $good"
+  fi
 }
 
 # One AIO back end: it must create a swapchain, draw the cube, write a result, and exit.
@@ -96,6 +225,13 @@ one() {
     vk-arm64) program vk-arm64 vk/vktest-arm64.exe "" ;;
     vk-x64) program vk-x64 vk/vktest64.exe "" ;;
     vk-x86) program vk-x86 vk/vktest32.exe "" ;;
+    audio64) program audio64 audio/audiotest64.exe "" exits ;;
+    audio32) program audio32 audio/audiotest32.exe "" exits ;;
+    tls64) program tls64 tls/tlstest64.exe "${TLS_ARGS:-}" exits ;;
+    tls32) program tls32 tls/tlstest32.exe "${TLS_ARGS:-}" exits ;;
+    font) program font font/fonttest64.exe "--expect-acp 936" exits wine.locale=zh_CN ;;
+    cow) cow ;;
+    maps) maps_check ;;
     aio64-*) aio "$1" 64 "${1#aio64-}" ;;
     aio32-*) aio "$1" 32 "${1#aio32-}" ;;
     *) echo "smoke.sh: no test \"$1\"" >&2; failed=$((failed + 1)) ;;
@@ -107,8 +243,9 @@ case "${1:-}" in
   "") tests=("${quick[@]}") ;;
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
-    for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done ;;
-  -h|--help) sed -n '2,15p' "$0" >&2; exit 2 ;;
+    for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
+    tests+=(audio64 audio32 tls64 tls32 font cow maps) ;;
+  -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac
 

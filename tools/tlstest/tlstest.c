@@ -138,15 +138,18 @@ done:
 
 int main(int argc, char **argv)
 {
-    for (int i = 1; i + 1 < argc; i++)
+    int offline = 0;
+    for (int i = 1; i < argc; i++)
     {
-        if (!strcmp(argv[i], "--log"))
-            g_log = fopen(argv[i + 1], "w");
+        if (!strcmp(argv[i], "--log") && i + 1 < argc)
+            g_log = fopen(argv[++i], "w");
+        else if (!strcmp(argv[i], "--offline"))
+            offline = 1;
     }
 
     int fails = 0;
     if (!test_bcrypt_aes()) fails++;
-    if (!test_winhttp_https()) fails++;
+    if (!offline && !test_winhttp_https()) fails++;
 
     logf_line("RESULT %s (fails=%d)\n", fails == 0 ? "PASS" : "FAIL", fails);
     if (g_log) fclose(g_log);

@@ -191,6 +191,15 @@ static int test_wasapi_shared(IMMDevice *dev, BOOL event_driven, double seconds,
         logf_line("FAIL %s: Reset hr=0x%08lx\n", label, (unsigned long)hr);
         goto done;
     }
+    {
+        UINT32 pad_after_reset = 99999;
+        hr = IAudioClient_GetCurrentPadding(client, &pad_after_reset);
+        if (FAILED(hr) || pad_after_reset != 0)
+        {
+            logf_line("FAIL %s: padding after Reset=%u hr=0x%08lx\n", label, pad_after_reset, (unsigned long)hr);
+            goto done;
+        }
+    }
 
     double played_sec = (double)(pos1 - pos0) / (double)freq;
     if (mono_violations > 0)
@@ -301,6 +310,15 @@ static int test_wasapi_exclusive_s16(IMMDevice *dev, double seconds)
         logf_line("FAIL %s: Reset hr=0x%08lx\n", label, (unsigned long)hr);
         goto done;
     }
+    {
+        UINT32 pad_after_reset = 99999;
+        hr = IAudioClient_GetCurrentPadding(client, &pad_after_reset);
+        if (FAILED(hr) || pad_after_reset != 0)
+        {
+            logf_line("FAIL %s: padding after Reset=%u hr=0x%08lx\n", label, pad_after_reset, (unsigned long)hr);
+            goto done;
+        }
+    }
 
     double played_sec = freq ? (double)(pos1 - pos0) / (double)freq : 0.0;
     if (played_sec < seconds * 0.35)
@@ -310,6 +328,97 @@ static int test_wasapi_exclusive_s16(IMMDevice *dev, double seconds)
     }
 
     logf_line("PASS %s: played=%.3fs buf=%u freq=%llu\n", label, played_sec, buf_frames, (unsigned long long)freq);
+    ok = 1;
+
+done:
+    if (clock) IAudioClock_Release(clock);
+    if (render) IAudioRenderClient_Release(render);
+    if (client) IAudioClient_Release(client);
+    return ok;
+}
+
+static int test_wasapi_exclusive_pcm_bits(IMMDevice *dev, WORD bits, double seconds)
+{
+    char label[48];
+    snprintf(label, sizeof(label), "wasapi_exclusive_pcm%u", (unsigned)bits);
+    IAudioClient *client = NULL;
+    IAudioRenderClient *render = NULL;
+    IAudioClock *clock = NULL;
+    WAVEFORMATEX fmt;
+    UINT32 buf_frames = 0;
+    UINT64 freq = 0, pos0 = 0, pos1 = 0;
+    HRESULT hr;
+    int ok = 0;
+
+    memset(&fmt, 0, sizeof(fmt));
+    fmt.wFormatTag = WAVE_FORMAT_PCM;
+    fmt.nChannels = 2;
+    fmt.nSamplesPerSec = 48000;
+    fmt.wBitsPerSample = bits;
+    fmt.nBlockAlign = fmt.nChannels * (bits / 8);
+    fmt.nAvgBytesPerSec = fmt.nSamplesPerSec * fmt.nBlockAlign;
+
+    hr = IMMDevice_Activate(dev, &IID_IAudioClient, CLSCTX_ALL, NULL, (void **)&client);
+    if (FAILED(hr)) { logf_line("FAIL %s: Activate hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    hr = IAudioClient_IsFormatSupported(client, AUDCLNT_SHAREMODE_EXCLUSIVE, &fmt, NULL);
+    if (FAILED(hr)) { logf_line("FAIL %s: IsFormatSupported hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    hr = IAudioClient_Initialize(client, AUDCLNT_SHAREMODE_EXCLUSIVE, 0, 400000, 100000, &fmt, NULL);
+    if (FAILED(hr)) { logf_line("FAIL %s: Initialize hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    hr = IAudioClient_GetBufferSize(client, &buf_frames);
+    if (FAILED(hr) || buf_frames == 0) { logf_line("FAIL %s: GetBufferSize=%u\n", label, buf_frames); goto done; }
+
+    hr = IAudioClient_GetService(client, &IID_IAudioRenderClient, (void **)&render);
+    if (FAILED(hr)) { logf_line("FAIL %s: GetService(Render) hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    hr = IAudioClient_GetService(client, &IID_IAudioClock, (void **)&clock);
+    if (FAILED(hr)) { logf_line("FAIL %s: GetService(Clock) hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    IAudioClock_GetFrequency(clock, &freq);
+    IAudioClock_GetPosition(clock, &pos0, NULL);
+
+    BYTE *data = NULL;
+    if (SUCCEEDED(IAudioRenderClient_GetBuffer(render, buf_frames, &data)) && data)
+    {
+        memset(data, bits == 8 ? 0x80 : 0x00, buf_frames * fmt.nBlockAlign);
+        IAudioRenderClient_ReleaseBuffer(render, buf_frames, 0);
+    }
+
+    hr = IAudioClient_Start(client);
+    if (FAILED(hr)) { logf_line("FAIL %s: Start hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    DWORD start_ms = GetTickCount();
+    DWORD target_ms = (DWORD)(seconds * 1000.0);
+    while ((GetTickCount() - start_ms) < target_ms)
+    {
+        Sleep(10);
+        UINT32 pad = 0;
+        if (SUCCEEDED(IAudioClient_GetCurrentPadding(client, &pad)) && pad < buf_frames)
+        {
+            UINT32 avail = buf_frames - pad;
+            if (SUCCEEDED(IAudioRenderClient_GetBuffer(render, avail, &data)) && data)
+            {
+                memset(data, bits == 8 ? 0x80 : 0x00, avail * fmt.nBlockAlign);
+                IAudioRenderClient_ReleaseBuffer(render, avail, 0);
+            }
+        }
+    }
+
+    IAudioClock_GetPosition(clock, &pos1, NULL);
+    IAudioClient_Stop(client);
+    hr = IAudioClient_Reset(client);
+    if (FAILED(hr)) { logf_line("FAIL %s: Reset hr=0x%08lx\n", label, (unsigned long)hr); goto done; }
+
+    double played_sec = freq ? (double)(pos1 - pos0) / (double)freq : 0.0;
+    if (played_sec < seconds * 0.25)
+    {
+        logf_line("FAIL %s: played=%.3fs expected~%.2fs\n", label, played_sec, seconds);
+        goto done;
+    }
+
+    logf_line("PASS %s: played=%.3fs buf=%u\n", label, played_sec, buf_frames);
     ok = 1;
 
 done:
@@ -470,6 +579,9 @@ int main(int argc, char **argv)
         if (!test_wasapi_shared(dev, FALSE, seconds, 440.0)) fails++;
         if (!test_wasapi_shared(dev, TRUE, seconds, 493.88)) fails++;
         if (!test_wasapi_exclusive_s16(dev, seconds)) fails++;
+        if (!test_wasapi_exclusive_pcm_bits(dev, 8, 0.20)) fails++;
+        if (!test_wasapi_exclusive_pcm_bits(dev, 24, 0.20)) fails++;
+        if (!test_wasapi_exclusive_pcm_bits(dev, 32, 0.20)) fails++;
         if (!test_dsound_44100(seconds)) fails++;
         if (!test_winmm_devices()) fails++;
     }
