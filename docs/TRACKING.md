@@ -36,7 +36,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 桌面尺寸已解决：桌面大小由 SDK 按设置定（默认 1280×720），再等比缩放到屏幕。DPI 设置（`display.dpi`）经 `wine_config_changed` 生效：150% 下文件管理器的标题栏、菜单和字体按 1.5 倍绘制；但任务栏在 DPI 送达之前已经建好，仍是 100% 的大小。
 - 软键盘只验证了能弹出、回车能到 Wine；用 adb 注入的字母会先进中文输入法的拼音候选，真实触摸软键盘打字还没测。
 - 前缀写时复制的残余缺口：Wine 不检查句柄权限，程序如果用没带 `FILE_WRITE_ATTRIBUTES` 的句柄改属性，仍会改到仓库文件（Windows 上这样调用会失败，正常程序不会这么做）。删除和改名现在会先复制再删 / 改，浪费一次复制，以后可以只删 / 改链接本身。另有一处待验证：安装程序“写临时文件再 `MoveFileEx(REPLACE_EXISTING)` 覆盖仍是链接的系统 DLL”时，`server/fd.c` 跟随链接拿到仓库 `0444` 可能报只读拒绝，待补进 `cowtest` 实测。
-- 会话进程没有前台 `<service>`：切后台较久后，Wine 及其子进程在 Android 12+ 上可能被 phantom process 机制杀掉；目前只测过三角形短暂切后台，跑真实游戏前再评估。
+- 会话进程的前台服务（`SessionService`，`android:process=":wine"`，`foregroundServiceType="specialUse"`，返回 `START_NOT_STICKY`）已落地。Y700（Android 16）前后对照实测：加之前切后台 24 秒 `:wine` 的 `oom_score_adj=700`、`isFrozen=true`；加之后切后台 32 秒保持 `oom_score_adj=50`、`curProcState=4`、`mHasForegroundServices=true`、`isFrozen=false`，心跳持续更新；撤销 `POST_NOTIFICATIONS` 权限仍维持相同保活效果；debug 与 R8 `app-release.apk` 结束会话后 `:wine` 零重启、`smoke.sh full` 17/17 通过。前台服务免除了后台冻结与 Android 15+ 断网，但改不了全机 32 个 phantom 进程上限；`:app` 尚未加运行时申请 `POST_NOTIFICATIONS` 的引导。
 - Wine 只链了 FreeType 和 Vulkan：gnutls（`bcrypt` 报 no encryption support）、音频等按里程碑加。
 - 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
 - runtime 归档下载 153 MiB，解包 845 MiB、1702 个文件（PE 只部分 strip），还没瘦身。

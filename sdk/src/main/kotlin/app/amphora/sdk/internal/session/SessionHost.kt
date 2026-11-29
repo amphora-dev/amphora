@@ -79,6 +79,9 @@ internal object SessionHost : WindowTree.Events {
     var spec: SessionSpec? = null
         private set
 
+    @SuppressLint("StaticFieldLeak")
+    private var appContext: Context? = null
+
     // Built on the application context: the views outlive activity instances.
     @SuppressLint("StaticFieldLeak")
     private var tree: WindowTree? = null
@@ -132,9 +135,12 @@ internal object SessionHost : WindowTree.Events {
     @MainThread
     fun begin(context: Context, spec: SessionSpec, screenWidth: Int, screenHeight: Int) {
         check(this.spec == null) { "session already running in this process" }
+        val app = context.applicationContext
+        this.appContext = app
         this.spec = spec
         startedAt = System.currentTimeMillis()
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
+        SessionService.start(app)
         val desktop = spec.desktop
         val scale = ScaleMode.of(spec.scale)
         _ui.value =
@@ -290,9 +296,17 @@ internal object SessionHost : WindowTree.Events {
         }
     }
 
+    /** Appends a non-fatal warning to the session log (e.g. foreground promotion degraded). */
+    fun logWarning(message: String) {
+        log?.line("warn: $message")
+    }
+
     /** Leaves for good: the driver cannot be started again in this process. */
     fun exit() {
         heartbeat?.cancel()
+        // Stop SessionService synchronously BEFORE finishAndRemoveTask() / killProcess() so
+        // AMS clears the service record and does not re-queue onTaskRemoved or restart :wine.
+        appContext?.let(SessionService::stop)
         onExit?.invoke()
         Process.killProcess(Process.myPid())
     }
@@ -300,6 +314,7 @@ internal object SessionHost : WindowTree.Events {
     private fun fail(message: String, error: Throwable?) {
         AmphoraLog.e(message, error)
         log?.line("failed: $message")
+        appContext?.let(SessionService::stop)
         _ui.update { it?.copy(stage = Stage.Failed, failure = message, menuOpen = false) }
     }
 

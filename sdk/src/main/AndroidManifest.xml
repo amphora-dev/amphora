@@ -4,6 +4,10 @@
 
     <!-- Runtime download. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Keeps the :wine session process out of the freezer while the user switches apps. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application>
         <!-- The game window. Its own process because wineandroid's driver owns
@@ -25,6 +29,20 @@
             android:theme="@style/Theme.Amphora.Session"
             android:windowSoftInputMode="stateHidden|adjustNothing"
             tools:ignore="DiscouragedApi" />
+
+        <!-- Keeps the :wine process alive in the background so Android does not freeze
+             Wine or tear down game TCP sockets when the user briefly switches apps.
+             No android:stopWithTask: that matches by package and would kill the game
+             when the user dismisses the library card from recents. -->
+        <service
+            android:name="app.amphora.sdk.internal.session.SessionService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:process=":wine">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Runs a Windows game the user started; it must keep running, with its network connections, while the user switches apps" />
+        </service>
 
         <!-- Shares session logs (LogStore.shareUri); read access is granted per share. -->
         <provider
