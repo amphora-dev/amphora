@@ -27,6 +27,7 @@ public object SettingsCatalog {
     public const val ARGS: String = "wine.args"
     public const val ENV: String = "wine.env"
     public const val DLL_OVERRIDES: String = "wine.dllOverrides"
+    public const val AUDIO_BUFFER: String = "audio.buffer"
     public const val WINE_LOG: String = "debug.wineLog"
     public const val WINE_LOG_CUSTOM: String = "debug.wineLog.custom"
 
@@ -823,7 +824,7 @@ public object SettingsCatalog {
         val g = SettingGroup.AudioInput
         add(
             SettingSpec(
-                id = "audio.buffer",
+                id = AUDIO_BUFFER,
                 group = g,
                 level = SettingLevel.Basic,
                 type = choice("auto" to "自动", "low" to "低延迟", "stable" to "稳定"),
@@ -832,12 +833,13 @@ public object SettingsCatalog {
                 doc =
                 SettingDoc(
                     title = "音频缓冲",
-                    summary = "音频输出缓冲的大小。",
-                    rationale = "低延迟在负载高时容易爆音；默认按设备输出缓冲大小定。",
+                    summary = "AAudio 输出缓冲的大小。",
+                    rationale = "低延迟（2 burst）在负载高时容易爆音；自动（4 burst，出现 XRun 时调大）兼顾延迟与稳定；稳定走系统默认缓冲。",
+                    verify = "生效配置里的 WINE_AAUDIO_BUFFER。",
                 ),
-                targets = listOf("音频后端参数"),
+                targets = listOf("WINE_AAUDIO_BUFFER"),
                 requires = Component.Audio,
-                planned = "待接入音频后端",
+                effect = { env("WINE_AAUDIO_BUFFER", it) },
             ),
         )
         add(

@@ -223,4 +223,31 @@ class SettingsCatalogTest {
         assertNull(spec.type.validate("none"))
         assertNull(spec.type.validate(""))
     }
+
+    @Test
+    fun `audio buffer maps to WINE_AAUDIO_BUFFER when Audio component is present`() {
+        val withAudio = Component.entries.toSet()
+        for (mode in listOf("auto", "low", "stable")) {
+            val resolved =
+                SettingsResolver.resolve(
+                    all,
+                    withAudio,
+                    mapOf(SettingsCatalog.AUDIO_BUFFER to mode, "wine.locale" to "en_US"),
+                    GameLayer("g1", emptyMap(), emptyList()),
+                )
+            val cfg = EffectiveConfig.build(resolved, emptyMap(), detectedAppId = null, engineDlls = emptyMap())
+            assertEquals(mode, cfg.env.single { it.name == "WINE_AAUDIO_BUFFER" }.value)
+        }
+        val withoutAudio = withAudio - Component.Audio
+        val resolvedNoAudio =
+            SettingsResolver.resolve(
+                all,
+                withoutAudio,
+                mapOf(SettingsCatalog.AUDIO_BUFFER to "low", "wine.locale" to "en_US"),
+                GameLayer("g1", emptyMap(), emptyList()),
+            )
+        val cfgNoAudio =
+            EffectiveConfig.build(resolvedNoAudio, emptyMap(), detectedAppId = null, engineDlls = emptyMap())
+        assertTrue(cfgNoAudio.env.none { it.name == "WINE_AAUDIO_BUFFER" })
+    }
 }

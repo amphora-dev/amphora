@@ -93,6 +93,9 @@ internal object SessionHost : WindowTree.Events {
     private var records: SessionRecords? = null
     private var log: SessionLog? = null
 
+    @SuppressLint("StaticFieldLeak")
+    private var audio: SessionAudio? = null
+
     // Lent by the activity between attach() and detach().
     @SuppressLint("StaticFieldLeak")
     private var surface: SurfaceHost? = null
@@ -121,6 +124,7 @@ internal object SessionHost : WindowTree.Events {
         this.onExit = onExit
         surface.mode = _ui.value?.scale ?: ScaleMode.Fit
         tree?.top?.let(surface::show)
+        audio?.onForeground()
     }
 
     @MainThread
@@ -141,6 +145,7 @@ internal object SessionHost : WindowTree.Events {
         startedAt = System.currentTimeMillis()
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
         SessionService.start(app)
+        audio = SessionAudio(app, log::line).also { it.acquire() }
         val desktop = spec.desktop
         val scale = ScaleMode.of(spec.scale)
         _ui.value =
@@ -304,6 +309,8 @@ internal object SessionHost : WindowTree.Events {
     /** Leaves for good: the driver cannot be started again in this process. */
     fun exit() {
         heartbeat?.cancel()
+        audio?.release()
+        audio = null
         // Stop SessionService synchronously BEFORE finishAndRemoveTask() / killProcess() so
         // AMS clears the service record and does not re-queue onTaskRemoved or restart :wine.
         appContext?.let(SessionService::stop)
@@ -314,6 +321,8 @@ internal object SessionHost : WindowTree.Events {
     private fun fail(message: String, error: Throwable?) {
         AmphoraLog.e(message, error)
         log?.line("failed: $message")
+        audio?.release()
+        audio = null
         appContext?.let(SessionService::stop)
         _ui.update { it?.copy(stage = Stage.Failed, failure = message, menuOpen = false) }
     }
