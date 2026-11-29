@@ -1,7 +1,7 @@
 # 13 · 设置目录（图形与兼容）
 
-> 状态：草案（2026-11-08）。落实 [`12`](12-REWRITE-DESIGN.md) 的 D6：App 里要有详细的图形与兼容设置，每项有分组、说明、默认值和理由；默认配置保证开箱体验。
-> 默认值以 12 的 D12（Proton Experimental tag）、D13（薄前缀）、D14（出画）为前提；覆盖层级已定（D15）。标"待验证"的默认值要在对应里程碑用数据定。
+> 状态：已按 `SettingsCatalog.kt` 落地并随里程碑同步（2026-11-29）。落实 [`12`](12-REWRITE-DESIGN.md) 的 D6：App 里要有详细的图形与兼容设置，每项有分组、说明、默认值和理由；默认配置保证开箱体验。
+> 默认值以 12 的 D12（Proton Experimental tag）、D13（薄前缀）、D14（出画）、D16（Android fsync）为前提；覆盖层级已定（D15）。标"待验证"的默认值要在对应里程碑用数据定。
 
 ## 1. 原则
 
@@ -69,7 +69,7 @@ data class SettingSpec<T>(
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
 | D3D9 / 10 / 11 实现 | DXVK / WineD3D | DXVK | Proton 的默认；Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路 | 全 / 游 | DLL 覆盖（`d3d9`、`d3d10core`、`d3d11`、`dxgi`）；对应 Proton 的 `PROTON_USE_WINED3D` |
-| D3D8 实现 | DXVK / WineD3D | DXVK（待验证） | Proton 默认把 D3D8 交给 WineD3D（`dxvkd3d8` 修正才用 DXVK）；我们这里 WineD3D 要多走 Zink，旧仓库 AIO dx8 在 DXVK 上通过。M3 用矩阵比两条路后定 | 全 / 游 | DLL 覆盖 `d3d8` |
+| D3D8 实现 | DXVK / WineD3D | DXVK | Proton 默认把 D3D8 交给 WineD3D（`dxvkd3d8` 修正才用 DXVK）；我们这里 WineD3D 要多走 Zink（且尚未构建），M3 已在 Turnip 上验证 64/32 位 DX8 经 DXVK 全部通过 | 全 / 游 | DLL 覆盖 `d3d8` |
 | DirectDraw / D3D1–7 实现 | Wine 内置（WineD3D → Zink）/ d7vk / DxWrapper / cnc-ddraw | 待验证（M3） | Proton 用 Wine 内置。旧仓库默认 DxWrapper（转 D3D9 → DXVK），另有 d7vk（直接转 Vulkan）和 cnc-ddraw（2D 老游戏，自带 287 个按游戏配置）；这三个只有 32 位。旧仓库在 Y700 上 64 位 dx7 走 WineD3D → Zink 能出画。M3 用矩阵比 Wine 内置和 d7vk，再定默认值和留几个 | 游 | `ddraw.dll` 链接与 DLL 覆盖 |
 | 各向异性过滤 | 游戏决定 / 2× / 4× / 8× / 16× | 游戏决定 | 强制高倍数在移动 GPU 上吃带宽；需要时按游戏开 | 全 / 游 | `d3d9.samplerAnisotropy`、`d3d11.samplerAnisotropy` |
 | 最大帧延迟（高级） | 自动 / 1 / 2 / 3 | 自动 | 由 DXVK 按交换链决定；1 降低输入延迟但可能掉帧 | 游 | `dxgi.maxFrameLatency`、`d3d9.maxFrameLatency` |
@@ -95,7 +95,7 @@ Valve 在 Proton ARM64 里给 FEX 的全局默认（Y700 上 Experimental 和 11
 |---|---|---|---|---|---|
 | x86 内存序模拟（TSO） | 开 / 关 | 开 | 和 Valve 一致。关掉更快，但多线程游戏可能随机崩溃或数据错乱；只对确认没问题的游戏关 | 全 / 游 | FEX `TSOEnabled` |
 | 多块编译（Multiblock） | 开 / 关 | 开 | 和 Valve 一致。一次翻译更大的代码块，运行更快；个别游戏卡顿或出错时关 | 全 / 游 | FEX `Multiblock` |
-| x87 降精度（高级） | 开 / 关 | 开 | 和 Valve 一致：80 位浮点改用 64 位算，快很多；依赖精确 x87 的程序按游戏关（Proton 对《巫师 3》安装程序就是这样处理的） | 游 | FEX `X87ReducedPrecision` |
+| x87 降精度（高级） | 开 / 关 | 开 | 和 Valve 一致：80 位浮点改用 64 位算，快很多；依赖精确 x87 的程序按游戏关（Unigine Heaven 的 Inno Setup 6.0 安装器已实锤默认开会导致字符串搬运错位，关掉后正常；后续可按 exe 通配只对安装器自动关） | 游 | FEX `X87ReducedPrecision` |
 | 其余 TSO 细项（开发者） | — | 照 Valve | 只用于排查 | 游 | `VectorTSOEnabled`、`MemcpySetTSOEnabled`、`HalfBarrierTSOEnabled` |
 
 FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配置格式（Proton 的 `FEX_APP_CONFIG` / `AppConfig`）。
@@ -107,7 +107,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | 游戏身份（Steam AppID） | 自动 / 手填 / 无 | 自动：有 `steam_appid.txt` 就用 | 打开 Wine、DXVK、vkd3d-proton 里按 `SteamGameId` 的修正，以及我们的按游戏修正 | 游 | `SteamGameId`、`SteamAppId` |
 | Windows 版本 | Windows 10 / 7 / XP | Windows 10 | 和 Proton 一致；老游戏个别需要 XP / 7 | 游 | 前缀注册表 |
 | Windows 语言（区域） | 自动 / 日语 / 简体中文 / 繁体中文 / 英语 | 自动：跟随系统语言，不在列表里的用英语 | 决定老游戏 ANSI 文本的代码页和字体替换，日文、中文老游戏乱码多半是它。Android 上 Wine 的 `ntdll/unix/env.c` 直接读 `LC_ALL` / `LANG`（绕过 Bionic `setlocale` 恒返 `C.UTF-8`），Wine 启动时自动据此更新 PEB 代码页、注册表和字体链接，SDK 不写注册表 | 全 / 游 | `LC_ALL`、`LANG` |
-| Windows 组件（高级） | 每个组件：内置 / 原生（Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、DirectInput 8、VC++ 2010） | 全部内置（待验证） | 和 Proton 一致：Proton 用 Wine 自己的实现，游戏需要原生运行库时由它自己的安装程序装。旧仓库默认把 Direct3D 辅助库、DirectInput 8、VC++ 2010 设成原生（WinNative 带来的做法，属于 Cursor 对话里说要逐个决定的偏离）。M3 用游戏验证后定 | 游 | 前缀里的原生 DLL + `DllOverrides` |
+| Windows 组件（高级） | 每个组件：内置 / 原生（Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、DirectInput 8、VC++ 2010） | 全部内置（待验证） | 和 Proton 一致：Proton 用 Wine 自己的实现，游戏需要原生运行库时由它自己的安装程序装。Veloren DX12 已实锤 Wine 内置 `d3dcompiler_47.dll` 缺 HLSL SM 5.1 resource array，印证按游戏切原生的真实需求 | 游 | 前缀里的原生 DLL + `DllOverrides` |
 | 同步方式（高级） | 自动 / wineserver | 自动 | 自动开启原生 Proton 11 Android fsync（`memfd_create` + 净室无锁位图多路等待表，D16）：绕过被 Android app seccomp 杀掉的 `futex_waitv`，零跨进程互斥锁、零 `eventfd` 消耗、无竞争 0 系统调用；FFXIV 实测 `wineserver` CPU 从 42.8% 降至 0–3.8%、120 秒分数翻倍。选 wineserver 可强制退回服务端同步排错 | 全 / 游 | `WINEFSYNC`、`PROTON_NO_FSYNC` |
 | 大地址感知（高级） | 自动 / 强制开 | 自动 | 只给 32 位、内存吃紧会崩的游戏强制开（Proton 的 `forcelgadd`） | 游 | `WINE_LARGE_ADDRESS_AWARE` |
 | 堆调试开关（高级） | 延迟释放、清零分配、自顶向下 | 全关 | 只给有内存使用错误的游戏开（Proton 的 `heapdelayfree` / `heapzeromemory` / `heaptopdown`） | 游 | `WINE_HEAP_DELAY_FREE` 等 |
@@ -128,7 +128,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
-| 着色器缓存上限 | 256 MB / 512 MB / 1 GB / 2 GB | 1 GB（每游戏） | 每个游戏单独目录，互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧 | 全 / 游 | `MESA_SHADER_CACHE_DIR`、`MESA_SHADER_CACHE_MAX_SIZE`；vkd3d-proton 缓存路径 |
+| 着色器缓存上限 | 256 MB / 512 MB / 1 GB / 2 GB | 1 GB（每游戏） | 每个游戏单独目录，互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧 | 全 / 游 | `MESA_SHADER_CACHE_DIR`、`MESA_SHADER_CACHE_MAX_SIZE`、`DXVK_SHADER_CACHE_PATH`、`VKD3D_SHADER_CACHE_PATH` |
 | FEX 代码缓存 | 开 / 关 | 开 | Proton 在 aarch64 上默认开（`FEX_DISKCACHE=1`）；第二次启动少翻译、少卡顿。代价每游戏约 100 MB | 全 / 游 | `FEX_DISKCACHE` |
 | 盘符映射（高级） | 自动 / 手动 | 自动：游戏所在目录一个盘符，下载目录、设备存储、SD 卡依次往后（旧仓库是 D: 下载、F: 设备存储、G: 起 SD 卡） | 游戏和存档放哪由用户决定，不复制进前缀 | 游 | 前缀 `dosdevices/` |
 | 前缀信息 | 只读：大小、模板版本、实体文件数 | — | 薄前缀（12 §3.3）应在十几 MiB；变大说明游戏装了东西 | 游 | — |
@@ -158,9 +158,9 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 ## 5. 待定
 
-- 带"待验证"的默认值：同步方式（M1）；D3D8 实现、DirectDraw / D3D1–7 实现、报告的显存、Windows 组件（M3）。
-- 输入组的完整清单（触控板、RTS 手势、手柄映射，M3 之后）。音频已定为原生 `wineaaudio.drv`，不再沿用旧仓库的 PulseAudio / ALSA。
-- 按游戏修正的数据格式和来源清单（先导入 Proton 脚本里与 Android 相关的表）。
+- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（待 OpenGL/Zink）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`。）
+- 输入组的完整清单（触控板、RTS 手势、手柄映射与相对鼠标/指针捕获，随 `m3.6` 输入里程碑落地）。音频已落地为原生 `wineaaudio.drv` 与 `audio.buffer`。
+- 按游戏修正的数据内容（导入 Proton 脚本里与 Android 相关的表，以及已实测条目：如 GravityMark `d3d12.featureLevel=12_2`、安装器 `fex.x87ReducedPrecision=off`）。
 
 ## 6. 旧仓库的设置怎么处理
 

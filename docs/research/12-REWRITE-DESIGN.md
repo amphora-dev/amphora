@@ -1,6 +1,6 @@
 # 12 · 从零重写：已定决策与下一步
 
-> 状态：设计基线。2026-11-08：第 3 轮的 P1–P3 已拍板（D12–D14），设置覆盖层级已定（D15）；D1 改为接口按需加，D5 改为不留 Box64 接口，新增 D11（不再建设旧代码）。设置清单见 [`13-SETTINGS-CATALOG.md`](13-SETTINGS-CATALOG.md)。
+> 状态：设计基线。2026-11-08：第 3 轮的 P1–P3 已拍板（D12–D14），设置覆盖层级已定（D15）；D1 改为接口按需加，D5 改为不留 Box64 接口，新增 D11（不再建设旧代码）。2026-11-29：新增 D16（Android fsync 进程内同步），完成音频（`wineaaudio.drv`）、GnuTLS、静态 CJK 字体、fsync 与 P0 稳定性修复（`2026.11-m3.5`）。设置清单见 [`13-SETTINGS-CATALOG.md`](13-SETTINGS-CATALOG.md)。
 > 整理自 dsh 会话 `session-5cc99402`（2026-11-07 23:04–23:54）及其引用的 Cursor 对话 `87e95aeb`，以及之后的 Claude Code 会话；对话记录只留在本地，不入库。
 > 本文取代本仓库旧 `README.md` 里「Steam 客户端 + proot + pressure-vessel」的立项方案（那是 `amphora_old` 的 `docs/research/11-STEAM-ENGINE-PLAN.md` 路线）。
 
@@ -244,6 +244,26 @@ files/
 - wowbox64 也不做开发者对比项。真要对比时，实现就是"放一个 DLL + 写一个注册表值"，随时能加。
 - box64ec 能用之前不考虑 64 位的 Box64。
 
+### 3.6 进程内同步（D16：Android fsync，2026-11-29 已拍板并落地）
+
+FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实测 `wineserver` 单线程 CPU 飙至 **42.8%**，证实真实商业 DX11 引擎迫切需要进程内同步。Android 16 应用沙箱的约束：内核没有 `/dev/ntsync`，app seccomp 直接 `SIGSYS` 杀掉 `futex_waitv`（449）、`set_robust_list` 和 `io_uring`，Bionic 也没有 `shm_open`、`pthread_mutexattr_setrobust` 与 `pthread_mutex_consistent`。
+
+对比三条社区路线后，**选定方案 C（原生 Proton 11 fsync + 双 `memfd_create` + 净室无锁位图多路等待表）**：
+
+| 路线 | 结论 | 核心理由 |
+|---|---|---|
+| 方案 A：复活并移植经典 `esync` 到 Proton 11 | 淘汰 | 需复活维护 ~1,300 行 Valve 已删除代码，跨 `inproc_sync`/`sync.c`/`protocol.def` rebase 成本高；每同步对象耗 1 个 `eventfd`（Y700 `RLIMIT_NOFILE=32768` 隐雷），且每次无竞争操作也要进内核 `read`/`write` |
+| 方案 B：GameNative `ntsync-android`（Rust / LGPL-3.0） | 淘汰 | 不仅有 LGPL-3.0 嵌入风险，还有纯技术硬伤：AOSP Bionic 没有 `pthread_mutexattr_setrobust`/`pthread_mutex_consistent`，其 `dlsym` 静默退化为空函数导致全局 region lock 无崩溃恢复能力，Wine 自身发 `SIGQUIT`/`SIGKILL` 持锁即全前缀永久死锁；其 shm 落磁盘文件 `$TMPDIR/ntsync_userspace.v10.shm` 导致死锁持久化且触发 f2fs 写回；其 `WAIT_ALL` 本身也非原子；对象上限 16,384 反而更低 |
+| **方案 C：原生 Proton 11 fsync + 双 `memfd` + 净室等待表（D16）** | **采纳** | 直接复用树里已有的上游 `server/fsync.c` + `dlls/ntdll/unix/fsync.c`，净室纯 C（LGPL-2.1）约 300 行，`server/protocol.def` 与 `server/inproc_sync.c` **0 改动**；0 跨进程互斥锁（杀线程/杀进程绝不死锁）、0 `eventfd`（每进程固定 2 个 `memfd`）、无竞争 0 系统调用 CAS、单对象等待直走标准 `FUTEX_WAIT_BITSET`；保留上游 `/dev/ntsync` 优先探测顺序，未来 Android 17+ 提供 `/dev/ntsync` 可零改动平滑升级 |
+
+**落地关键不变量**（代码：`include/wine/fsync_wtab.h`、`server/fsync.{h,c}`、`server/thread.c`、`dlls/ntdll/unix/{fsync.h,fsync.c,server.c,thread.c,sync.c}`）：
+
+- **绝不触发 `SIGSYS`**：屏蔽 Android 上对 `__NR_futex_waitv` 的探测；等待端固定用 `FUTEX_WAIT_BITSET | FUTEX_BITSET_MATCH_ANY`（不加 `FUTEX_PRIVATE_FLAG`，仅在 `CLOCK_REALTIME` 绝对超时时加 `FUTEX_CLOCK_REALTIME`）。
+- **双 `memfd_create(MFD_CLOEXEC)` + `SCM_RIGHTS`**：`wineserver` 创建状态区与等待表两个 `memfd`，经 `init_first_thread` 用两个不同 token 传给子进程，`shm_cleanup` 只 `close` 不 `unlink`。
+- **640 KiB 无锁位图等待表与 ARM64 Dekker 内存序**：`2048` 槽 × `2048` 桶（`idx & 2047`），栈上 `dummy_futex` 禁止入表；等待者先 `load_acquire(seq0)` → 各去重桶 `fetch_or(SEQ_CST)` → `thread_fence(SEQ_CST)` → 复核所有目标值 → `FUTEX_WAIT_BITSET`；唤醒者在全部 9 处 wake 点（含 `wait_all` 回滚 3 处）执行写状态 → `FUTEX_WAKE` 原字 → `thread_fence(SEQ_CST)` → 扫桶递增槽序号并唤醒。
+- **双路径无 ABA 回收**：每线程懒分配 1 槽（`owner = (win_pid<<32 | tid)`），禁止第三方抢占活槽；线程正常退出或 `TerminateThread`（`SIGQUIT`）在 `pthread_exit_wrapper` 清位释放，强杀进程（`SIGKILL`/`ExitProcess`）由 `wineserver` 在 `process_destroy` 按 `pid` 扫清全部桶并归零；槽满或重入安全退化为 1 ms 限时轮询。
+- **已知差异**：多对象 `PulseEvent` 在用户态等待表下错过 pulse 的概率略高于内核 `futex_waitv`（与桌面 fsync 同级）。实测验收（Y700 FFXIV `wineserver` CPU `42.8% → 0.0%–3.8%`、分数 `+104.5%`，64 线程跨进程压测零失败）见 TRACKING。
+
 ## 4. 背景事实（来自 Cursor 对话 `87e95aeb` 和 dsh 第 1 轮）
 
 - **市场**：重的有 DroidDeck（真 Steam 客户端 + proot + gamescope，约 3 GB，Adreno 730+）；中等的有 GameNative（Steam/Epic/GOG 游戏库、云存档、Bionic arm64ec Proton）；轻的有 Winlator、WinNative、GameHub、盖世。Valve 的 Steam Frame 走的就是 Proton + FEX。结论：做给玩家的 App 很难打出差异化；有价值的方向是学习，以及可复现、和 Proton 对齐的 SDK 或引擎。
@@ -258,7 +278,15 @@ files/
 1. **里程碑 1 已完成**（进度见 [`../TRACKING.md`](../TRACKING.md)）：出画、写时复制、桌面尺寸、DPI 设置（非 100% 时任务栏不跟着变，见 TRACKING）、薄前缀（2026-11-15，落地时的两处改动见 §3.3 末尾）。Wine 分支已推到 `amphora-dev/proton-wine`，构建已在 amphora-engine 的 CI 上（2026-11-08）。
 2. **设置清单**：按 [`13`](13-SETTINGS-CATALOG.md) 的结构定稿，先把"默认值来自 Recipe、四层覆盖（D15）"的数据模型落进 SDK。数据模型和四层解析已在 `:sdk`（`SettingsCatalog`，2026-11-12）；App 也已提前改成只用 SDK 公开 API 的壳（§2.3 第 4 步的 App 部分），SDK 接口还没定型。
 3. **M2：FEX**（进度见 TRACKING）：64 位和 32 位 x86 已在 Y700 上跑通（2026-11-15）；FEX 用 Proton tag 里钉的提交（`1c4f04b`，FEX-2610-101），正式 runtime 由 CI 发布（`…-fex-1c4f04b`），在设备上从 Release 下载安装后两个都通过。中间（2026-11-15 到 11-22）用过 FEX-2611.1 加一个上游修复：那是预防性的升级，没有设备上测到的问题作依据，tag 的版本当时就是通过的，所以改了回来。**规则：组件的版本跟 tag；要偏离（更新的版本、额外的上游修复），得先在设备上测到它修的问题，并把这个问题记进 TRACKING。**这样出了问题才能直接和 Steam 上的表现对照。FEX 磁盘缓存默认开，按 FEX 构建分目录，旧构建的由 FEX 自己清掉。M2 完成。
-4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、present wait、HUD、UBWC 和电流的测量，见 TRACKING。
+4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、720p 全屏 HWC 退回 `CLIENT` 合成排查、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`present_wait`、HUD、UBWC 和电流的测量，见 TRACKING。
+5. **M3.3–M3.5：音频、TLS/字体、前台保活、Android fsync 与 P0 稳定性（已完成，2026-11-29）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、静态 TrueType CJK TTC、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)` 修复以及 4 项 P0 Wine 稳定性修复（`NtDelayExecution`、TEB 1 MB 栈泄漏、39 位 VA 适配、ARM64 调试寄存器/SEH 防死循环）全部由 CI 发布并在 Y700 通过 24 项 `smoke.sh full` 与真游戏实测。
+6. **下一步候选（待用户拍板后开工）**：
+   - **输入与手柄子系统（`2026.11-m3.6` 候选方案）**：不走假 SDL2（GameNative，仅限 Xbox 布局、同步震动易卡死）也不走 `LD_PRELOAD libfakeinput.so`（WinNative/DroidDeck，竞态多）。推荐在 `winebus.sys` 直接新增 `bus_android.c`（对标 `bus_iohid.c`），复用 `WINE_ANDROID_SOCKET`，宿主经 `SCM_RIGHTS` 为每手柄发 `memfd`（单写者 seqlock 快照）+ `eventfd`（`bus_wait` poll），`desc.is_gamepad = TRUE` 同时打通 XInput/DInput，震动非阻塞合并/丢弃（API 31 `VibratorManager` / API 30 `Vibrator`），虚拟手柄共通道，二期 USB DS4/DualSense 走 `UsbManager → raw_device_vtbl`；相对鼠标 / 指针捕获复用树内自有 LGPL `winewayland` 规则（隐藏光标 + 限域即锁定），在 `wineandroid.drv` 实现 `pClipCursor`，宿主调 `View.requestPointerCapture()` 发相对 `MOUSEEVENTF_MOVE` 自动产生 `WM_INPUT`；新增 `tools/inputtest/` 进 `smoke.sh`。
+   - **社区审计 P1/P2 补丁与配置（按本节第 3 条证据驱动，逐项实测再上）**：
+     - 纯配置层：借鉴 Proton `fex_application_profiles`，按 exe 通配只对安装器（`setup*`/`unins*`/Inno `.tmp`）关 `X87ReducedPrecision`，避免拖慢游戏本体（已由 Unigine Heaven 实锤）。
+     - P1 Wine 修复：上游 `c5a96a0b6c`（x64 进程 `GetNativeSystemInfo` 错返 ARM64，.NET 6/Harmony 崩溃，先写复现）；GameNative PR #131+#133（系统调用写 FEX 写保护代码页返回 `ACCESS_VIOLATION`，需成对带）；`NtPowerInformation` 500 ms 缓存（PR #86）。
+     - P2 网络与媒体里程碑：`dnsapi` 由宿主从 `LinkProperties` 传 DNS（严禁在 Wine 进程 `dlopen(libandroid.so)` 破坏 `e132833397` 拆分）+ `crypt32` 空 EKU（PR #46）+ `ws2_32` 清 canonname；`winegstreamer` 媒体解码里程碑；`d3dcompiler_47`（Veloren DX12 实锤的 Windows 组件原生/内置能力）。
+   - **明确不抄的社区反模式**：`LD_PRELOAD` 伪造 `/dev/input` 或 `sysvshm`；全局塞 `TU_DEBUG=noconform,sysmem` / `DXVK_ASYNC=1` / 全局谎报 D3D12 `12_2`（应按游戏修正 GravityMark）；写死 `8.8.4.4` DNS；DLL 内按 `.exe` 名硬编码游戏 hack；在 Wine 进程里 `dlopen(libandroid.so)`；对全部 PE 映像强制 `force_anon=TRUE`（保留现有仅 `execmod` 被拒才搬匿名页的做法）。
 
 ## 6. 注意事项
 

@@ -5,7 +5,7 @@ Amphora：在 Android 上跑 Windows 游戏的引擎，按 SDK 设计。本仓�
 ## 先读
 
 1. `docs/TRACKING.md`：当前进度、证据、已知问题。
-2. `docs/research/12-REWRITE-DESIGN.md`：已定决策 D1–D15。和决策冲突的改动先问用户，不要自己改决策。
+2. `docs/research/12-REWRITE-DESIGN.md`：已定决策 D1–D16。和决策冲突的改动先问用户，不要自己改决策。
 3. `docs/research/13-SETTINGS-CATALOG.md`：设置目录和覆盖层级。
 
 ## 相关仓库（本地都在 `~/co/github/`）
@@ -25,7 +25,7 @@ Amphora：在 Android 上跑 Windows 游戏的引擎，按 SDK 设计。本仓�
 adb -s HA262AAH install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s HA262AAH logcat           # 包名 app.amphora
 tools/device/smoke.sh            # 设备上的快测，约 20 秒：FEX、三个架构的 Vulkan、64 位 dx11、32 位 dx9
-tools/device/smoke.sh full       # 再加 AIO 的 vk、dx8–dx12 × 64 / 32 位，约 75 秒
+tools/device/smoke.sh full       # 完整 24 项：含 AIO 全后端 × 64/32 位、audio64/32、tls64/32、font、cow、maps，约 100–135 秒
 tools/device/aio.sh 64 dx11      # 一个后端的跑分（8 秒）；其余脚本见 tools/README.md
 ```
 
@@ -52,6 +52,6 @@ tools/device/aio.sh 64 dx11      # 一个后端的跑分（8 秒）；其余脚�
 
 ## 设备
 
-- 只保证 Y700 `HA262AAH`（Adreno 830）。测试程序在 `/sdcard/Download/amphora-test/`：`x86/`（`hello64`、`hello32`）、`vk/`（`tools/vktest` 的三个构建）、`aio/`（AIO 图形测试 64 位和 32 位）。
+- 只保证 Y700 `HA262AAH`（Adreno 830）。测试程序在 `/sdcard/Download/amphora-test/`：`x86/`（`hello64`、`hello32`）、`vk/`（`tools/vktest` 的三个构建）、`aio/`（AIO 图形测试 64 位和 32 位）、`audio/`（`audiotest64`/`32`）、`tls/`（`tlstest64`/`32`）、`font/`（`fonttest64`）、`cow/`（`cowtest64`）。
 - 设备上的 DroidDeck（`com.droiddeck.launcher`）只用来对照实验，调试开关用完要关掉。
-- `tools/` 里的 `probe` 和 `cowtest` 依赖 M1 宿主 `app.amphora.next`（提交 `4efaf0f` 的 `app/`），现在不在设备上；`fextest` 直接在 App 里作为游戏添加即可。
+- `tools/probe/syscalls.c` 依赖 M1 宿主 `app.amphora.next`（提交 `4efaf0f` 的 `app/`），现在不在设备上；`cowtest` 已迁至当前 `app.amphora` 并进 `smoke.sh full`；`fextest` 直接在 App 里作为游戏添加即可。
