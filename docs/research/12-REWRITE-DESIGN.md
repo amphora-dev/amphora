@@ -30,7 +30,7 @@
 
 - 只有一套带版本号的配方，比如 `amphora-2026.11`；版本一变就重建前缀，符合"不做兼容"的原则（用户数据不在前缀里，见 §3.3）。
 - 按游戏的差异写成数据（参照 Proton 按 appid 打修复的做法）。
-- 跟着 Proton tag 走，Android 特有的部分单独列一张差异清单：Bionic 适配补丁、`wineandroid.drv`（含交换链）、Turnip 的 KGSL 后端、前缀写时复制（§3.3）。
+- 跟着 Proton tag 走，Android 特有的部分单独列一张差异清单：Bionic 适配补丁、`wineandroid.drv`（含交换链）、`wineaaudio.drv`（AAudio 回调音频）、Turnip 的 KGSL 后端、前缀写时复制（§3.3）。
 
 | 层          | 选择                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------- |
@@ -41,6 +41,7 @@
 | Vulkan 驱动 | Turnip（固定 Mesa 版本，KGSL 后端）；按 Android 的 Vulkan HAL 模块构建，由 `wineandroid.drv` 直接打开，不经系统 loader、wrapper 或 adrenotools（M3 已做，§3.1 末尾） |
 | OpenGL      | Zink 跑在 Turnip 上（沿用已经接上的 Mesa WGL）                                                     |
 | 出画        | 每个 HWND 一个 SurfaceControl；交换链收进 `wineandroid.drv`，宿主用 ASurfaceTransaction 送显（§3.1） |
+| 音频        | Wine 原生 `wineaaudio.drv`（AAudio 回调模式直接输出，无 PulseAudio daemon、无第三方音频 `.so`）；宿主只管 `AudioFocus` 与耳机拔出通知 |
 | 前缀        | 每个游戏一个"薄前缀"：内容寻址只读仓库 + 符号链接 + wineserver 写时复制（§3.3）                    |
 | 媒体        | Wine Mono、Gecko、GStreamer 配齐                                                                   |
 | 缓存        | 每个游戏单独一个目录，Mesa、vkd3d、FEX 代码缓存都放在里面；游戏身份 = exe 哈希 + 可选 Steam AppID  |

@@ -28,6 +28,7 @@
 | 键盘输入 | 桌面窗口建好时把它所在的桌面设成输入桌面（`280718371b09`）。键盘事件不带窗口，wineserver 把它排到窗口站的输入桌面，也就是窗口站里第一个建的桌面，不是 explorer 给视图建的 `shell`；鼠标事件带窗口，会顺带切过来 | 不修则程序启动后要先点一下才能打字 |
 | 薄前缀 | wineserver `open_fd()` 写时复制（`WINE_COW_STORE`）；`SetFileAttributesW` 按 Windows 的做法带 `FILE_WRITE_ATTRIBUTES` 打开 | 后者不改的话，改属性会经链接改到仓库文件的权限和 xattr |
 | 补丁（M3 图形） | `wineandroid` 交换链 + Turnip HAL 加载 + 帧率控制（`2421d241e4`..`061cda5ec2`）；win32u 1.0 实例下用 `vkGetPhysicalDeviceProperties2KHR`（`770268ec7a`）；按 `AHardwareBuffer_isSupported()` 过滤 Vulkan surface 格式，避免不支持 10-bit `R10G10B10A2` gralloc 的驱动建交换链失败（`5f55868172`） | 见里程碑 3 |
+| 补丁（`2026.11-m3.3`–`m3.4`） | `wineandroid` IPC/fd 强化（`5c069e5d8b`）；Android `LC_ALL`/`LANG` 区域回退（`0ee9846c81`）；UTF-8 BOM `wine.inf` 注册 Georgia 与 45 条 CJK 替换（`931eb958d9`）；`loader` 跳过 Android `/proc/self/exe` 探测（`6751bbf365`）；`wineandroid` 仅加载 `libnativewindow.so`、把 `libandroid.so` 留给 JNI 宿主（`e132833397`）；`crypt32` 增加 Android 14+ `/apex/com.android.conscrypt/cacerts`（`8c6545be78`）；原生 Android AAudio 音频驱动 `wineaaudio.drv` 含 WoW64 thunk 与 MIDI/AUX 桩（`0618383dd3`） | 见下方 `2026.11-m3.4` 实测 |
 
 WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入：里面的 esync、关 fsync、写死盘符、FLS 回调绕过等是混在一起的；以上只按编译错误和设备上的实际失败逐个加。
 
@@ -37,9 +38,9 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 软键盘只验证了能弹出、回车能到 Wine；用 adb 注入的字母会先进中文输入法的拼音候选，真实触摸软键盘打字还没测。
 - 前缀写时复制的残余缺口：Wine 不检查句柄权限，程序如果用没带 `FILE_WRITE_ATTRIBUTES` 的句柄改属性，仍会改到仓库文件（Windows 上这样调用会失败，正常程序不会这么做）。删除和改名现在会先复制再删 / 改，浪费一次复制，以后可以只删 / 改链接本身。另有一处待验证：安装程序“写临时文件再 `MoveFileEx(REPLACE_EXISTING)` 覆盖仍是链接的系统 DLL”时，`server/fd.c` 跟随链接拿到仓库 `0444` 可能报只读拒绝，待补进 `cowtest` 实测。
 - 会话进程的前台服务（`SessionService`，`android:process=":wine"`，`foregroundServiceType="specialUse"`，返回 `START_NOT_STICKY`）已落地。Y700（Android 16）前后对照实测：加之前切后台 24 秒 `:wine` 的 `oom_score_adj=700`、`isFrozen=true`；加之后切后台 32 秒保持 `oom_score_adj=50`、`curProcState=4`、`mHasForegroundServices=true`、`isFrozen=false`，心跳持续更新；撤销 `POST_NOTIFICATIONS` 权限仍维持相同保活效果；debug 与 R8 `app-release.apk` 结束会话后 `:wine` 零重启、`smoke.sh full` 17/17 通过。前台服务免除了后台冻结与 Android 15+ 断网，但改不了全机 32 个 phantom 进程上限；`:app` 尚未加运行时申请 `POST_NOTIFICATIONS` 的引导。
-- Wine 只链了 FreeType 和 Vulkan：gnutls（`bcrypt` 报 no encryption support）、音频等按里程碑加。
-- 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
-- runtime 归档下载 153 MiB，解包 845 MiB、1702 个文件（PE 只部分 strip），还没瘦身。
+- Wine 已接入 FreeType、Vulkan（Turnip）、GnuTLS 3.8.11（`gmp` 6.3.0 / `nettle` 3.10.1，`bcrypt` 与 `secur32` TLS 可用）和原生 Android AAudio 音频驱动 `wineaaudio.drv`；其余可选库按需再加。
+- 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release，已内置 H6 SONAME / `DT_NEEDED` / 平台库碰撞检查）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
+- 当前 runtime 归档（`2026.11-m3.4`）下载 189.2 MiB，解包 938.2 MiB、1736 个文件（含 22.95 MiB 静态 TrueType CJK TTC 和 3.3 MiB GnuTLS 栈；PE 只部分 strip），还没瘦身。
 - 薄前缀没做的部分：游戏自己装进前缀的相同文件不去重；重建前缀会丢游戏写进注册表的东西（12 §3.3"Recipe 升级"）。
 - 模拟器（API 35 arm64）上会话到了 `desktop 1280x720` 但画面是黑的，没查；真机正常。
 
@@ -61,7 +62,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 里程碑 3：图形栈（Vulkan 和 Direct3D 完成，2026-11-22；OpenGL 没做）
 
-**现在的状态**：最新配方是 `2026.11-m3.3`（runtime `amphora-wine-11.0-931eb958d916-fex-1c4f04b-gfx-514eb56b`，CI 发布，1728 文件 / 175 MiB 下载；在 `2026.11-m3.2` 基础上含 Wine `931eb958d916` 的 `wineandroid.drv` IPC/fd 强化、Android `LC_ALL`/`LANG` 区域读取、UTF-8 BOM `wine.inf` 45 条 CJK `Replacements` 与 Georgia 注册，以及 `fonts/liberation.bst` 6 个 Liberation 2.1.5 核心西文字体）。`2026.11-m3.3` 纯净 CI 发布版已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full`（17 tests, 0 failed，94 秒，含新建 `FORMAT=2` 模板），同时通过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活验证。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
+**现在的状态**：最新配方是 `2026.11-m3.4`（runtime `amphora-wine-11.0-0618383dd3fd-fex-1c4f04b-gfx-407fed9c`，CI 发布，1736 文件 / 189.2 MiB 下载 / 938.2 MiB 解包，sha256 `8ad758ba…`，`components` 新增 `audio`）。它在 `2026.11-m3.3` 基础上合入了原生 Android AAudio 音频驱动 `wineaaudio.drv`（含 SDK `SessionAudio` 音频焦点与 `audio.buffer` 设置）、GnuTLS 3.8.11 加密与 TLS 栈、`crypt32` Android 14+ Conscrypt 根证书目录、静态 TrueType `NotoSansCJK-Regular.ttc`（Noto Sans CJK 2.004，10 个字面）、`libnativewindow.so` / `libandroid.so` 拆分以及 `amphora-engine` H6 平台库碰撞 lint。`2026.11-m3.4` 纯净 CI 发布版已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full`（17 tests, 0 failed，137 秒，含新建 `2026.11-m3.4` 模板）及 64/32 位音频、TLS、字体与 `/proc/<pid>/maps` 检验。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
 
 这一节分两段：先是当前这套（Turnip + 我们构建的 DXVK / vkd3d-proton），后面"交换链"一段是当天早些时候在高通系统驱动上做交换链时的记录，数字留作同驱动对比。
 
@@ -140,11 +141,22 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 只测了测试程序（vktest、AIO），还没跑过真正的游戏。
 - 会话在前台时 CPU 被系统压在约 2.0 / 2.25 GHz（硬件上限 3.5 / 4.3 GHz）：`/sys/devices/system/cpu/cpufreq/policy{0,6}/scaling_max_freq` 在会话进程存在期间是 1996800 / 2246400，结束后约 1 秒恢复。logcat 里有联想的 `judgeGameMode`，像是游戏模式的默认档位（App 为了高刷新率声明成了游戏）；换性能档能不能放开、不声明成游戏时是多少，都没查。
 - 本地 VM 的全零问题还在：2026-11-22 本地 `bst build runtime.bst`，新加的检查拦下 509 个全零的 i386 Wine 文件（DXVK、vkd3d-proton、Turnip 的产物正常）；CI 上同一份源码检查通过。跳过检查后打包脚本其余部分跑通。
-- runtime 归档下载 174 MiB，解包 910 MiB、1722 个文件。
+- runtime 归档下载 189.2 MiB，解包 938.2 MiB、1736 个文件（`2026.11-m3.4`）。
+
+## 音频、TLS/加密与静态 CJK 字体（`2026.11-m3.4`，完成，2026-11-29）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 原生 AAudio 驱动（`wineaaudio.drv`） | 通过：Wine `0618383dd3` 回调模式 AAudio（`USAGE_GAME`，`WINE_AAUDIO_BUFFER=auto\|low\|stable`），`PTHREAD_PRIO_INHERIT` 环形缓冲锁 + 独立生命周期锁 `aa_lock`，预分配 `tmp_buffer`，支持 s16/f32/u8/s24/s32 转换与软件音量/静音、断流重开、`Reset` 排空与完整 32 位 WoW64 thunk，MIDI/AUX 返回真实桩。SDK 新增 `SessionAudio`（`USAGE_GAME` `AudioFocus` 含前台重申 + `ACTION_AUDIO_BECOMING_NOISY`）并启用 `audio.buffer` 设置 | Y700 纯净 CI 发布版：`tools/audiotest/` 的 `audiotest64.exe`、`audiotest32.exe`（`auto` 与 `audio.buffer=low`）均 `RESULT PASS (fails=0)`，覆盖 `enum`、`wasapi_shared_poll`、`wasapi_shared_event`、`wasapi_exclusive_s16`、`dsound_44100_s16`、`winmm_devices (waveOut=1 midiOut=0 midiIn=0 aux=0)`；会话日志见 `WINE_AAUDIO_BUFFER=auto/low` 与 `amphora: audio focus request: GRANTED` |
+| GnuTLS 3.8.11 + Android 14+ CA | 通过：amphora-engine 新增 `gmp` 6.3.0 → `nettle` 3.10.1 → `gnutls` 3.8.11（`--without-zlib --disable-cxx`，16 KB 对齐，解包 3.3 MiB，零平台库碰撞）；Wine `8c6545be78` 在 `crypt32` 加入 `/apex/com.android.conscrypt/cacerts` | Y700 纯净 CI 发布版：`tools/tlstest/` 的 `tlstest64.exe`、`tlstest32.exe` 均 `RESULT PASS (fails=0)`，`bcrypt_aes`（AES-256-CBC 37→48→37 字节往返）与 `winhttp_https`（`https://example.com/ HTTP 200 (TLS verified)`）均通过 |
+| 静态 TrueType CJK 字体 | 通过：amphora-engine `elements/fonts/noto-cjk.bst` 把 Noto Sans CJK 2.004 静态 OTC 转成共享 `glyf` 的 10 字面 TrueType `NotoSansCJK-Regular.ttc`（22.95 MiB），避免 Android 16 系统可变 CJK TTC 兼容性问题 | Y700 纯净 CI 发布版：`templates/2026.11-m3.4/tree/drive_c/windows/Fonts/NotoSansCJK-Regular.ttc` 链到 runtime；`WINEDEBUG=+font` 实测 10 个字面均优先从 `\??\C:\windows\fonts\NotoSansCJK-Regular.ttc` 加载（早于 `/system/fonts/`） |
+| Android 进程清理 & H6 碰撞检查 | 通过：Wine `6751bbf365` 跳过 `/proc/self/exe`、`e132833397` 拆开 `libnativewindow.so` 与 `libandroid.so`；amphora-engine `scripts/runtime.sh` + `scripts/android-system-libs.txt` 在构建期强制检查 SONAME / `DT_NEEDED` / Wine `SONAME_*` 零碰撞 | Y700 纯净 CI 发布版运行期 `/proc/<pid>/maps`：`explorer.exe` 与 `audiotest64.exe` 仅映射 `libnativewindow.so`、`libaaudio.so`、`libfreetype.so`，不含 `libandroid.so` 或 `libandroid_runtime.so`；CI 发布 `46219977483` 全检通过 |
+
+**已知说明**：Y700 内置扬声器被联想 Dolby Atmos 音效模块（`Music Volume Listener`）挂载并拦截 `MMAP`，AudioFlinger 拒绝给扬声器分配 `FAST` 轨，驱动自动平稳回退到标准低延迟路径（0 underrun）；无扬声器插入音效的外设/耳机或其它机型会自动走 `MMAP`/`FAST`。
 
 ## 设备上的测试状态
 
-- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.3`）。2026-11-29 02:32 经 `RunActivity --es install 1` 从 Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-931eb958d916-fex-1c4f04b-gfx-514eb56b`（1728 文件，含 Liberation 2.1.5 6 字体与 Wine `931eb958d916`），通过 `tools/device/smoke.sh full`（17 tests, 0 failed，94 秒，默认 `auto`→`zh_CN`）。实测验证：`cache/amphora/games/<id>/` 正常落盘 `mesa_shader_cache/`、`*.dxvk.bin`/`.lut`、`vkd3d-proton.*.cache.write`，游戏目录不再产出 `vkd3d-proton.cache`，`debug.shaderCache=off` 可关闭 Mesa 磁盘缓存；同版本 `app-release.apk`（R8 混淆非 debuggable）实测启动记事本 10 秒后主界面稳定显示「运行中」、点「结束会话」后 `:wine` 干净退出且日志零误判。里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
+- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.4`）。2026-11-29 11:38 经 `RunActivity --es install 1` 从 GitHub Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-0618383dd3fd-fex-1c4f04b-gfx-407fed9c`（1736 文件 / 189.2 MiB 下载 / 938.2 MiB 解包，sha256 `8ad758ba…`），通过 `tools/device/smoke.sh full`（17 tests, 0 failed，137 秒，含新建 `2026.11-m3.4` 模板）、`audiotest64/32`（`auto` 与 `audio.buffer=low` 均 `fails=0`，`AudioFocus GRANTED`）、`tlstest64/32`（`bcrypt_aes` + `winhttp_https` 均 `fails=0`）、`WINEDEBUG=+font` 验证 `NotoSansCJK-Regular.ttc` 优先加载，以及运行期 `/proc/<pid>/maps` 零 `libandroid.so`。`2026.11-m3.3` 上已验证过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活；里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
 - 云端 CI（ReDroid 15 + Mesa 26.3.1 Lavapipe，`tools/device/cloud-smoke.sh` / `.github/workflows/device-smoke.yml`）：2026-11-28 在 `2026.11-m3.2` 上跑通全部 17 项冒烟（hello64/32、三架构 vktest 离屏、64/32 位 AIO v2.3.1 的 vk 与 dx8–dx12）。云端环境临时把 Turnip 换成 Lavapipe 并关了 DXVK GPL，不替代 Y700 上的 Turnip / KGSL / UBWC 验证。
-- 游戏库 7 个：`hello64`、`hello32`（`/storage/emulated/0/Download/amphora-test/x86/`），`vktest-arm64`、`vktest64`、`vktest32`（`…/amphora-test/vk/`），`AIO-Graphics-Test-64bit`、`AIO-Graphics-Test-32bit`（`…/amphora-test/aio/`，`amphora-dev` fork 的 2.1.0 构建）。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
+- 游戏库测试程序：`hello64`、`hello32`（`/storage/emulated/0/Download/amphora-test/x86/`），`vktest-arm64`、`vktest64`、`vktest32`（`…/amphora-test/vk/`），`AIO-Graphics-Test-64bit`、`AIO-Graphics-Test-32bit`（`…/amphora-test/aio/`，`amphora-dev` fork 的 2.1.0 构建），`audiotest64`、`audiotest32`（`…/amphora-test/audio/`），`tlstest64`、`tlstest32`（`…/amphora-test/tls/`）。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
 - M1 宿主 `app.amphora.next` 已不在设备上，`tools/` 里依赖它的两个工具要重新跑得先装回提交 `4efaf0f` 的宿主。

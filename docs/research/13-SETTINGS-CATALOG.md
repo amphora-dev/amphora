@@ -121,7 +121,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
-| 音频缓冲 | 自动 / 低延迟 / 稳定 | 自动 | 低延迟在负载高时容易爆音；默认按设备输出缓冲大小定 | 全 / 游 | 音频后端参数 |
+| 音频缓冲 | 自动 / 低延迟 / 稳定 | 自动 | 低延迟（2 burst）在负载高时容易爆音；自动（4 burst，出现 XRun 时调大）兼顾延迟与稳定；稳定走系统默认缓冲 | 全 / 游 | `WINE_AAUDIO_BUFFER` |
 | 触控方式 | 直接点击 / 触控板 / RTS | 直接点击 | 旧仓库现状；触控板、RTS 手势在旧仓库是缺口 | 全 / 游 | 宿主输入 |
 
 ### 3.7 存储与缓存
@@ -152,13 +152,14 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | DXVK 版本 / Wine 版本 / 驱动版本切换 | 一套配方一套组合（D1）。换版本是换 Recipe，不是设置项 |
 | GPU 驱动（Turnip / 高通系统驱动） | 只用 Turnip（D4），runtime 里自带，引擎每次启动都让 Wine 打开它（`WINE_ANDROID_VULKAN_HAL`）。原来留过一个开发者对比开关，2026-11-22 去掉：32 位程序在系统驱动上映射不了 Vulkan 内存，DXVK 的 D3D8 / D3D9 在它上面画不出固定功能管线，留着也只有一半能比；M3 前半段在系统驱动上测到的数字记在 TRACKING 里 |
 | Box64 / 其他翻译器 | D5：只做 FEX，不留接口。Box64 的 32 位 `wowbox64.dll` 也不做（12 §3.5） |
+| 音频后端（PulseAudio / ALSA 切换） | 只用 Wine 原生 `wineaaudio.drv`（AAudio 回调模式），不跑常驻 daemon、不带第三方音频 `.so`，符合 D1 |
 | Mali / Xclipse 相关选项 | D4 只支持 Adreno 7xx/8xx |
 | `DXVK_STATE_CACHE_PATH` | DXVK 3.x 已没有这个状态缓存，设置了也不生效 |
 
 ## 5. 待定
 
 - 带"待验证"的默认值：同步方式（M1）；D3D8 实现、DirectDraw / D3D1–7 实现、报告的显存、Windows 组件（M3）。
-- 音频、输入两组的完整清单（M3 之后）。音频先沿用旧仓库的 PulseAudio（AAudio 输出）；旧仓库在页大小超过 4 KB 的设备上退回 ALSA，新配方是否保留这条退路，看支持范围里有没有 16 KB 页的机器（Y700 是 4 KB）。
+- 输入组的完整清单（触控板、RTS 手势、手柄映射，M3 之后）。音频已定为原生 `wineaaudio.drv`，不再沿用旧仓库的 PulseAudio / ALSA。
 - 按游戏修正的数据格式和来源清单（先导入 Proton 脚本里与 Android 相关的表）。
 
 ## 6. 旧仓库的设置怎么处理
@@ -175,7 +176,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | Windows 语言（`wine_locale`） | 保留 | §3.5 |
 | DirectDraw 层（`directdraw_wrapper_id`，默认 DxWrapper） | 保留，默认值待定 | §3.2，M3 定 |
 | Box64 翻译档位（`advanced_box64_preset`） | 删 | D5；对应的新项是 FEX 的 TSO / Multiblock（§3.4） |
-| 音频后端（`advanced_audio_driver`：PulseAudio / ALSA） | 待定 | §5 |
+| 音频后端（`advanced_audio_driver`：PulseAudio / ALSA） | 删 | 只用原生 `wineaaudio.drv`（§4），不再沿用旧仓库的 PulseAudio / ALSA |
 | DXVK 异步管线（`advanced_dxvk_async`） | 删 | §4 |
 | 帧率（`advanced_frame_rate_mode`） | 保留 | §3.1，语义不变；固定帧率的实现从交换链里 sleep 改成事务帧时间线（12 §3.1） |
 | D3D12 特性级别 / 着色器模型 / 光线追踪 | 保留 | §3.2；修正"自动" |
