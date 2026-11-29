@@ -685,12 +685,19 @@ public object SettingsCatalog {
                     title = "同步方式",
                     summary = "线程同步原语由谁实现。",
                     rationale =
-                    "M1 实测：内核没有 /dev/ntsync，futex_waitv 被 Android app 的 seccomp 杀掉，" +
-                        "ntsync 和 fsync 都用不了，现在只有 wineserver 同步。" +
-                        "可选的是 esync；M3 用游戏帧率决定要不要带。",
+                    "自动开启 Android fsync（原生 Proton 11 fsync + memfd_create + 无锁位图多路等待表，" +
+                        "绕过被 seccomp 拦截的 futex_waitv，零跨进程互斥锁、零 eventfd 消耗）。" +
+                        "切到 wineserver 可回退服务端同步，用于定位同步相关兼容问题。",
                 ),
-                targets = listOf("WINEESYNC"),
-                planned = "M3：决定是否带 esync",
+                targets = listOf("WINEFSYNC", "PROTON_NO_FSYNC"),
+                effect = {
+                    if (it == "wineserver") {
+                        env("WINEFSYNC", "0")
+                        env("PROTON_NO_FSYNC", "1")
+                    } else {
+                        env("WINEFSYNC", "1")
+                    }
+                },
             ),
         )
         add(

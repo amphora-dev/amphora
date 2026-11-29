@@ -212,6 +212,17 @@ class EffectiveConfigTest {
     }
 
     @Test
+    fun `wine sync enables Android fsync by default and can fall back to wineserver`() {
+        val defaultEnv = build().envMap()
+        assertEquals("1", defaultEnv["WINEFSYNC"])
+        assertEquals(null, defaultEnv["PROTON_NO_FSYNC"])
+
+        val serverEnv = build(game = mapOf("wine.sync" to "wineserver")).envMap()
+        assertEquals("0", serverEnv["WINEFSYNC"])
+        assertEquals("1", serverEnv["PROTON_NO_FSYNC"])
+    }
+
+    @Test
     fun `Wine log levels map to WINEDEBUG`() {
         fun wineDebug(vararg values: Pair<String, String>) = build(global = mapOf(*values)).envMap()["WINEDEBUG"]
         assertEquals("-all", wineDebug())

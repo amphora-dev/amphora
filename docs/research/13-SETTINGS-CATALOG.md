@@ -108,7 +108,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | Windows 版本 | Windows 10 / 7 / XP | Windows 10 | 和 Proton 一致；老游戏个别需要 XP / 7 | 游 | 前缀注册表 |
 | Windows 语言（区域） | 自动 / 日语 / 简体中文 / 繁体中文 / 英语 | 自动：跟随系统语言，不在列表里的用英语 | 决定老游戏 ANSI 文本的代码页和字体替换，日文、中文老游戏乱码多半是它。Android 上 Wine 的 `ntdll/unix/env.c` 直接读 `LC_ALL` / `LANG`（绕过 Bionic `setlocale` 恒返 `C.UTF-8`），Wine 启动时自动据此更新 PEB 代码页、注册表和字体链接，SDK 不写注册表 | 全 / 游 | `LC_ALL`、`LANG` |
 | Windows 组件（高级） | 每个组件：内置 / 原生（Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、DirectInput 8、VC++ 2010） | 全部内置（待验证） | 和 Proton 一致：Proton 用 Wine 自己的实现，游戏需要原生运行库时由它自己的安装程序装。旧仓库默认把 Direct3D 辅助库、DirectInput 8、VC++ 2010 设成原生（WinNative 带来的做法，属于 Cursor 对话里说要逐个决定的偏离）。M3 用游戏验证后定 | 游 | 前缀里的原生 DLL + `DllOverrides` |
-| 同步方式（高级） | 自动 / wineserver | 自动（待验证） | M1 实测（Y700，Android 16）：内核没有 `/dev/ntsync`，`futex_waitv` 被 Android app 的 seccomp 直接杀掉，所以 Valve Wine 的 ntsync 和 fsync 在 Android app 里都用不了，现在只有 wineserver 同步（慢）。可选的是 esync（eventfd，WinNative 重新加回了它，要改服务端协议）。M3 用游戏帧率决定要不要带 esync | 全 / 游 | `WINEESYNC` |
+| 同步方式（高级） | 自动 / wineserver | 自动 | 自动开启原生 Proton 11 Android fsync（`memfd_create` + 净室无锁位图多路等待表，D16）：绕过被 Android app seccomp 杀掉的 `futex_waitv`，零跨进程互斥锁、零 `eventfd` 消耗、无竞争 0 系统调用；FFXIV 实测 `wineserver` CPU 从 42.8% 降至 0–3.8%、120 秒分数翻倍。选 wineserver 可强制退回服务端同步排错 | 全 / 游 | `WINEFSYNC`、`PROTON_NO_FSYNC` |
 | 大地址感知（高级） | 自动 / 强制开 | 自动 | 只给 32 位、内存吃紧会崩的游戏强制开（Proton 的 `forcelgadd`） | 游 | `WINE_LARGE_ADDRESS_AWARE` |
 | 堆调试开关（高级） | 延迟释放、清零分配、自顶向下 | 全关 | 只给有内存使用错误的游戏开（Proton 的 `heapdelayfree` / `heapzeromemory` / `heaptopdown`） | 游 | `WINE_HEAP_DELAY_FREE` 等 |
 | 隐藏 D3D11 / D3D10（高级） | 开 / 关 | 关 | 让游戏退回 D3D9 路径（Proton 的 `nod3d11` / `nod3d10`） | 游 | DLL 覆盖 |

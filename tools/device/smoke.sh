@@ -61,8 +61,11 @@ program() {
 # WINE_COW_STORE (the installed runtime), run cowtest64.exe, and verify both that
 # the store file is byte-for-byte untouched and every mutated entry became a real file.
 cow() {
-  local t0 out pfx rt_file hash0 hash1 mode0 mode1 verdict log_body check_err="" note=""
+  local t0 out pfx rt_file rt_name hash0 hash1 mode0 mode1 verdict log_body check_err="" note=""
   t0="$(now)"
+  rt_file="$(adb -s "$S" shell 'run-as app.amphora sh -c "ls /data/user/0/app.amphora/files/amphora/runtimes/*/amphora-runtime.json | head -n 1"' | tr -d '\r')"
+  if [ -z "$rt_file" ]; then report cow "$t0" fail "no installed runtime manifest found"; return; fi
+  rt_name="$(basename "$(dirname "$rt_file")")"
   pfx="$(adb -s "$S" shell 'run-as app.amphora cat files/amphora/library.json 2>/dev/null' | python3 -c '
 import json, sys
 try:
@@ -74,8 +77,11 @@ try:
 except Exception:
     pass
 ')"
-  if [ -z "$pfx" ] || ! adb -s "$S" shell "run-as app.amphora test -d 'files/amphora/prefixes/$pfx/drive_c'"; then
-    # Prime once so the game is registered and its thin prefix exists.
+  if [ -z "$pfx" ] ||
+     ! adb -s "$S" shell "run-as app.amphora test -d 'files/amphora/prefixes/$pfx/drive_c'" ||
+     ! adb -s "$S" shell "run-as app.amphora grep -q '\"$rt_name\"' 'files/amphora/prefixes/$pfx/.amphora/prefix.json' 2>/dev/null"; then
+    # Prime once so the game is registered and its thin prefix matches the current runtime
+    # (otherwise starting cowtest64 rebuilds the prefix from the new template and wipes cowtest/).
     "$RUN" start cow/cowtest64.exe "--log $LOG" >/dev/null 2>&1 || { report cow "$t0" fail "failed to prime cowtest prefix"; return; }
     "$RUN" wait-exit 20 || "$RUN" end >/dev/null 2>&1 || true
     pfx="$(adb -s "$S" shell 'run-as app.amphora cat files/amphora/library.json 2>/dev/null' | python3 -c '
@@ -88,9 +94,6 @@ for g in json.load(sys.stdin).get("games", []):
   fi
   if [ -z "$pfx" ]; then report cow "$t0" fail "could not locate cowtest prefix id"; return; fi
 
-  rt_file="$(adb -s "$S" shell 'run-as app.amphora sh -c "ls /data/user/0/app.amphora/files/amphora/runtimes/*/amphora-runtime.json | head -n 1"' | tr -d '\r')"
-  if [ -z "$rt_file" ]; then report cow "$t0" fail "no installed runtime manifest found"; return; fi
-
   hash0="$(adb -s "$S" shell "run-as app.amphora sha256sum '$rt_file'" | awk '{print $1}')"
   mode0="$(adb -s "$S" shell "run-as app.amphora stat -c '%a' '$rt_file'" | tr -d '\r')"
   adb -s "$S" shell "run-as app.amphora sh -eu -c '
@@ -102,7 +105,7 @@ for g in json.load(sys.stdin).get("games", []):
     rm -f cache/smoke.log
   '"
 
-  if ! out="$("$RUN" start cow/cowtest64.exe "${COW_ARGS:-} --log $LOG" 2>&1)"; then report cow "$t0" fail "$out"; return; fi
+  if ! out="$("$RUN" start cow/cowtest64.exe "${COW_ARGS:---expect-replace} --log $LOG" 2>&1)"; then report cow "$t0" fail "$out"; return; fi
   if ! "$RUN" wait-line cache/smoke.log '^RESULT (PASS|FAIL)' 30; then
     report cow "$t0" fail "no verdict; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
   fi

@@ -23,6 +23,7 @@
 | D13 | 前缀           | 每个游戏一个**薄前缀**：内容寻址只读仓库 + 符号链接 + wineserver 写时复制；M1 的写时复制测试不通过就退回 Proton 式整份复制（原 P2，§3.3） | 2026-11-08 |
 | D14 | 出画           | 保留每 HWND 一层；交换链**重写**进 `wineandroid.drv`，宿主用 ASurfaceTransaction 送显，不移植旧的 BufferQueue 代理（原 P3，§3.1） | 2026-11-08 |
 | D15 | 设置覆盖层级   | 配方默认 < 用户全局 < 我们维护的按游戏修正 < 用户按游戏；修正盖过全局时界面要提示原因（13 §2）                                                                                     | 2026-11-08 |
+| D16 | 进程内同步     | 启用原生 Proton 11 **fsync** + 双 `memfd_create`（`SCM_RIGHTS` 传递）+ 净室无锁位图多路等待表（`include/wine/fsync_wtab.h`，LGPL-2.1）；不用已删除的 esync，也不用依赖 robust mutex 与 LGPL-3.0/Rust 的用户态 ntsync；`wine.sync=wineserver` 可随时回退服务端同步 | 2026-11-29 |
 
 ## 2. 第 2 轮提出的方案（用户没有反对，作为当前基线）
 
@@ -30,7 +31,7 @@
 
 - 只有一套带版本号的配方，比如 `amphora-2026.11`；版本一变就重建前缀，符合"不做兼容"的原则（用户数据不在前缀里，见 §3.3）。
 - 按游戏的差异写成数据（参照 Proton 按 appid 打修复的做法）。
-- 跟着 Proton tag 走，Android 特有的部分单独列一张差异清单：Bionic 适配补丁、`wineandroid.drv`（含交换链）、`wineaaudio.drv`（AAudio 回调音频）、Turnip 的 KGSL 后端、前缀写时复制（§3.3）。
+- 跟着 Proton tag 走，Android 特有的部分单独列一张差异清单：Bionic 适配补丁、`wineandroid.drv`（含交换链）、`wineaaudio.drv`（AAudio 回调音频）、Android fsync（`memfd_create` + 无锁位图多路等待表，D16）、Turnip 的 KGSL 后端、前缀写时复制（§3.3）。
 
 | 层          | 选择                                                                                               |
 | ----------- | -------------------------------------------------------------------------------------------------- |
