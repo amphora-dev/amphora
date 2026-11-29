@@ -145,6 +145,36 @@ class SessionPlannerTest {
     }
 
     @Test
+    fun `a nested binary runs relative to its inferred game root on drive D`() = runTest {
+        val root = temp.newFolder("Games", "GravityMark")
+        val bin = File(root, "bin").apply { mkdirs() }
+        val exe = File(bin, "GravityMark.exe").apply { writeText("MZ") }
+        val game = game(title = "GravityMark", exe = exe)
+
+        val plan = planner().plan(LaunchTarget.Play(game), runtime, NOW)
+
+        assertEquals(root, game.directory)
+        assertEquals(bin, game.exeDirectory)
+        assertEquals(listOf("""D:\bin\GravityMark.exe"""), plan.spec.command)
+        assertEquals(bin.path, plan.spec.workingDir)
+    }
+
+    @Test
+    fun `an Unreal Engine game climbs past the project folder when Engine is a sibling`() = runTest {
+        val root = temp.newFolder("Games", "MyUEGame")
+        File(root, "Engine").mkdirs()
+        val win64 = File(root, "MyProject/Binaries/Win64").apply { mkdirs() }
+        val exe = File(win64, "MyProject-Win64-Shipping.exe").apply { writeText("MZ") }
+        val game = game(title = "MyUEGame", exe = exe)
+
+        val plan = planner().plan(LaunchTarget.Play(game), runtime, NOW)
+
+        assertEquals(root, game.directory)
+        assertEquals(listOf("""D:\MyProject\Binaries\Win64\MyProject-Win64-Shipping.exe"""), plan.spec.command)
+        assertEquals(win64.path, plan.spec.workingDir)
+    }
+
+    @Test
     fun `the detected AppID reaches the environment`() = runTest {
         val plan = planner().plan(LaunchTarget.Play(game(appId = 367520)), runtime, NOW)
         assertEquals("367520", plan.spec.env["SteamGameId"])

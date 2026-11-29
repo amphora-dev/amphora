@@ -60,16 +60,25 @@ public class GameLibrary internal constructor(
      * game is its file, however the path to it is spelled: `/sdcard/…` and
      * `/storage/emulated/0/…` are the same game.
      */
-    public suspend fun add(exe: File): AddResult {
+    public suspend fun add(exe: File, rootDir: File? = null): AddResult {
         load()
         val path = withContext(io) { canonicalPath(exe) }
         _games.value?.firstOrNull { it.exePath == path }?.let { return AddResult.AlreadyAdded(it) }
         if (!exe.isFile) return AddResult.Rejected("找不到文件，或没有读取权限")
+        val resolvedRoot =
+            rootDir?.let { dir ->
+                val canon = withContext(io) { canonicalPath(dir) }
+                if (!File(path).toPath().startsWith(File(canon).toPath())) {
+                    return AddResult.Rejected("游戏根目录不包含该可执行文件")
+                }
+                canon
+            }
         val arch = withContext(io) { PeInfo.arch(exe) } ?: return AddResult.Rejected("不是 Windows 可执行文件")
         return try {
             val game =
                 withContext(io) {
                     val id = UUID.randomUUID().toString().replace("-", "").take(12)
+                    val root = resolvedRoot?.let(::File) ?: Game.inferRoot(File(path))
                     Game(
                         id = id,
                         title = suggestTitle(exe),
@@ -77,10 +86,11 @@ public class GameLibrary internal constructor(
                         exeSha256 = sha256(exe),
                         exeSize = exe.length(),
                         arch = arch,
-                        detectedAppId = detectAppId(exe.parentFile),
+                        detectedAppId = detectAppId(File(path).parentFile, root),
                         addedAt = System.currentTimeMillis(),
                         // A prefix of its own (12 §3.3): thin prefixes make that cheap.
                         prefixId = id,
+                        rootPath = resolvedRoot,
                     )
                 }
             mutate { it + game }
@@ -136,7 +146,7 @@ public class GameLibrary internal constructor(
         if (!exe.isFile) return "找不到 ${exe.path}"
         return guarded("refresh $id") {
             val hash = withContext(io) { sha256(exe) }
-            val appId = withContext(io) { detectAppId(exe.parentFile) }
+            val appId = withContext(io) { detectAppId(exe.parentFile, game.directory) }
             val size = withContext(io) { exe.length() }
             mutate { games ->
                 games.map {
@@ -242,10 +252,19 @@ public class GameLibrary internal constructor(
             return dir?.name?.takeIf { it.isNotBlank() } ?: stem
         }
 
-        fun detectAppId(dir: File?): Long? {
-            val file = File(dir ?: return null, "steam_appid.txt")
-            if (!file.isFile || file.length() > 64) return null
-            return file.readText().trim().toLongOrNull()?.takeIf { it > 0 }
+        fun detectAppId(dir: File?, rootDir: File? = null): Long? {
+            var current = dir ?: return null
+            val stop = rootDir?.toPath()?.normalize()
+            while (true) {
+                val file = File(current, "steam_appid.txt")
+                if (file.isFile && file.length() <= 64) {
+                    file.readText().trim().toLongOrNull()?.takeIf { it > 0 }?.let { return it }
+                }
+                if (stop == null || current.toPath().normalize() == stop) return null
+                val parent = current.parentFile ?: return null
+                if (!parent.toPath().normalize().startsWith(stop)) return null
+                current = parent
+            }
         }
     }
 }

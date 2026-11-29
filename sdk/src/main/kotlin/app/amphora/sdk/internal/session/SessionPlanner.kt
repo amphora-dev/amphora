@@ -57,12 +57,17 @@ internal class SessionPlanner(
         when (target) {
             is LaunchTarget.Play -> {
                 val exe = File(target.game.exePath)
+                val root = target.game.directory
                 if (!exe.isFile) warnings += "找不到 ${exe.path}（文件被移动，或没有存储权限）"
                 if (!target.game.arch.native && Component.Fex !in recipe.components) {
                     warnings += "${target.game.arch.label} 程序需要 FEX（${Component.Fex.milestone}），当前配方还没有"
                 }
-                command = listOf("D:\\${exe.name}") + config.args
-                workingDir = exe.parentFile ?: paths.home
+                val relative = relativeDosPath(root, exe)
+                command =
+                    listOf(
+                        if (relative != null) "D:\\$relative" else "Z:${exe.path.replace('/', '\\')}",
+                    ) + config.args
+                workingDir = target.game.exeDirectory
                 title = target.game.title
             }
             is LaunchTarget.Tool -> {
@@ -98,6 +103,13 @@ internal class SessionPlanner(
                 createdAt = now,
             )
         return Plan(spec, config, warnings, cacheDir)
+    }
+
+    private fun relativeDosPath(root: File, exe: File): String? {
+        val rootPath = root.toPath().normalize()
+        val exePath = exe.toPath().normalize()
+        if (!exePath.startsWith(rootPath) || exePath == rootPath) return null
+        return rootPath.relativize(exePath).toString().replace('/', '\\')
     }
 
     private fun sessionId(now: Long, title: String): String {

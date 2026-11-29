@@ -81,6 +81,24 @@ class GameLibraryTest {
     }
 
     @Test
+    fun `nested binaries infer game root without climbing into storage roots and find root steam_appid`() = runTest {
+        val gameRoot = temp.newFolder("storage", "Games", "Cyberpunk")
+        File(gameRoot, "steam_appid.txt").writeText("1091500\n")
+        val binDir = File(gameRoot, "bin/x64").apply { mkdirs() }
+        val exe = File(binDir, "Cyberpunk2077.exe").apply { writeBytes(pe()) }
+
+        val library = library(backgroundScope)
+        val added = library.add(exe) as AddResult.Added
+        assertEquals(gameRoot.canonicalFile, added.game.directory.canonicalFile)
+        assertEquals(binDir.canonicalFile, added.game.exeDirectory.canonicalFile)
+        assertEquals(1091500L, added.game.detectedAppId)
+
+        val downloadBin = temp.newFolder("Download", "x86")
+        val standalone = File(downloadBin, "hello.exe")
+        assertEquals(downloadBin, Game.inferRoot(standalone))
+    }
+
+    @Test
     fun `the same file under another spelling of its path is the same game`() = runTest {
         val dir = temp.newFolder("storage", "Games")
         val exe = File(dir, "Game.exe").apply { writeBytes(pe()) }
