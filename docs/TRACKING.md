@@ -138,8 +138,9 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 一个窗口上同时有两个 Vulkan surface 时宿主会建两个层（没拦）。宿主主线程和合成器回调线程上有可能阻塞的 socket 发送。
 - 保留 window surface 后，Vulkan 窗口的 client 区是否还会被 GDI 画一遍没查（画了也被层盖住，只是浪费）。
 - 不能用 `run-as` 无界面跑带 Vulkan 的程序：win32u 初始化 Vulkan 时会加载显示驱动，没有宿主就卡住。测试都经 App 启动（`tools/device/`）。
-- 只测了测试程序（vktest、AIO），还没跑过真正的游戏。
-- 会话在前台时 CPU 被系统压在约 2.0 / 2.25 GHz（硬件上限 3.5 / 4.3 GHz）：`/sys/devices/system/cpu/cpufreq/policy{0,6}/scaling_max_freq` 在会话进程存在期间是 1996800 / 2246400，结束后约 1 秒恢复。logcat 里有联想的 `judgeGameMode`，像是游戏模式的默认档位（App 为了高刷新率声明成了游戏）；换性能档能不能放开、不声明成游戏时是多少，都没查。
+- 实测已覆盖真实桌面 GPU 压力基准（GravityMark 1.89 全套 Vulkan / D3D12 / D3D11），但还没跑过商业游戏。
+- 会话在前台时 CPU 被系统压在约 2.0 / 2.25 GHz 的原因已实锤（2026-11-29）：`logcat` 命中联想 ZUI 游戏助手 `ZuiModeService: judgeGameMode` → `TGAME/GameManager: updatePerfPolicy`，是游戏助手对 `app.amphora` 的默认均衡档（去掉 `appCategory="game"` 覆盖安装仍留在 ZUI 游戏列表里，`cmd game mode performance` 因未声明 `game_mode_config` 被拒）。在 Y700 游戏助手把 Amphora 切到「狂暴模式」后，CPU 上限放开至 `2400000 / 4320000 kHz`（大核满血 4.32 GHz），AIO 64 位 DX11 从 `4,876` 升至 **`6,023–6,108 FPS`**、32 位 DX9 从 `5,831` 升至 **`6,720 FPS`**。
+- HWC 合成退化（2026-11-29）：`640×480`（放大到 `1520×1141`，`ROT_90`）走 `DEVICE` 硬件叠加，但 `1280×720` 全屏（放大到 `3040×1710`，`ROT_90`）在 Y700 上退回 `CLIENT` GPU 合成（疑似高通 DPU 宽限 / 无 `preTransform`），待后续排查。
 - 本地 VM 的全零问题还在：2026-11-22 本地 `bst build runtime.bst`，新加的检查拦下 509 个全零的 i386 Wine 文件（DXVK、vkd3d-proton、Turnip 的产物正常）；CI 上同一份源码检查通过。跳过检查后打包脚本其余部分跑通。
 - runtime 归档下载 189.2 MiB，解包 938.2 MiB、1736 个文件（`2026.11-m3.4`）。
 
@@ -153,6 +154,14 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 | Android 进程清理 & H6 碰撞检查 | 通过：Wine `6751bbf365` 跳过 `/proc/self/exe`、`e132833397` 拆开 `libnativewindow.so` 与 `libandroid.so`；amphora-engine `scripts/runtime.sh` + `scripts/android-system-libs.txt` 在构建期强制检查 SONAME / `DT_NEEDED` / Wine `SONAME_*` 零碰撞 | Y700 纯净 CI 发布版运行期 `/proc/<pid>/maps`：`explorer.exe` 与 `audiotest64.exe` 仅映射 `libnativewindow.so`、`libaaudio.so`、`libfreetype.so`，不含 `libandroid.so` 或 `libandroid_runtime.so`；CI 发布 `46219977483` 全检通过 |
 
 **已知说明**：Y700 内置扬声器被联想 Dolby Atmos 音效模块（`Music Volume Listener`）挂载并拦截 `MMAP`，AudioFlinger 拒绝给扬声器分配 `FAST` 轨，驱动自动平稳回退到标准低延迟路径（0 underrun）；无扬声器插入音效的外设/耳机或其它机型会自动走 `MMAP`/`FAST`。
+
+## 真负载 GPU 基准、同步开销与多级目录修复（2026-11-29）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| GravityMark 1.89（Vulkan / D3D12 / D3D11） | 通过（1280×720 全屏、20 万小行星 + TAA、167 秒完整跑分，纯净 CI `2026.11-m3.4`，联想均衡档 `2.0 / 2.25 GHz`）：Vulkan **5,110 分 / 30.58 FPS**（1% Low 18.66，0.1% Low 17.18，电池 26.5→29.1 °C，`wineserver` CPU 2.7%）；D3D12（vkd3d-proton，`d3d12.featureLevel=12_2`）**4,783 分 / 28.62 FPS**（Vulkan 的 **93.6%**，1% Low 17.67，0.1% Low 16.31）；D3D11（DXVK 3.1.1）**4,414 分 / 26.41 FPS**（Vulkan 的 **86.4%**，1% Low 17.03，0.1% Low 15.83）。`d3d12.featureLevel=auto` 时 GravityMark 报 `D3D12::getAdapter(): can't create 0 adapter`，设为 `12_2` 后通过 | Y700 实测：官方结果图与逐帧时间文件（5,110 / 4,783 / 4,414 帧），均正常自退出、画面完整；每游戏缓存 `cache/amphora/games/0b74cf7d76db/` 落盘 `7.4 MiB`（`mesa_shader_cache/` + `798 KiB` `.dxvk.bin` + `52 KiB` vkd3d 缓存）；D3D11 热缓存复跑游戏进程 CPU 从 `261%` 降至 `137%`、RSS 从 `634` 降至 `549 MiB` |
+| H4 同步开销（纯 `wineserver`） | 已量化（64 位 `synctest64.exe`）：`CRITICAL_SECTION`（4 线程竞争）**0.44 µs/op**（进程内 futex 快路径）；`WaitForSingleObject(0)` 轮询 **31.90 µs/op**；4 线程 Kernel Mutex **40.71 µs/op**；双线程 Event 乒乓 **71.16 µs/次**；4 线程 Job Barrier（4×`SetEvent` + `WaitForMultipleObjects`）**221.50 µs/次** | 证实多线程重同步游戏引擎会明显受单线程 `wineserver` 制约，后续跑真游戏需评估移植 esync |
+| 多级目录 `D:` 映射 | 已修：`Game.inferRoot()` 自动跳过 `bin/`、`bin/x64/`、`Binaries/Win64/`（含 Unreal 同级 `Engine/` 探测，不越过共享存储根），`SessionPlanner` 按相对路径启动 `D:\bin\…` 且保持 `cwd` 为 `exeDirectory`；`detectAppId` 向上查到游戏根目录 | 单测 `SessionPlannerTest`、`GameLibraryTest`；Y700 实测 GravityMark 原始目录布局 `gravitymark_orig/bin/GravityMark.exe` + `../data.zip`（`dosdevices/d: -> …/gravitymark_orig`，命令行 `D:\bin\GravityMark.exe`）一次建链出画；`smoke.sh` 7/7 通过 |
 
 ## 设备上的测试状态
 
