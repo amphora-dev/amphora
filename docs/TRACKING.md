@@ -30,6 +30,7 @@
 | 补丁（M3 图形） | `wineandroid` 交换链 + Turnip HAL 加载 + 帧率控制（`2421d241e4`..`061cda5ec2`）；win32u 1.0 实例下用 `vkGetPhysicalDeviceProperties2KHR`（`770268ec7a`）；按 `AHardwareBuffer_isSupported()` 过滤 Vulkan surface 格式，避免不支持 10-bit `R10G10B10A2` gralloc 的驱动建交换链失败（`5f55868172`） | 见里程碑 3 |
 | 补丁（`2026.11-m3.3`–`m3.4`） | `wineandroid` IPC/fd 强化（`5c069e5d8b`）；Android `LC_ALL`/`LANG` 区域回退（`0ee9846c81`）；UTF-8 BOM `wine.inf` 注册 Georgia 与 45 条 CJK 替换（`931eb958d9`）；`loader` 跳过 Android `/proc/self/exe` 探测（`6751bbf365`）；`wineandroid` 仅加载 `libnativewindow.so`、把 `libandroid.so` 留给 JNI 宿主（`e132833397`）；`crypt32` 增加 Android 14+ `/apex/com.android.conscrypt/cacerts`（`8c6545be78`）；原生 Android AAudio 音频驱动 `wineaaudio.drv` 含 WoW64 thunk 与 MIDI/AUX 桩（`0618383dd3`） | 见下方 `2026.11-m3.4` 实测 |
 | 补丁（`2026.11-m3.5`） | `server/fd.c` 允许 `MoveFileEx(REPLACE_EXISTING)` 替换只读 COW 符号链接（`570f501353`）；回移上游 `707bb01fbf` 修复 `alert_fd` 误关（`3f231ddb22`）；Android fsync（双 `memfd_create` + 净室 640 KiB 无锁位图多路等待表 `include/wine/fsync_wtab.h`，`d3b5355391` + `d2e1d5c2bb`）；`NtDelayExecution(TRUE)` 超时返回 `STATUS_SUCCESS`（`70cb482d51`）；ARM64 调试寄存器清零与 SEH 无进展防死循环（`c6205c3fb3`）；修复 `virtual_free_teb` 释放 `ChpeV2CpuAreaInfo` 漏减 `kernel_stack_guard_size` 导致的每线程 1 MB 栈泄漏（`3a5be05af9`）；39 位 Android VA 地址池下移至 `0x5000000000` 并重定位超 512 GiB 固定分配（`33d31c8cee`） | 见下方 `2026.11-m3.5` 实测 |
+| 补丁（`2026.11-m3.6`） | 共享协议 `include/wine/android_gamepad.h` + `wineandroid.drv/gamepad_host.c` 宿主手柄中枢（每手柄 `memfd` seqlock + `eventfd`，复用 `WINE_ANDROID_SOCKET` `IOCTL_GAMEPAD_CONNECT`）+ `winebus.sys/bus_android.c` 原生 Android 手柄后端（`desc.is_gamepad = TRUE` + 非阻塞震动回传，零 `libandroid.so`）+ `wineandroid.drv` `ANDROID_ClipCursor` 指针捕获与 `relative_motion_event` 相对鼠标（`b8c258835c28`） | 见下方 `2026.11-m3.6` 实测 |
 
 WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入：里面的 esync、关 fsync、写死盘符、FLS 回调绕过等是混在一起的；以上只按编译错误和设备上的实际失败逐个加。
 
@@ -41,7 +42,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 会话进程的前台服务（`SessionService`，`android:process=":wine"`，`foregroundServiceType="specialUse"`，返回 `START_NOT_STICKY`）已落地。Y700（Android 16）前后对照实测：加之前切后台 24 秒 `:wine` 的 `oom_score_adj=700`、`isFrozen=true`；加之后切后台 32 秒保持 `oom_score_adj=50`、`curProcState=4`、`mHasForegroundServices=true`、`isFrozen=false`，心跳持续更新；撤销 `POST_NOTIFICATIONS` 权限仍维持相同保活效果；debug 与 R8 `app-release.apk` 结束会话后 `:wine` 零重启（当时 `m3.3` `smoke.sh full` 17/17 通过）。前台服务免除了后台冻结与 Android 15+ 断网，但改不了全机 32 个 phantom 进程上限；`:app` 尚未加运行时申请 `POST_NOTIFICATIONS` 的引导。
 - Wine 已接入 FreeType、Vulkan（Turnip）、GnuTLS 3.8.11（`gmp` 6.3.0 / `nettle` 3.10.1，`bcrypt` 与 `secur32` TLS 可用）和原生 Android AAudio 音频驱动 `wineaaudio.drv`；其余可选库按需再加。
 - 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release，已内置 H6 SONAME / `DT_NEEDED` / 平台库碰撞检查）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
-- 当前 runtime 归档（`2026.11-m3.5`）下载 189.2 MiB，解包 938.2 MiB、1736 个文件（含 22.95 MiB 静态 TrueType CJK TTC 和 3.3 MiB GnuTLS 栈；PE 只部分 strip），还没瘦身。
+- 当前 runtime 归档（`2026.11-m3.6`）下载 189.2 MiB，解包 938.3 MiB、1736 个文件（含 22.95 MiB 静态 TrueType CJK TTC 和 3.3 MiB GnuTLS 栈；PE 只部分 strip），还没瘦身。
 - 薄前缀没做的部分：游戏自己装进前缀的相同文件不去重；重建前缀会丢游戏写进注册表的东西（12 §3.3"Recipe 升级"）。
 - 模拟器（API 35 arm64）上会话到了 `desktop 1280x720` 但画面是黑的，没查；真机正常。
 
@@ -63,7 +64,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 里程碑 3：图形栈（Vulkan 和 Direct3D 完成，2026-11-22；OpenGL 没做）
 
-**现在的状态**：最新配方是 `2026.11-m3.5`（runtime `amphora-wine-11.0-d2e1d5c2bb6a-fex-1c4f04b-gfx-407fed9c`，CI 发布，1736 文件 / 189.2 MiB 下载 / 938.2 MiB 解包，sha256 `2848f246…`），在 `2026.11-m3.4`（原生 AAudio 音频驱动 `wineaaudio.drv`、GnuTLS 3.8.11 + Android 14+ CA、静态 CJK TTC、H6 平台库碰撞检查）基础上合入了 D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)` 修复与 4 项 P0 稳定性修复（详见下方两节）。纯净 CI `2026.11-m3.5` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full` 全部 24 项与同步/稳定性专测。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
+**现在的状态**：最新配方是 `2026.11-m3.6`（runtime `amphora-wine-11.0-b8c258835c28-fex-1c4f04b-gfx-407fed9c`，CI 发布，1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `cd03a4ce…`），在 `m3.4`（音频/TLS/字体）与 `m3.5`（D16 Android fsync、COW 替换与 4 项 P0 修复）基础上合入了 D17 输入与手柄子系统（原生 `winebus/bus_android.c` 与 `ANDROID_ClipCursor` 相对鼠标，详见下方对应章节）。纯净 CI `2026.11-m3.6` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full` 全部 26 项（122 秒）。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
 
 这一节分两段：先是当前这套（Turnip + 我们构建的 DXVK / vkd3d-proton），后面"交换链"一段是当天早些时候在高通系统驱动上做交换链时的记录，数字留作同驱动对比。
 
@@ -143,7 +144,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 会话在前台时 CPU 被系统压在约 2.0 / 2.25 GHz 的原因已实锤（2026-11-29）：`logcat` 命中联想 ZUI 游戏助手 `ZuiModeService: judgeGameMode` → `TGAME/GameManager: updatePerfPolicy`，是游戏助手对 `app.amphora` 的默认均衡档（去掉 `appCategory="game"` 覆盖安装仍留在 ZUI 游戏列表里，`cmd game mode performance` 因未声明 `game_mode_config` 被拒）。在 Y700 游戏助手把 Amphora 切到「狂暴模式」后，CPU 上限放开至 `2400000 / 4320000 kHz`（大核满血 4.32 GHz），AIO 64 位 DX11 从 `4,876` 升至 **`6,023–6,108 FPS`**、32 位 DX9 从 `5,831` 升至 **`6,720 FPS`**。
 - HWC 合成退化（2026-11-29）：`640×480`（放大到 `1520×1141`，`ROT_90`）走 `DEVICE` 硬件叠加，但 `1280×720` 全屏（放大到 `3040×1710`，`ROT_90`）在 Y700 上退回 `CLIENT` GPU 合成（疑似高通 DPU 宽限 / 无 `preTransform`），待后续排查。
 - 本地 VM 的全零问题还在：2026-11-22 本地 `bst build runtime.bst`，新加的检查拦下 509 个全零的 i386 Wine 文件（DXVK、vkd3d-proton、Turnip 的产物正常）；CI 上同一份源码检查通过。跳过检查后打包脚本其余部分跑通。
-- runtime 归档下载 189.2 MiB，解包 938.2 MiB、1736 个文件（`2026.11-m3.5`）。
+- runtime 归档下载 189.2 MiB，解包 938.3 MiB、1736 个文件（`2026.11-m3.6`）。
 
 ## 音频、TLS/加密与静态 CJK 字体（`2026.11-m3.4`，完成，2026-11-29）
 
@@ -181,12 +182,20 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 - Android fsync 多对象 `PulseEvent` 在用户态等待表下错过 pulse 的概率略高于内核 `futex_waitv`（与桌面 fsync 同级）；`kernel32:sync` 与 `ntdll:sync` 残余失败项均为上游 Proton 11 `fsync` 固有行为（`NtReleaseMutant` 前值、`OpenMutex` 权限、`CloseHandle` 先于 `TerminateThread` 遗弃）。
 - `dnsapi.so` 当前在 runtime 中为 4,992 B 空壳（无 `__wine_unix_call_funcs`，`DnsQuery` 全失败）；后续网络里程碑需由宿主经 `LinkProperties` 传 DNS（保持进程中零 `libandroid.so`）。
-- 手柄（`winebus`）与相对鼠标 / 指针捕获（`pClipCursor` + `View.requestPointerCapture()`）尚未实现。
 - `synctest64.exe`、`fsyncstress64.exe`、`p0test64.exe` 目前仅留在设备 `/sdcard/Download/amphora-test/bench/sync/`，尚未收编进仓库 `tools/` 与 `smoke.sh`。
+
+## 输入与手柄子系统（`2026.11-m3.6`，完成，2026-11-29）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 原生 Android 手柄后端（D17：`winebus/bus_android.c` + `SessionGamepad`） | 通过：Wine `b8c258835c28` 新增 `include/wine/android_gamepad.h`、`dlls/wineandroid.drv/gamepad_host.c` 与 `dlls/winebus.sys/bus_android.c`，复用 `WINE_ANDROID_SOCKET`（`IOCTL_GAMEPAD_CONNECT`）传递控制信道，宿主经 `SCM_RIGHTS` 为每手柄下发 1 页 `memfd`（ARM64 seqlock 单写者快照）+ `eventfd`（`bus_wait` `poll()`），`desc.is_gamepad = TRUE` + `hid_device_add_gamepad` + `hid_device_add_haptics` 同时打通 XInput 与 DirectInput 8；震动反向经 `MSG_DONTWAIT` 非阻塞回传宿主，由 `SessionGamepad` 在主线程合并防抖后驱动 `VibratorManager`（API 31+）/ `Vibrator`（API 30）；虚拟手柄与物理 `InputManager` 手柄共享同一内存通道；`winebus.so` 零 `libandroid.so` 依赖 | Y700 纯净 CI `2026.11-m3.6`（`amphora-engine` CI `46275293994`，5m52s 发布）：`tools/device/smoke.sh input64 input32`（`tools/inputtest/` 64/32 位，经 debug-only `DebugInputReceiver` 握手注入）均 `RESULT PASS (fails=0)`（各 3.7s），实测覆盖热插拔接入、XInput 按键/双摇杆含 Y 轴方向/双扳机/D-pad、DirectInput 8 实时枚举与轮询、震动起停回传宿主日志（`low=40000 high=20000` 与 `0/0`）与热拔出；`smoke.sh maps` 确认 `0 libandroid.so` |
+| 相对鼠标与指针捕获（`ANDROID_ClipCursor` + `View.requestPointerCapture()`） | 通过：Wine `wineandroid.drv` 实现 `ANDROID_ClipCursor` 并在 `ANDROID_SetCursor` 检测 `NULL` 或全透明位图光标，沿用 `winewayland`「光标隐藏且限域」规则经 `IOCTL_SET_POINTER_CAPTURE` 通知宿主（客户端断开自动释放）；宿主 `SessionActivity` 仅在前台有焦点且无菜单覆盖时申请 `View.requestPointerCapture()`，`WineView.onCapturedPointerEvent` 用子像素累加器经 `wine_relative_motion_event` 发送相对 `MOUSEEVENTF_MOVE` 自动产生 `WM_INPUT` (`RIM_TYPEMOUSE`) | Y700 纯净 CI `2026.11-m3.6`：`input64` / `input32` 实测 `ClipCursor` + `ShowCursor(FALSE)` 触发宿主 `amphora: pointer capture=true`、`WM_INPUT` 精准收到相对位移 `dx=42, dy=-17`、释放后触发 `capture=false`；新增 `SessionGamepadTest` 后 JVM 单测增至 **266 项**（sdk 233 / app 23 / ui 10） |
+
+**已知说明**：物理蓝牙/USB 手柄按键与马达已接入 `InputManager` / `VibratorManager`，待有实体手柄外设上机复核；屏幕虚拟手柄叠加 UI 与二期 USB DS4/DualSense `UsbManager → raw_device_vtbl` 透传留待后续按需补齐。
 
 ## 设备上的测试状态
 
-- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.5`）。2026-11-29 21:45 经 `RunActivity --es install 1` 从 GitHub Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-d2e1d5c2bb6a-fex-1c4f04b-gfx-407fed9c`（1736 文件 / 189.2 MiB 下载 / 938.2 MiB 解包，sha256 `2848f246…`），通过 `tools/device/smoke.sh full` 全部 24 项（含新建 `2026.11-m3.5` 模板、默认开启 Android fsync、默认严格 `cow --expect-replace` 校验、`audio64/32`、`tls64/32`、`font`、`maps` 零 `libandroid.so`、64/32 位全后端 AIO）、`p0test64`（5/5 PASS）、`fsyncstress64`（64 线程跨进程压测 PASS）与 `synctest64`。`2026.11-m3.3` 上已验证过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活；里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
+- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.6`）。2026-11-29 23:00 经 `RunActivity --es install 1` 从 GitHub Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-b8c258835c28-fex-1c4f04b-gfx-407fed9c`（1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `cd03a4ce…`，已删旧 `m3.5` 目录），通过 `tools/device/smoke.sh full` 全部 **26 项**（122 秒，含新建 `2026.11-m3.6` 模板、默认开启 Android fsync、默认严格 `cow --expect-replace`、`audio64/32`、`tls64/32`、`input64/32`、`font`、`maps` 零 `libandroid.so`、64/32 位全后端 AIO：`aio64-dx12` 7,561 FPS / `aio32-dx12` 7,373 FPS / `aio64-dx11` 6,009 FPS）。`p0test64`、`fsyncstress64`、`synctest64` 与 FFXIV Dawntrail 在 `2026.11-m3.5` 纯净 CI 版通过；`2026.11-m3.3` 上已验证过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活；里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
 - 云端 CI（ReDroid 15 + Mesa 26.3.1 Lavapipe，`tools/device/cloud-smoke.sh` / `.github/workflows/device-smoke.yml`）：2026-11-28 在 `2026.11-m3.2` 上跑通全部 17 项冒烟（hello64/32、三架构 vktest 离屏、64/32 位 AIO v2.3.1 的 vk 与 dx8–dx12）。云端环境临时把 Turnip 换成 Lavapipe 并关了 DXVK GPL，不替代 Y700 上的 Turnip / KGSL / UBWC 验证。
-- 设备测试资产（`/storage/emulated/0/Download/amphora-test/`）：冒烟套件 `x86/`（`hello64`/`hello32`）、`vk/`（`vktest-arm64`/`vktest64`/`vktest32`）、`aio/`（`AIO-Graphics-Test-64bit`/`32bit`，`amphora-dev` fork 2.1.0）、`audio/`（`audiotest64`/`32`）、`tls/`（`tlstest64`/`32`）、`font/`（`fonttest64`）、`cow/`（`cowtest64`）；同步与 P0 专测 `bench/sync/`（`synctest64`、`fsyncstress64`、`p0test64`、`kernel32_sync_test`、`ntdll_sync_test`）；真负载基准与游戏 `bench/{gravitymark,gravitymark_orig,heaven}/`、`games/{ffxiv,veloren}/`。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
+- 设备测试资产（`/storage/emulated/0/Download/amphora-test/`）：冒烟套件 `x86/`（`hello64`/`hello32`）、`vk/`（`vktest-arm64`/`vktest64`/`vktest32`）、`aio/`（`AIO-Graphics-Test-64bit`/`32bit`，`amphora-dev` fork 2.1.0）、`audio/`（`audiotest64`/`32`）、`tls/`（`tlstest64`/`32`）、`input/`（`inputtest64`/`32`）、`font/`（`fonttest64`）、`cow/`（`cowtest64`）；同步与 P0 专测 `bench/sync/`（`synctest64`、`fsyncstress64`、`p0test64`、`kernel32_sync_test`、`ntdll_sync_test`）；真负载基准与游戏 `bench/{gravitymark,gravitymark_orig,heaven}/`、`games/{ffxiv,veloren}/`。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
 - M1 宿主 `app.amphora.next` 已不在设备上，`tools/probe/syscalls.c` 要重新跑得先装回提交 `4efaf0f` 的宿主。

@@ -1,6 +1,6 @@
 # 12 · 从零重写：已定决策与下一步
 
-> 状态：设计基线。2026-11-08：第 3 轮的 P1–P3 已拍板（D12–D14），设置覆盖层级已定（D15）；D1 改为接口按需加，D5 改为不留 Box64 接口，新增 D11（不再建设旧代码）。2026-11-29：新增 D16（Android fsync 进程内同步），完成音频（`wineaaudio.drv`）、GnuTLS、静态 CJK 字体、fsync 与 P0 稳定性修复（`2026.11-m3.5`）。设置清单见 [`13-SETTINGS-CATALOG.md`](13-SETTINGS-CATALOG.md)。
+> 状态：设计基线。2026-11-08：第 3 轮的 P1–P3 已拍板（D12–D14），设置覆盖层级已定（D15）；D1 改为接口按需加，D5 改为不留 Box64 接口，新增 D11（不再建设旧代码）。2026-11-29：新增 D16（Android fsync 进程内同步）与 D17（原生 `winebus` 手柄与 `ClipCursor` 相对鼠标），完成 `2026.11-m3.5` 与 `2026.11-m3.6`。设置清单见 [`13-SETTINGS-CATALOG.md`](13-SETTINGS-CATALOG.md)。
 > 整理自 dsh 会话 `session-5cc99402`（2026-11-07 23:04–23:54）及其引用的 Cursor 对话 `87e95aeb`，以及之后的 Claude Code 会话；对话记录只留在本地，不入库。
 > 本文取代本仓库旧 `README.md` 里「Steam 客户端 + proot + pressure-vessel」的立项方案（那是 `amphora_old` 的 `docs/research/11-STEAM-ENGINE-PLAN.md` 路线）。
 
@@ -24,6 +24,7 @@
 | D14 | 出画           | 保留每 HWND 一层；交换链**重写**进 `wineandroid.drv`，宿主用 ASurfaceTransaction 送显，不移植旧的 BufferQueue 代理（原 P3，§3.1） | 2026-11-08 |
 | D15 | 设置覆盖层级   | 配方默认 < 用户全局 < 我们维护的按游戏修正 < 用户按游戏；修正盖过全局时界面要提示原因（13 §2）                                                                                     | 2026-11-08 |
 | D16 | 进程内同步     | 启用原生 Proton 11 **fsync** + 双 `memfd_create`（`SCM_RIGHTS` 传递）+ 净室无锁位图多路等待表（`include/wine/fsync_wtab.h`，LGPL-2.1）；不用已删除的 esync，也不用依赖 robust mutex 与 LGPL-3.0/Rust 的用户态 ntsync；`wine.sync=wineserver` 可随时回退服务端同步 | 2026-11-29 |
+| D17 | 输入与手柄     | 手柄在 `winebus.sys` 新增原生 `bus_android.c`，复用 `WINE_ANDROID_SOCKET` 由宿主经 `SCM_RIGHTS` 为每手柄发 `memfd`（单写者 seqlock）+ `eventfd`，同时打通 XInput/DInput8 与非阻塞震动（虚拟手柄共通道）；相对鼠标在 `wineandroid.drv` 实现 `pClipCursor`（沿用 `winewayland` 隐藏光标+限域锁定规则），宿主用 `View.requestPointerCapture()` 发相对 `MOUSEEVENTF_MOVE` 产生 `WM_INPUT`；不走假 SDL2 或 `LD_PRELOAD libfakeinput.so` | 2026-11-29 |
 
 ## 2. 第 2 轮提出的方案（用户没有反对，作为当前基线）
 
@@ -264,6 +265,22 @@ FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实�
 - **双路径无 ABA 回收**：每线程懒分配 1 槽（`owner = (win_pid<<32 | tid)`），禁止第三方抢占活槽；线程正常退出或 `TerminateThread`（`SIGQUIT`）在 `pthread_exit_wrapper` 清位释放，强杀进程（`SIGKILL`/`ExitProcess`）由 `wineserver` 在 `process_destroy` 按 `pid` 扫清全部桶并归零；槽满或重入安全退化为 1 ms 限时轮询。
 - **已知差异**：多对象 `PulseEvent` 在用户态等待表下错过 pulse 的概率略高于内核 `futex_waitv`（与桌面 fsync 同级）。实测验收（Y700 FFXIV `wineserver` CPU `42.8% → 0.0%–3.8%`、分数 `+104.5%`，64 线程跨进程压测零失败）见 TRACKING。
 
+### 3.7 输入与手柄（D17：`winebus/bus_android.c` + `ClipCursor` 相对鼠标，2026-11-29 已落地）
+
+淘汰两条社区路线：① GameNative 假 SDL2（仅限 Xbox 布局、按游戏 hack 多、同步震动卡游戏线程）；② WinNative / DroidDeck `LD_PRELOAD libfakeinput.so`（伪造 `/dev/input`、传输竞态与死锁多）。
+
+**采纳方案**：
+
+- **手柄通道（`include/wine/android_gamepad.h`、`dlls/wineandroid.drv/gamepad_host.c`、`dlls/winebus.sys/bus_android.c`、`SessionGamepad.kt`）**：
+  - 复用 `WINE_ANDROID_SOCKET` 新增 `IOCTL_GAMEPAD_CONNECT`，宿主为 `winedevice.exe` 里的 `winebus.sys` 建一对 `SOCK_SEQPACKET` 控制信道（继承已有的 `SO_PEERCRED` 鉴权；无宿主如 `wineboot --init` 时安静退回 `STATUS_NOT_SUPPORTED`）。
+  - 宿主为每个物理/虚拟手柄分配 1 页 `memfd`（单写者 ARM64 release/acquire seqlock 快照）+ `eventfd`，经 `SCM_RIGHTS` 发给 `bus_android.c`；`bus_android.c` 只读 `mmap` 并用 `poll()` 监听控制信道与所有手柄 `eventfd`，零 `libandroid.so` 依赖。
+  - `desc.is_gamepad = TRUE` + `hid_device_add_gamepad` + `hid_device_add_haptics`，一次同时打通 XInput（含 Y 轴向上 `+32767` 约定与 D-pad hatswitch）与 DirectInput 8。
+  - 震动反向通路：`bus_android.c` 用 `MSG_DONTWAIT` 发 16 字节 `ANDROID_GP_MSG_RUMBLE`（队列满直接丢弃，绝不阻塞游戏线程），宿主在主线程合并防抖后走 API 31+ `VibratorManager`（支持双马达并行）/ API 30 `Vibrator`。
+  - 虚拟手柄与调试注入共享完全相同的 `memfd`+`eventfd` 通道；二期 USB DS4/DualSense 透传可复用控制信道直通 `raw_device_vtbl`。
+- **相对鼠标与指针捕获（`dlls/wineandroid.drv/window.c`、`WindowTree.kt`、`SessionActivity.kt`）**：
+  - 沿用 Wine 自有 LGPL `winewayland.drv` 规则：`ANDROID_SetCursor` 检测 `NULL` 光标或全透明位图判定光标隐藏，`ANDROID_ClipCursor` 判定限域，两者同时成立即经 `IOCTL_SET_POINTER_CAPTURE` 通知宿主（客户端断开时宿主自动释放捕获）。
+  - 宿主仅在前台、有焦点且无覆盖菜单时调用 `View.requestPointerCapture()`，`WineView.onCapturedPointerEvent` 用子像素累加器将相对位移经 `wine_relative_motion_event` 发给 Wine（不带 `MOUSEEVENTF_ABSOLUTE`），由 `win32u`/`wineserver` 自动生成 `WM_INPUT`（`RIM_TYPEMOUSE` / `MOUSE_MOVE_RELATIVE`）。
+
 ## 4. 背景事实（来自 Cursor 对话 `87e95aeb` 和 dsh 第 1 轮）
 
 - **市场**：重的有 DroidDeck（真 Steam 客户端 + proot + gamescope，约 3 GB，Adreno 730+）；中等的有 GameNative（Steam/Epic/GOG 游戏库、云存档、Bionic arm64ec Proton）；轻的有 Winlator、WinNative、GameHub、盖世。Valve 的 Steam Frame 走的就是 Proton + FEX。结论：做给玩家的 App 很难打出差异化；有价值的方向是学习，以及可复现、和 Proton 对齐的 SDK 或引擎。
@@ -279,13 +296,13 @@ FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实�
 2. **设置清单**：按 [`13`](13-SETTINGS-CATALOG.md) 的结构定稿，先把"默认值来自 Recipe、四层覆盖（D15）"的数据模型落进 SDK。数据模型和四层解析已在 `:sdk`（`SettingsCatalog`，2026-11-12）；App 也已提前改成只用 SDK 公开 API 的壳（§2.3 第 4 步的 App 部分），SDK 接口还没定型。
 3. **M2：FEX**（进度见 TRACKING）：64 位和 32 位 x86 已在 Y700 上跑通（2026-11-15）；FEX 用 Proton tag 里钉的提交（`1c4f04b`，FEX-2610-101），正式 runtime 由 CI 发布（`…-fex-1c4f04b`），在设备上从 Release 下载安装后两个都通过。中间（2026-11-15 到 11-22）用过 FEX-2611.1 加一个上游修复：那是预防性的升级，没有设备上测到的问题作依据，tag 的版本当时就是通过的，所以改了回来。**规则：组件的版本跟 tag；要偏离（更新的版本、额外的上游修复），得先在设备上测到它修的问题，并把这个问题记进 TRACKING。**这样出了问题才能直接和 Steam 上的表现对照。FEX 磁盘缓存默认开，按 FEX 构建分目录，旧构建的由 FEX 自己清掉。M2 完成。
 4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、720p 全屏 HWC 退回 `CLIENT` 合成排查、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`present_wait`、HUD、UBWC 和电流的测量，见 TRACKING。
-5. **M3.3–M3.5：音频、TLS/字体、前台保活、Android fsync 与 P0 稳定性（已完成，2026-11-29）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、静态 TrueType CJK TTC、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)` 修复以及 4 项 P0 Wine 稳定性修复（`NtDelayExecution`、TEB 1 MB 栈泄漏、39 位 VA 适配、ARM64 调试寄存器/SEH 防死循环）全部由 CI 发布并在 Y700 通过 24 项 `smoke.sh full` 与真游戏实测。
-6. **下一步候选（待用户拍板后开工）**：
-   - **输入与手柄子系统（`2026.11-m3.6` 候选方案）**：不走假 SDL2（GameNative，仅限 Xbox 布局、同步震动易卡死）也不走 `LD_PRELOAD libfakeinput.so`（WinNative/DroidDeck，竞态多）。推荐在 `winebus.sys` 直接新增 `bus_android.c`（对标 `bus_iohid.c`），复用 `WINE_ANDROID_SOCKET`，宿主经 `SCM_RIGHTS` 为每手柄发 `memfd`（单写者 seqlock 快照）+ `eventfd`（`bus_wait` poll），`desc.is_gamepad = TRUE` 同时打通 XInput/DInput，震动非阻塞合并/丢弃（API 31 `VibratorManager` / API 30 `Vibrator`），虚拟手柄共通道，二期 USB DS4/DualSense 走 `UsbManager → raw_device_vtbl`；相对鼠标 / 指针捕获复用树内自有 LGPL `winewayland` 规则（隐藏光标 + 限域即锁定），在 `wineandroid.drv` 实现 `pClipCursor`，宿主调 `View.requestPointerCapture()` 发相对 `MOUSEEVENTF_MOVE` 自动产生 `WM_INPUT`；新增 `tools/inputtest/` 进 `smoke.sh`。
+5. **M3.3–M3.6：音频、TLS/字体、前台保活、Android fsync、P0 稳定性与输入/手柄（已完成，2026-11-29）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、静态 TrueType CJK TTC、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)` 修复、4 项 P0 Wine 稳定性修复，以及 D17 输入与手柄子系统（`winebus/bus_android.c` + `SessionGamepad` + `ANDROID_ClipCursor` 相对鼠标 + `inputtest64/32` 自动化验收）全部落地。
+6. **下一步候选（按证据驱动推进）**：
+   - **图形与性能收口**：720p 全屏 HWC 退回 `CLIENT` 合成排查、OpenGL（Zink）、`present_wait`、性能浮层（HUD）、ARM64X 工具链。
    - **社区审计 P1/P2 补丁与配置（按本节第 3 条证据驱动，逐项实测再上）**：
      - 纯配置层：借鉴 Proton `fex_application_profiles`，按 exe 通配只对安装器（`setup*`/`unins*`/Inno `.tmp`）关 `X87ReducedPrecision`，避免拖慢游戏本体（已由 Unigine Heaven 实锤）。
      - P1 Wine 修复：上游 `c5a96a0b6c`（x64 进程 `GetNativeSystemInfo` 错返 ARM64，.NET 6/Harmony 崩溃，先写复现）；GameNative PR #131+#133（系统调用写 FEX 写保护代码页返回 `ACCESS_VIOLATION`，需成对带）；`NtPowerInformation` 500 ms 缓存（PR #86）。
-     - P2 网络与媒体里程碑：`dnsapi` 由宿主从 `LinkProperties` 传 DNS（严禁在 Wine 进程 `dlopen(libandroid.so)` 破坏 `e132833397` 拆分）+ `crypt32` 空 EKU（PR #46）+ `ws2_32` 清 canonname；`winegstreamer` 媒体解码里程碑；`d3dcompiler_47`（Veloren DX12 实锤的 Windows 组件原生/内置能力）。
+     - P2 网络与媒体里程碑：`dnsapi` 由宿主从 `LinkProperties` 传 DNS（严禁在 Wine 进程 `dlopen(libandroid.so)` 破坏 `e132833397` 拆分）+ `crypt32` 空 EKU（PR #46）+ `ws2_32` 清 canonname；`winegstreamer` 媒体解码里程碑；`d3dcompiler_47`（Veloren DX12 实锤的 Windows 组件原生/内置能力）；二期 USB DS4/DualSense `UsbManager → raw_device_vtbl` 与屏幕虚拟手柄 UI。
    - **明确不抄的社区反模式**：`LD_PRELOAD` 伪造 `/dev/input` 或 `sysvshm`；全局塞 `TU_DEBUG=noconform,sysmem` / `DXVK_ASYNC=1` / 全局谎报 D3D12 `12_2`（应按游戏修正 GravityMark）；写死 `8.8.4.4` DNS；DLL 内按 `.exe` 名硬编码游戏 hack；在 Wine 进程里 `dlopen(libandroid.so)`；对全部 PE 映像强制 `force_anon=TRUE`（保留现有仅 `execmod` 被拒才搬匿名页的做法）。
 
 ## 6. 注意事项

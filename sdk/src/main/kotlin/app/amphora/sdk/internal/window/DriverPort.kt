@@ -13,6 +13,8 @@ internal interface DriverPort {
 
     fun motion(hwnd: Int, action: Int, x: Int, y: Int, buttons: Int, vscroll: Int): Boolean
 
+    fun relativeMotion(hwnd: Int, action: Int, dx: Int, dy: Int, buttons: Int, vscroll: Int): Boolean
+
     fun key(hwnd: Int, action: Int, keyCode: Int, metaState: Int): Boolean
 
     companion object {
@@ -27,6 +29,15 @@ internal interface DriverPort {
 
                 override fun motion(hwnd: Int, action: Int, x: Int, y: Int, buttons: Int, vscroll: Int): Boolean =
                     WineDriver.wine_motion_event(hwnd, action, x, y, buttons, vscroll)
+
+                override fun relativeMotion(
+                    hwnd: Int,
+                    action: Int,
+                    dx: Int,
+                    dy: Int,
+                    buttons: Int,
+                    vscroll: Int,
+                ): Boolean = WineDriver.wine_relative_motion_event(hwnd, action, dx, dy, buttons, vscroll)
 
                 override fun key(hwnd: Int, action: Int, keyCode: Int, metaState: Int): Boolean =
                     WineDriver.wine_keyboard_event(hwnd, action, keyCode, metaState)

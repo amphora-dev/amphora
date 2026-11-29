@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <!-- Debug builds only: deterministic gamepad / relative-mouse injection inside :wine
+             for automated device tests (tools/device/smoke.sh input). -->
+        <receiver
+            android:name="app.amphora.sdk.internal.session.DebugInputReceiver"
+            android:exported="true"
+            android:process=":wine"
+            tools:ignore="ExportedReceiver" />
+    </application>
+</manifest>

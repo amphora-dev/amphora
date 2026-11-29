@@ -52,6 +52,12 @@ internal class WindowTree(
 
         /** The desktop view was laid out at its final size and Wine was told. */
         fun onDesktopSized(width: Int, height: Int)
+
+        /** Wine asked to capture or release the hardware pointer (hidden + clipped cursor). */
+        fun onPointerCapture(capture: Boolean) = Unit
+
+        /** Wine requested haptic feedback for a gamepad connected through [WineDriver]. */
+        fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) = Unit
     }
 
     private val windows = HashMap<Int, WineWindow>()
@@ -154,6 +160,14 @@ internal class WindowTree(
             }
     }
 
+    override fun onSetPointerCapture(capture: Boolean) {
+        events.onPointerCapture(capture)
+    }
+
+    override fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
+        events.onGamepadRumble(id, lowFreq, highFreq, durationMs)
+    }
+
     internal fun surfaceChanged(hwnd: Int, surface: Surface, opengl: Boolean) =
         port.surfaceChanged(hwnd, surface, opengl)
 
@@ -162,6 +176,9 @@ internal class WindowTree(
 
     internal fun motion(hwnd: Int, action: Int, x: Int, y: Int, buttons: Int, vscroll: Int): Boolean =
         port.motion(hwnd, action, x, y, buttons, vscroll)
+
+    internal fun relativeMotion(hwnd: Int, action: Int, dx: Int, dy: Int, buttons: Int, vscroll: Int): Boolean =
+        port.relativeMotion(hwnd, action, dx, dy, buttons, vscroll)
 
     internal fun key(hwnd: Int, event: KeyEvent): Boolean = port.key(hwnd, event.action, event.keyCode, event.metaState)
 
@@ -469,6 +486,8 @@ internal class WineView(context: Context, val window: WineWindow) :
     TextureView(context),
     TextureView.SurfaceTextureListener {
     private val tree: WindowTree get() = window.tree
+    private var relAccumX = 0f
+    private var relAccumY = 0f
 
     init {
         surfaceTextureListener = this
@@ -522,6 +541,32 @@ internal class WineView(context: Context, val window: WineWindow) :
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!window.takesInput) return false
         return tree.motion(window.hwnd, event.action, window.eventX(event), window.eventY(event), event.buttonState, 0)
+    }
+
+    override fun onCapturedPointerEvent(event: MotionEvent): Boolean {
+        if (!window.takesInput) return false
+        val masked = event.actionMasked
+        if ((masked == MotionEvent.ACTION_BUTTON_PRESS || masked == MotionEvent.ACTION_BUTTON_RELEASE) &&
+            event.actionButton == MotionEvent.BUTTON_PRIMARY
+        ) {
+            return true
+        }
+        val rawDx = event.x
+        val rawDy = event.y
+        relAccumX += rawDx
+        relAccumY += rawDy
+        val dx = Math.round(relAccumX)
+        val dy = Math.round(relAccumY)
+        relAccumX -= dx
+        relAccumY -= dy
+        val vscroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL).toInt()
+        return tree.relativeMotion(window.hwnd, event.action, dx, dy, event.buttonState, vscroll)
+    }
+
+    override fun onPointerCaptureChange(hasCapture: Boolean) {
+        super.onPointerCaptureChange(hasCapture)
+        relAccumX = 0f
+        relAccumY = 0f
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

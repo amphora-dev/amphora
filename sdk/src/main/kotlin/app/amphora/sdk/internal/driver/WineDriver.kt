@@ -52,6 +52,10 @@ internal object WineDriver {
         fun onSetParent(hwnd: Int, parent: Int)
 
         fun onSetCursor(id: Int, width: Int, height: Int, hotspotX: Int, hotspotY: Int, bits: IntArray?)
+
+        fun onSetPointerCapture(capture: Boolean) = Unit
+
+        fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) = Unit
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -103,7 +107,36 @@ internal object WineDriver {
 
     external fun wine_motion_event(hwnd: Int, action: Int, x: Int, y: Int, state: Int, vscroll: Int): Boolean
 
+    external fun wine_relative_motion_event(hwnd: Int, action: Int, dx: Int, dy: Int, state: Int, vscroll: Int): Boolean
+
     external fun wine_keyboard_event(hwnd: Int, action: Int, keycode: Int, state: Int): Boolean
+
+    @Suppress("LongParameterList")
+    external fun wine_gamepad_connect(
+        id: Int,
+        vid: Int,
+        pid: Int,
+        version: Int,
+        busType: Int,
+        flags: Int,
+        name: String,
+    ): Boolean
+
+    external fun wine_gamepad_disconnect(id: Int)
+
+    @Suppress("LongParameterList")
+    external fun wine_gamepad_update(
+        id: Int,
+        buttons: Int,
+        lx: Int,
+        ly: Int,
+        rx: Int,
+        ry: Int,
+        lt: Int,
+        rt: Int,
+        hatX: Int,
+        hatY: Int,
+    )
 
     // Callbacks, looked up by name and signature by wine_init.
 
@@ -125,6 +158,14 @@ internal object WineDriver {
 
     fun setCursor(id: Int, width: Int, height: Int, hotspotX: Int, hotspotY: Int, bits: IntArray?) {
         post { it.onSetCursor(id, width, height, hotspotX, hotspotY, bits) }
+    }
+
+    fun setPointerCapture(capture: Boolean) {
+        post { it.onSetPointerCapture(capture) }
+    }
+
+    fun gamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
+        post { it.onGamepadRumble(id, lowFreq, highFreq, durationMs) }
     }
 
     @Suppress("LongParameterList")

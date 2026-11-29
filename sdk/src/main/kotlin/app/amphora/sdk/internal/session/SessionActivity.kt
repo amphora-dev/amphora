@@ -1,9 +1,12 @@
 package app.amphora.sdk.internal.session
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
@@ -99,6 +102,12 @@ internal class SessionActivity : ComponentActivity() {
                     overlay.isVisible = visible
                     if (visible) hideKeyboard() else SessionHost.focusTarget?.requestFocus()
                 }
+                syncPointerCapture()
+            }
+        }
+        lifecycleScope.launch {
+            SessionHost.pointerCapture.collect {
+                syncPointerCapture()
             }
         }
     }
@@ -131,6 +140,32 @@ internal class SessionActivity : ComponentActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && ::insets.isInitialized) hideSystemBars()
+        syncPointerCapture(hasFocus)
+    }
+
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::overlay.isInitialized && !overlay.isVisible && SessionHost.dispatchGamepadKey(event)) return true
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (::overlay.isInitialized && !overlay.isVisible && SessionHost.dispatchGamepadMotion(event)) return true
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun syncPointerCapture(focused: Boolean = hasWindowFocus()) {
+        if (!::overlay.isInitialized) return
+        val target = SessionHost.focusTarget ?: return
+        val shouldCapture = focused && !overlay.isVisible && SessionHost.pointerCapture.value
+        if (shouldCapture) {
+            if (!target.hasPointerCapture()) {
+                target.requestFocus()
+                target.requestPointerCapture()
+            }
+        } else if (target.hasPointerCapture()) {
+            target.releasePointerCapture()
+        }
     }
 
     override fun onDestroy() {

@@ -6,9 +6,9 @@
 #                       on the three architectures, one Direct3D back end per bitness
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
 #   smoke.sh full       everything: quick + all AIO back ends (vk, dx8-dx12 x 64/32) +
-#                       audio64/32, tls64/32, font (zh_CN + CJK), cow (D13), maps (H6)
+#                       audio64/32, tls64/32, input64/32, font (zh_CN + CJK), cow (D13), maps (H6)
 #   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api>
-#                       aio32-<api> audio64 audio32 tls64 tls32 font cow maps
+#                       aio32-<api> audio64 audio32 tls64 tls32 input64 input32 font cow maps
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -185,6 +185,59 @@ maps_check() {
   fi
 }
 
+# End-to-end input verification: virtual gamepad hotplug (memfd+eventfd -> winebus ->
+# XInput + DirectInput 8), non-blocking rumble back to host, ClipCursor pointer capture,
+# relative mouse WM_INPUT (RIM_TYPEMOUSE), and hotplug removal. Driven by PHASE_* handshakes.
+input_test() {
+  local name="$1" bits="$2" t0 out verdict log_body host_log extra_err=""
+  local recv="app.amphora/app.amphora.sdk.internal.session.DebugInputReceiver"
+  t0="$(now)"
+  adb -s "$S" shell "run-as app.amphora rm -f cache/smoke.log"
+  if ! out="$("$RUN" start "input/inputtest${bits}.exe" "--log $LOG" 2>&1)"; then
+    report "$name" "$t0" fail "$out"; return
+  fi
+  if ! "$RUN" wait-line cache/smoke.log '^PHASE_READY_GAMEPAD' 30; then
+    report "$name" "$t0" fail "no PHASE_READY_GAMEPAD; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
+  fi
+  adb -s "$S" shell am broadcast -n "$recv" --es cmd gp_connect --ei id 9001 --es name '"Amphora Testpad"' --ez rumble true >/dev/null
+  if ! "$RUN" wait-line cache/smoke.log '^PHASE_GAMEPAD_CONNECTED' 20; then
+    report "$name" "$t0" fail "gamepad did not connect; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
+  fi
+  # buttons = A(1) | RB(32) | START(128) = 161; hat=(1,-1) -> UP+RIGHT; lt=16448 (~128/255), rt=25700 (~200/255)
+  adb -s "$S" shell am broadcast -n "$recv" --es cmd gp_state --ei id 9001 \
+    --ei buttons 161 --ei lx 16384 --ei ly 32767 --ei rx -16384 --ei ry -32768 \
+    --ei lt 16448 --ei rt 25700 --ei hat_x 1 --ei hat_y -1 >/dev/null
+  if ! "$RUN" wait-line cache/smoke.log '^PHASE_READY_MOUSE' 20; then
+    report "$name" "$t0" fail "no PHASE_READY_MOUSE; $("$RUN" cat cache/smoke.log | tail -n 3 | tr '\n' ';')"; "$RUN" end; return
+  fi
+  adb -s "$S" shell am broadcast -n "$recv" --es cmd mouse_rel --ei dx 42 --ei dy -17 >/dev/null
+  if ! "$RUN" wait-line cache/smoke.log '^PHASE_READY_DISCONNECT' 20; then
+    report "$name" "$t0" fail "no PHASE_READY_DISCONNECT; $("$RUN" cat cache/smoke.log | tail -n 3 | tr '\n' ';')"; "$RUN" end; return
+  fi
+  adb -s "$S" shell am broadcast -n "$recv" --es cmd gp_disconnect --ei id 9001 >/dev/null
+  if ! "$RUN" wait-line cache/smoke.log '^RESULT (PASS|FAIL)' 20; then
+    report "$name" "$t0" fail "no verdict; $("$RUN" cat cache/smoke.log | tail -n 3 | tr '\n' ';')"; "$RUN" end; return
+  fi
+  log_body="$("$RUN" cat cache/smoke.log | tr -d '\r')"
+  verdict="$(printf '%s\n' "$log_body" | grep -E '^RESULT (PASS|FAIL)' | tail -n 1)"
+  "$RUN" wait-exit 15 || true
+  host_log="$("$RUN" log 200 | tr -d '\r')"
+  "$RUN" end
+
+  printf '%s\n' "$host_log" | grep -q 'amphora: gamepad rumble id=9001 low=40000 high=20000' || extra_err="${extra_err}no-rumble-start "
+  printf '%s\n' "$host_log" | grep -q 'amphora: gamepad rumble id=9001 low=0 high=0' || extra_err="${extra_err}no-rumble-stop "
+  printf '%s\n' "$host_log" | grep -q 'amphora: pointer capture=true' || extra_err="${extra_err}no-capture-on "
+  printf '%s\n' "$host_log" | grep -q 'amphora: pointer capture=false' || extra_err="${extra_err}no-capture-off "
+
+  if [[ "$verdict" == "RESULT PASS"* ]] && [ -z "$extra_err" ]; then
+    report "$name" "$t0" ok "$verdict (xinput+dinput8+rumble+capture+rawinput+hotplug)"
+  else
+    local failed_lines
+    failed_lines="$(printf '%s\n' "$log_body" | grep '^FAIL ' | tr '\n' ';')"
+    report "$name" "$t0" fail "$verdict ${failed_lines}${extra_err}"
+  fi
+}
+
 # One AIO back end: it must create a swapchain, draw the cube, write a result, and exit.
 aio() {
   local name="$1" bits="$2" api="$3" t0 out shot result drawn=""
@@ -232,6 +285,8 @@ one() {
     audio32) program audio32 audio/audiotest32.exe "" exits ;;
     tls64) program tls64 tls/tlstest64.exe "${TLS_ARGS:-}" exits ;;
     tls32) program tls32 tls/tlstest32.exe "${TLS_ARGS:-}" exits ;;
+    input64) input_test input64 64 ;;
+    input32) input_test input32 32 ;;
     font) program font font/fonttest64.exe "--expect-acp 936" exits wine.locale=zh_CN ;;
     cow) cow ;;
     maps) maps_check ;;
@@ -247,7 +302,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(audio64 audio32 tls64 tls32 font cow maps) ;;
+    tests+=(audio64 audio32 tls64 tls32 input64 input32 font cow maps) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac

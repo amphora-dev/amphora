@@ -5,6 +5,8 @@ import android.content.Context
 import android.os.Process
 import android.system.ErrnoException
 import android.system.Os
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import androidx.annotation.MainThread
 import app.amphora.sdk.internal.AmphoraLog
@@ -76,6 +78,9 @@ internal object SessionHost : WindowTree.Events {
     private val _ui = MutableStateFlow<SessionUi?>(null)
     val ui: StateFlow<SessionUi?> = _ui.asStateFlow()
 
+    private val _pointerCapture = MutableStateFlow(false)
+    val pointerCapture: StateFlow<Boolean> = _pointerCapture.asStateFlow()
+
     var spec: SessionSpec? = null
         private set
 
@@ -95,6 +100,9 @@ internal object SessionHost : WindowTree.Events {
 
     @SuppressLint("StaticFieldLeak")
     private var audio: SessionAudio? = null
+
+    @SuppressLint("StaticFieldLeak")
+    private var gamepad: SessionGamepad? = null
 
     // Lent by the activity between attach() and detach().
     @SuppressLint("StaticFieldLeak")
@@ -208,6 +216,7 @@ internal object SessionHost : WindowTree.Events {
                     }
                 }
             WineDriver.start(tree)
+            gamepad = SessionGamepad(app, log::line).also { it.start() }
             stage(Stage.Launch)
 
             val process =
@@ -267,6 +276,49 @@ internal object SessionHost : WindowTree.Events {
         writeRecord()
     }
 
+    override fun onPointerCapture(capture: Boolean) {
+        log?.line("amphora: pointer capture=$capture")
+        _pointerCapture.value = capture
+    }
+
+    override fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
+        gamepad?.onRumble(id, lowFreq, highFreq, durationMs)
+    }
+
+    // Physical gamepad forwarding from SessionActivity
+
+    fun dispatchGamepadKey(event: KeyEvent): Boolean = gamepad?.dispatchKeyEvent(event) ?: false
+
+    fun dispatchGamepadMotion(event: MotionEvent): Boolean = gamepad?.dispatchGenericMotionEvent(event) ?: false
+
+    // Virtual / deterministic test input helpers (used by debug builds and future virtual pad)
+
+    fun connectVirtualGamepad(id: Int, name: String, hasRumble: Boolean): Boolean =
+        gamepad?.connectVirtual(id, name, hasRumble) ?: false
+
+    @Suppress("LongParameterList")
+    fun updateVirtualGamepad(
+        id: Int,
+        buttons: Int,
+        lx: Int,
+        ly: Int,
+        rx: Int,
+        ry: Int,
+        lt: Int,
+        rt: Int,
+        hatX: Int,
+        hatY: Int,
+    ): Boolean = gamepad?.updateVirtual(id, buttons, lx, ly, rx, ry, lt, rt, hatX, hatY) ?: false
+
+    fun disconnectVirtualGamepad(id: Int) {
+        gamepad?.disconnectVirtual(id)
+    }
+
+    fun injectRelativeMouse(dx: Int, dy: Int, buttons: Int, action: Int, vscroll: Int): Boolean {
+        val targetHwnd = tree?.desktop?.hwnd ?: 0
+        return tree?.relativeMotion(targetHwnd, action, dx, dy, buttons, vscroll) ?: false
+    }
+
     // Menu
 
     fun toggleMenu() {
@@ -309,6 +361,8 @@ internal object SessionHost : WindowTree.Events {
     /** Leaves for good: the driver cannot be started again in this process. */
     fun exit() {
         heartbeat?.cancel()
+        gamepad?.stop()
+        gamepad = null
         audio?.release()
         audio = null
         // Stop SessionService synchronously BEFORE finishAndRemoveTask() / killProcess() so
@@ -321,6 +375,8 @@ internal object SessionHost : WindowTree.Events {
     private fun fail(message: String, error: Throwable?) {
         AmphoraLog.e(message, error)
         log?.line("failed: $message")
+        gamepad?.stop()
+        gamepad = null
         audio?.release()
         audio = null
         appContext?.let(SessionService::stop)

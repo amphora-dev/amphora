@@ -1,7 +1,7 @@
 # Amphora
 
-> 状态：里程碑 1（Bionic 构建、出画、薄前缀）、里程碑 2（FEX 64/32 位 x86）、里程碑 3（Vulkan / Direct3D 交换链 + Turnip + DXVK + vkd3d-proton）以及 `2026.11-m3.3`–`m3.5`（前台服务保活、每游戏着色器缓存、静态 CJK 字体、GnuTLS 3.8.11 + Android 14+ CA、原生 AAudio 驱动 `wineaaudio.drv`、Android fsync 进程内同步、COW 替换与 4 项 P0 稳定性修复）均已完成并在 Y700 纯净 CI 发布版上通过验证；OpenGL（Zink）与输入/手柄尚未做。进度见 [`docs/TRACKING.md`](docs/TRACKING.md)。
-> 设计依据：[`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)（已定决策 D1–D16）；设置清单：[`docs/research/13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)。
+> 状态：里程碑 1（Bionic 构建、出画、薄前缀）、里程碑 2（FEX 64/32 位 x86）、里程碑 3（Vulkan / Direct3D 交换链 + Turnip + DXVK + vkd3d-proton）以及 `2026.11-m3.3`–`m3.6`（前台服务保活、每游戏着色器缓存、静态 CJK 字体、GnuTLS 3.8.11 + Android 14+ CA、原生 AAudio 驱动 `wineaaudio.drv`、Android fsync 进程内同步、COW 替换与 4 项 P0 稳定性修复、原生 `winebus` 手柄与 `ClipCursor` 相对鼠标）均已完成并在 Y700 上通过验证；OpenGL（Zink）尚未做。进度见 [`docs/TRACKING.md`](docs/TRACKING.md)。
+> 设计依据：[`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)（已定决策 D1–D17）；设置清单：[`docs/research/13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)。
 > 旧实现（x86_64 Wine + Box64）在 [`amphora-dev/amphora_old`](https://github.com/amphora-dev/amphora_old)，不再开发，只作参考。
 
 在 Android 上运行 Windows 游戏的引擎，按 SDK 设计：照 Valve 的 Proton tag 从源码构建，原生 aarch64 + arm64ec 的 Wine 跑在 Bionic 上，x86 代码交给 Wine 里的 FEX，窗口直接交给 SurfaceFlinger。目标以学习为主；我们自己的 App 是 SDK 的第一个使用者。
@@ -33,7 +33,7 @@ App：只依赖 SDK 公开 API 的薄壳
 | 2 | FEX 接进 Wine | 完成 | 64 位、32 位（WoW64）hello；FEX 磁盘缓存生效 |
 | 3 | DXVK、vkd3d-proton、Turnip、交换链 | Vulkan/D3D 完成 | AIO 图形矩阵全面超越旧基线；真游戏（GravityMark、FFXIV、Veloren、Unigine Heaven）通过（OpenGL/Zink 待做） |
 | 3.4–3.5 | 音频（`wineaaudio.drv`）、GnuTLS + CA、静态 CJK 字体、Android fsync（D16）与 P0 稳定性 | 完成 | 24 项 `smoke.sh full`、`fsyncstress64`、`p0test64` 全过；FFXIV `wineserver` CPU `42.8% → 0–3.8%` |
-| 3.6 | 输入与手柄（`winebus` + 相对鼠标/指针捕获）、HWC / P1 兼容收口 | 下一步 | XInput / DInput8 / RawInput 实测与自动化冒烟 |
+| 3.6 | 输入与手柄（`winebus/bus_android.c` + `ClipCursor` 相对鼠标/指针捕获） | 完成 | `input64`/`input32` 覆盖 XInput、DirectInput 8、非阻塞震动、指针捕获、`WM_INPUT` 相对鼠标与热插拔（26 项 `smoke.sh full`） |
 | 4 | SDK 接口定型，App 改成薄壳 | App 已为薄壳，API 待定型 | App 只用公开 API |
 | 5 | 按游戏缓存目录、Fossilize 本地录制与回放 | 每游戏着色器缓存已完成，Fossilize 待做 | — |
 | 6 | Steam 相关接口（只下载需要的部分） | 待做 | — |
