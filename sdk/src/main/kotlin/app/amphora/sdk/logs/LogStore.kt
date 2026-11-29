@@ -22,7 +22,7 @@ public data class LogFile(
 
 /** One log per session: Wine's output plus `amphora:` lines from the SDK. */
 public class LogStore internal constructor(
-    private val context: Context,
+    private val context: Context?,
     private val paths: AmphoraPaths,
     private val io: CoroutineContext,
 ) {
@@ -39,8 +39,10 @@ public class LogStore internal constructor(
      * A content URI for sharing the log with another app (`ACTION_SEND` with
      * `FLAG_GRANT_READ_URI_PERMISSION`); only session logs are reachable.
      */
-    public fun shareUri(id: String): Uri =
-        FileProvider.getUriForFile(context, LogFileProvider.authority(context.packageName), file(id))
+    public fun shareUri(id: String): Uri {
+        val ctx = requireNotNull(context)
+        return FileProvider.getUriForFile(ctx, LogFileProvider.authority(ctx.packageName), file(id))
+    }
 
     /** The last [maxLines] lines, reading at most [maxBytes] from the end. */
     public suspend fun tail(id: String, maxLines: Int = 500, maxBytes: Int = 256 * 1024): List<String> =

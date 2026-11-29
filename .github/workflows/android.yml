@@ -6,9 +6,9 @@ name: android
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md", "tools/**"]
+    paths-ignore: ["docs/**", "**/*.md"]
   pull_request:
-    paths-ignore: ["docs/**", "**/*.md", "tools/**"]
+    paths-ignore: ["docs/**", "**/*.md"]
   workflow_dispatch:
 
 concurrency:
@@ -34,6 +34,12 @@ jobs:
         with:
           # Only main writes the cache; branches read it.
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Shell lint
+        run: |
+          mapfile -t scripts < <(find tools -name '*.sh' | sort)
+          shellcheck -S warning -f gcc "${scripts[@]}"
+          for f in "${scripts[@]}"; do bash -n "$f"; done
 
       - name: Format
         run: ./gradlew --console=plain spotlessCheck

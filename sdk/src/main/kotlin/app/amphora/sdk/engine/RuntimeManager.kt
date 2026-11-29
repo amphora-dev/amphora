@@ -39,6 +39,7 @@ public class RuntimeManager internal constructor(
     private val downloader: Downloader,
     private val installer: RuntimeInstaller,
     private val sessionBusy: suspend () -> Boolean = { false },
+    private val freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
 ) {
     public val artifact: RuntimeArtifact get() = recipe.runtime
 
@@ -136,7 +137,7 @@ public class RuntimeManager internal constructor(
             val local = sideloaded()
             val part = partial()
             val needed = artifact.bytes + (if (local == null) artifact.size - part.length() else 0) + HEADROOM
-            val available = StatFs(paths.root.apply { mkdirs() }.path).availableBytes
+            val available = freeSpace(paths.root.apply { mkdirs() })
             if (available < needed) return RuntimeState.Failed(artifact, RuntimeError.Storage(needed, available))
 
             val archive =

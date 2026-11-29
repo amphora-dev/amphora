@@ -48,7 +48,7 @@ import kotlinx.coroutines.withContext
  * so ending is detected, never announced: whoever looks next finalizes it.
  */
 public class SessionController internal constructor(
-    private val context: Context,
+    private val context: Context?,
     private val paths: AmphoraPaths,
     private val runtime: RuntimeManager,
     private val planner: SessionPlanner,
@@ -58,6 +58,22 @@ public class SessionController internal constructor(
     scope: CoroutineScope,
     private val io: CoroutineContext,
     private val isAlive: () -> Boolean = SessionLock(paths.sessionLock)::heldByOther,
+    private val startSession: (SessionSpec) -> Unit = { spec ->
+        val ctx = requireNotNull(context)
+        ctx.startActivity(
+            SessionActivity.launchIntent(ctx, AmphoraJson.encodeToString(SessionSpec.serializer(), spec)),
+        )
+    },
+    private val resumeSession: () -> Unit = {
+        val ctx = requireNotNull(context)
+        ctx.startActivity(SessionActivity.resumeIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    },
+    private val killServer: (SessionSpec) -> Unit = WineServer::kill,
+    private val killPid: (Int) -> Unit = android.os.Process::killProcess,
+    private val clearSessionTask: (() -> Unit)? = null,
+    private val reportTimeoutMs: Long = REPORT_TIMEOUT_MS,
+    private val endGraceMs: Long = END_GRACE_MS,
+    private val killGraceMs: Long = KILL_GRACE_MS,
 ) {
     private val records = SessionRecords(paths.currentSession)
     private val lock = Mutex()
@@ -125,7 +141,7 @@ public class SessionController internal constructor(
     /** Brings the running session to the front. */
     public fun resume(): Boolean {
         if (live.value == null) return false
-        context.startActivity(SessionActivity.resumeIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        resumeSession()
         return true
     }
 
@@ -140,11 +156,11 @@ public class SessionController internal constructor(
         try {
             withContext(io) {
                 SessionLog(File(record.spec.logFile)).line("end requested from the app")
-                WineServer.kill(record.spec)
-                if (!waitForExit(END_GRACE_MS)) {
+                killServer(record.spec)
+                if (!waitForExit(endGraceMs)) {
                     SessionLog(File(record.spec.logFile)).line("session process still alive, killing pid ${record.pid}")
-                    android.os.Process.killProcess(record.pid)
-                    waitForExit(KILL_GRACE_MS)
+                    killPid(record.pid)
+                    waitForExit(killGraceMs)
                 }
             }
             observe()
@@ -192,8 +208,12 @@ public class SessionController internal constructor(
      * stays in recents showing a session that is gone. Remove it.
      */
     private fun removeSessionTask() {
+        clearSessionTask?.let {
+            it()
+            return
+        }
         try {
-            context.getSystemService(ActivityManager::class.java)
+            context?.getSystemService(ActivityManager::class.java)
                 ?.appTasks
                 ?.filter(SessionActivity::owns)
                 ?.forEach { it.finishAndRemoveTask() }
@@ -231,19 +251,17 @@ public class SessionController internal constructor(
     }
 
     private fun start(spec: SessionSpec) {
-        context.startActivity(
-            SessionActivity.launchIntent(context, AmphoraJson.encodeToString(SessionSpec.serializer(), spec)),
-        )
+        startSession(spec)
     }
 
     private suspend fun awaitRecord(id: String) {
-        val deadline = System.currentTimeMillis() + REPORT_TIMEOUT_MS
+        val deadline = System.currentTimeMillis() + reportTimeoutMs
         while (System.currentTimeMillis() < deadline) {
             val session = observe()
             if (session != null && session.id == id) return
-            delay(100)
+            delay(50)
         }
-        AmphoraLog.w("session $id did not report within ${REPORT_TIMEOUT_MS}ms")
+        AmphoraLog.w("session $id did not report within ${reportTimeoutMs}ms")
     }
 
     private suspend fun waitForExit(timeoutMs: Long): Boolean {
