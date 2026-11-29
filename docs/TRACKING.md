@@ -31,6 +31,7 @@
 | 补丁（`2026.11-m3.3`–`m3.4`） | `wineandroid` IPC/fd 强化（`5c069e5d8b`）；Android `LC_ALL`/`LANG` 区域回退（`0ee9846c81`）；UTF-8 BOM `wine.inf` 注册 Georgia 与 45 条 CJK 替换（`931eb958d9`）；`loader` 跳过 Android `/proc/self/exe` 探测（`6751bbf365`）；`wineandroid` 仅加载 `libnativewindow.so`、把 `libandroid.so` 留给 JNI 宿主（`e132833397`）；`crypt32` 增加 Android 14+ `/apex/com.android.conscrypt/cacerts`（`8c6545be78`）；原生 Android AAudio 音频驱动 `wineaaudio.drv` 含 WoW64 thunk 与 MIDI/AUX 桩（`0618383dd3`） | 见下方 `2026.11-m3.4` 实测 |
 | 补丁（`2026.11-m3.5`） | `server/fd.c` 允许 `MoveFileEx(REPLACE_EXISTING)` 替换只读 COW 符号链接（`570f501353`）；回移上游 `707bb01fbf` 修复 `alert_fd` 误关（`3f231ddb22`）；Android fsync（双 `memfd_create` + 净室 640 KiB 无锁位图多路等待表 `include/wine/fsync_wtab.h`，`d3b5355391` + `d2e1d5c2bb`）；`NtDelayExecution(TRUE)` 超时返回 `STATUS_SUCCESS`（`70cb482d51`）；ARM64 调试寄存器清零与 SEH 无进展防死循环（`c6205c3fb3`）；修复 `virtual_free_teb` 释放 `ChpeV2CpuAreaInfo` 漏减 `kernel_stack_guard_size` 导致的每线程 1 MB 栈泄漏（`3a5be05af9`）；39 位 Android VA 地址池下移至 `0x5000000000` 并重定位超 512 GiB 固定分配（`33d31c8cee`） | 见下方 `2026.11-m3.5` 实测 |
 | 补丁（`2026.11-m3.6`） | 共享协议 `include/wine/android_gamepad.h` + `wineandroid.drv/gamepad_host.c` 宿主手柄中枢（每手柄 `memfd` seqlock + `eventfd`，复用 `WINE_ANDROID_SOCKET` `IOCTL_GAMEPAD_CONNECT`）+ `winebus.sys/bus_android.c` 原生 Android 手柄后端（`desc.is_gamepad = TRUE` + 非阻塞震动回传，零 `libandroid.so`）+ `wineandroid.drv` `ANDROID_ClipCursor` 指针捕获与 `relative_motion_event` 相对鼠标（`b8c258835c28`） | 见下方 `2026.11-m3.6` 实测 |
+| 补丁（`2026.11-m3.7`） | `wineandroid.drv` 高通（`vendor_id == 0x5143`）交换链启用 UBWC（`GRALLOC_USAGE_PRIVATE_ALLOC_UBWC = 1ULL << 28`，失败自动回退 linear，可用 `WINE_ANDROID_SWAPCHAIN_UBWC=0` 关闭）+ 非 FIFO 6 缓冲与 3 级 fence 优先级（`PRESENT_RELEASE_DISPLAY` 避开未触发的 DPU 退役 fence，`8c84654c3c6`）；`kernelbase` ARM64EC 进程 `GetNativeSystemInfo` 返回 `AMD64`（`a1c4137b449`）；`ntdll`/`wow64` `NtReadFile` 遇到 FEX 写保护 RWX 代码页时用原子无操作写触发 FEX JIT 失效解锁并重试一次（`30ed0aa5217`）；`ntdll/unix` `NtPowerInformation(ProcessorInformation)` 500 ms 单调缓存（`618053e67e4`） | 见下方 `2026.11-m3.7` 实测 |
 
 WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入：里面的 esync、关 fsync、写死盘符、FLS 回调绕过等是混在一起的；以上只按编译错误和设备上的实际失败逐个加。
 
@@ -42,7 +43,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 会话进程的前台服务（`SessionService`，`android:process=":wine"`，`foregroundServiceType="specialUse"`，返回 `START_NOT_STICKY`）已落地。Y700（Android 16）前后对照实测：加之前切后台 24 秒 `:wine` 的 `oom_score_adj=700`、`isFrozen=true`；加之后切后台 32 秒保持 `oom_score_adj=50`、`curProcState=4`、`mHasForegroundServices=true`、`isFrozen=false`，心跳持续更新；撤销 `POST_NOTIFICATIONS` 权限仍维持相同保活效果；debug 与 R8 `app-release.apk` 结束会话后 `:wine` 零重启（当时 `m3.3` `smoke.sh full` 17/17 通过）。前台服务免除了后台冻结与 Android 15+ 断网，但改不了全机 32 个 phantom 进程上限；`:app` 尚未加运行时申请 `POST_NOTIFICATIONS` 的引导。
 - Wine 已接入 FreeType、Vulkan（Turnip）、GnuTLS 3.8.11（`gmp` 6.3.0 / `nettle` 3.10.1，`bcrypt` 与 `secur32` TLS 可用）和原生 Android AAudio 音频驱动 `wineaaudio.drv`；其余可选库按需再加。
 - 构建在 [`amphora-engine`](https://github.com/amphora-dev/amphora-engine)（BuildStream；CI 构建 `runtime.bst`，main 上发 Release，已内置 H6 SONAME / `DT_NEEDED` / 平台库碰撞检查）。Wine 分支已推到 `amphora-dev/proton-wine`（2026-11-08）。
-- 当前 runtime 归档（`2026.11-m3.6`）下载 189.2 MiB，解包 938.3 MiB、1736 个文件（含 22.95 MiB 静态 TrueType CJK TTC 和 3.3 MiB GnuTLS 栈；PE 只部分 strip），还没瘦身。
+- 当前 runtime 归档（`2026.11-m3.7`）下载 189.2 MiB，解包 938.3 MiB、1736 个文件（含 22.95 MiB 静态 TrueType CJK TTC 和 3.3 MiB GnuTLS 栈；PE 只部分 strip），还没瘦身。
 - 薄前缀没做的部分：游戏自己装进前缀的相同文件不去重；重建前缀会丢游戏写进注册表的东西（12 §3.3"Recipe 升级"）。
 - 模拟器（API 35 arm64）上会话到了 `desktop 1280x720` 但画面是黑的，没查；真机正常。
 
@@ -64,7 +65,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 ## 里程碑 3：图形栈（Vulkan 和 Direct3D 完成，2026-11-22；OpenGL 没做）
 
-**现在的状态**：最新配方是 `2026.11-m3.6`（runtime `amphora-wine-11.0-b8c258835c28-fex-1c4f04b-gfx-407fed9c`，CI 发布，1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `cd03a4ce…`），在 `m3.4`（音频/TLS/字体）与 `m3.5`（D16 Android fsync、COW 替换与 4 项 P0 修复）基础上合入了 D17 输入与手柄子系统（原生 `winebus/bus_android.c` 与 `ANDROID_ClipCursor` 相对鼠标，详见下方对应章节）。纯净 CI `2026.11-m3.6` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full` 全部 26 项（122 秒）。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
+**现在的状态**：最新配方是 `2026.11-m3.7`（runtime `amphora-wine-11.0-618053e67e40-fex-1c4f04b-gfx-b3addfdf`，CI 发布，1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `c2ce0c20…`），在 `m3.6` 基础上补齐了高通 UBWC 硬件旋转直扫（修复 720p 全屏 HWC `CLIENT` 退化与 Turnip 新版 QTI gralloc `int[2]` UBWC 识别）、FEX `AppOverrides` 安装器自动关闭 `X87ReducedPrecision` 以及 3 项实测复现的 P1 Wine 修复（详见下方对应章节）。纯净 CI `2026.11-m3.7` 已在 Y700 + Turnip 上通过 `tools/device/smoke.sh full` 全部 26 项（122 秒）。下方 Y700 的 8 秒 AIO 跑分表来自 `2026.11-m3.1`（`amphora-wine-11.0-770268ec7af9-fex-1c4f04b-gfx-400b6f9e`）。GPU 驱动只用 Turnip，高通系统驱动不再用（12 §2.2、13 §4）。
 
 这一节分两段：先是当前这套（Turnip + 我们构建的 DXVK / vkd3d-proton），后面"交换链"一段是当天早些时候在高通系统驱动上做交换链时的记录，数字留作同驱动对比。
 
@@ -72,7 +73,7 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 | 项 | 状态 | 证据 |
 |---|---|---|
-| Turnip | amphora-engine `mesa/turnip.bst`：Mesa 26.3.1，Android 构建，只带 KGSL，产物是 Vulkan HAL 模块 `lib/libvulkan_freedreno.so`（14 MiB）。带一个补丁（高通新 gralloc 不写 `gmsm` 标记，读不到 AHB 的 UBWC 标志）；旧构建回移的 KGSL 修复（MR 44838）26.3 已自带 | amphora-engine `44372ac` |
+| Turnip | amphora-engine `mesa/turnip.bst`：Mesa 26.3.1，Android 构建，只带 KGSL，产物是 Vulkan HAL 模块 `lib/libvulkan_freedreno.so`（14 MiB）。带 `gralloc-fallback-qcom-ubwc-without-gmsm.patch`（`37f2968` 修正为无 `gmsm` 魔数时读现代 QTI gralloc/snapalloc 的 `int[2] & 0x08000000` 标志，而非 `int[1]` HAL 格式字段）；旧构建回移的 KGSL 修复（MR 44838）26.3 已自带 | amphora-engine `37f2968` |
 | Wine 打开 Turnip | `wineandroid.drv` 按 `WINE_ANDROID_VULKAN_HAL` 直接 `dlopen` 这个模块，取它的 `HMI`、打开 `vk0` 设备，把它的 `vkGetInstanceProcAddr` 换给 win32u；没有 loader。实例级的 `VK_KHR_surface`、`VK_KHR_get_surface_capabilities2` 改由驱动自己报。SDK 每次启动都设这个变量 | Wine `f71b97922d`；logcat 每个用 Vulkan 的进程一行 `wine: vulkan: using Mesa 3D Vulkan HAL from …/lib/libvulkan_freedreno.so`；程序里看到的设备是 `Adreno (TM) 830v1, Vulkan 1.4.363` |
 | 32 位 Vulkan | 通过：`vktest32` 离屏渲染回读正确，映射地址在 4 GiB 以下（`readback buffer mapped at 01550000`）。在高通驱动上这一步是 `VK_ERROR_OUT_OF_HOST_MEMORY`（见下面"32 位"） | `tools/device/vkrun.sh x86 ""`；三个架构的离屏测试都 `PASS (0 failed)` |
 | win32u 修一处 | 32 位程序建 Vulkan 1.0 实例时在 `vkCreateInstance` 里崩（`Exception 0xc0000005 in Unix call`，pc=0）：win32u 查 placed map 对齐时用了不带 KHR 后缀的 `vkGetPhysicalDeviceProperties2`，1.0 的实例上 Mesa 不给这个名字（loader 会给）。改成 KHR 名 | Wine `770268ec7a`；修之前 AIO 32 位的 vk 和 dx12 起不来，修之后见下表 |
@@ -142,9 +143,9 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 - 不能用 `run-as` 无界面跑带 Vulkan 的程序：win32u 初始化 Vulkan 时会加载显示驱动，没有宿主就卡住。测试都经 App 启动（`tools/device/`）。
 - 实测已覆盖 4 款跨技术栈真游戏/桌面引擎（GravityMark 1.89、Unigine Heaven 4.0、Veloren 3D RPG、最终幻想 XIV Dawntrail 商业 DX11 引擎），完整矩阵与暴露的 3 个真兼容点见下方"真负载 GPU 基准、真游戏摸底与系统验证"。
 - 会话在前台时 CPU 被系统压在约 2.0 / 2.25 GHz 的原因已实锤（2026-11-29）：`logcat` 命中联想 ZUI 游戏助手 `ZuiModeService: judgeGameMode` → `TGAME/GameManager: updatePerfPolicy`，是游戏助手对 `app.amphora` 的默认均衡档（去掉 `appCategory="game"` 覆盖安装仍留在 ZUI 游戏列表里，`cmd game mode performance` 因未声明 `game_mode_config` 被拒）。在 Y700 游戏助手把 Amphora 切到「狂暴模式」后，CPU 上限放开至 `2400000 / 4320000 kHz`（大核满血 4.32 GHz），AIO 64 位 DX11 从 `4,876` 升至 **`6,023–6,108 FPS`**、32 位 DX9 从 `5,831` 升至 **`6,720 FPS`**。
-- HWC 合成退化（2026-11-29）：`640×480`（放大到 `1520×1141`，`ROT_90`）走 `DEVICE` 硬件叠加，但 `1280×720` 全屏（放大到 `3040×1710`，`ROT_90`）在 Y700 上退回 `CLIENT` GPU 合成（疑似高通 DPU 宽限 / 无 `preTransform`），待后续排查。
+- HWC 合成退化已修复（`2026.11-m3.7`）：根因是高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）仅接受 UBWC 缓冲，此前 linear `0xb00` 在 `1280×720` 下超出 IWE 回写能力退回 `CLIENT` GPU 合成。启用高通 UBWC + 修正 Turnip `int[2]` 标志后，720p 下直接走 `SDE Rot-inl-1/2` 硬件合成（`usesClientComposition=false`、`RGBA_8888_UBWC`、`compressed: true`），详见下节。
 - 本地 VM 的全零问题还在：2026-11-22 本地 `bst build runtime.bst`，新加的检查拦下 509 个全零的 i386 Wine 文件（DXVK、vkd3d-proton、Turnip 的产物正常）；CI 上同一份源码检查通过。跳过检查后打包脚本其余部分跑通。
-- runtime 归档下载 189.2 MiB，解包 938.3 MiB、1736 个文件（`2026.11-m3.6`）。
+- runtime 归档下载 189.2 MiB，解包 938.3 MiB、1736 个文件（`2026.11-m3.7`）。
 
 ## 音频、TLS/加密与静态 CJK 字体（`2026.11-m3.4`，完成，2026-11-29）
 
@@ -193,9 +194,17 @@ WinNative 那个 Android/Arm64EC 大提交（`986479030a`）没有整体带入�
 
 **已知说明**：物理蓝牙/USB 手柄按键与马达已接入 `InputManager` / `VibratorManager`，待有实体手柄外设上机复核；屏幕虚拟手柄叠加 UI 与二期 USB DS4/DualSense `UsbManager → raw_device_vtbl` 透传留待后续按需补齐。
 
+## UBWC 硬件旋转直扫、FEX 安装器覆写与 P1 Wine 修复（`2026.11-m3.7`，完成，2026-11-30）
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| 高通 UBWC 交换链 + Turnip `int[2]` 识别 + 3 级 fence 优先级 | 通过：`wineandroid.drv` 在高通 GPU（`0x5143`）上为 swapchain AHB 增加 `GRALLOC_USAGE_PRIVATE_ALLOC_UBWC`（`0x10000b00`，失败回退 `0xb00`，`WINE_ANDROID_SWAPCHAIN_UBWC=0` 可关），同时修复 Turnip `u_gralloc_fallback.c` 在现代 QTI gralloc/snapalloc 无 `gmsm` 时错读 `int[1]`（HAL 格式）导致的竖条纹花屏，改为读 `int[2] & 0x08000000`；针对直扫后 `getPreviousReleaseFenceFd` 返回真实 1–2 VSync DPU 退役 fence 的特性，非 FIFO 交换链增至 6 张并由 `PRESENT_RELEASE_DISPLAY` 区分宿主丢弃与显示退役，优先选取已触发或渲染 fence 图像 | Y700 纯净 CI `2026.11-m3.7`（`amphora-engine` CI `46290227064`，8m13s 发布）：720p `vktest64` 实测 `dumpsys SurfaceFlinger` 显示 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`、`compressed: true`、直走 `SDE Rot-inl-1/2`；截图核对零花屏；AIO 不限帧从初期直扫卡 301–360 FPS 恢复至 `aio64-dx12` **6,529 FPS** / `aio32-dx12` **7,468 FPS** / `aio64-vk` **3,290 FPS** / `aio32-vk` **3,243 FPS**（方块覆盖率 29–33%） |
+| FEX 安装器自动关闭 `X87ReducedPrecision` | 通过：`amphora-engine` `scripts/runtime.sh` 在 `share/fex-emu/Config.json` 增加 `AppOverrides`（对 `*.tmp`、`setup*.exe`、`unins*.exe`、`*install*.exe` 及其大小写变体置 `"X87ReducedPrecision": "0"`），SDK `SettingsCatalog` 的 `fexToggle` 在默认值时不发 `FEX_*` 环境变量以避免覆盖 `Config.json` 覆写层（用户手动改动仍通过 env 最高优先级生效） | Y700 纯净 CI `2026.11-m3.7` 默认设置实测 32 位 x87 80 位精度探针：普通游戏 `x87game32.exe` 保持 64 位高速模式（`prec80=0`），其派生的 Inno 风格子进程 `inno_child.tmp` 与 `setup_x87.exe` 自动切至 80 位精确模式（`prec80=1`）；手动设 `fex.x87ReducedPrecision=off` 仍可强制游戏切至 80 位；新增 `EffectiveConfigTest` 用例后 JVM 单测增至 **267 项**（sdk 234 / app 23 / ui 10） |
+| 3 项证据驱动 P1 Wine 修复 | 全部先在 Y700 复现再修复并经纯净 CI 验收：① `kernelbase` ARM64EC `GetNativeSystemInfo` 从误报 `12`（`ARM64`，会导致 .NET 6/Harmony 崩）修为 `9`（`AMD64`）；② `ntdll/signal_arm64ec.c` + `wow64/file.c` `NtReadFile` 写入 FEX 写保护 RWX 代码页从 `ERROR_NOACCESS (998)` 修为原子写触发 FEX JIT 失效解锁并重试成功（执行新写入代码 `42 → 99`，同时负向测试真实 `PAGE_EXECUTE_READ` 页仍返回 `998`）；③ `ntdll/unix/system.c` `NtPowerInformation(ProcessorInformation)` 500 ms 单调缓存，200 次调用耗时从 `12.77 / 11.15 ms` 降至 **`0.37 / 0.24 ms`**（64/32 位） | Y700 纯净 CI `2026.11-m3.7` 64/32 位 `p1test` 全部通过（`GetNativeSystemInfo=9`、`ReadFile` RWX `ok=1 got=6 v2=99`、负向 `RX` `ok=0 err=998`、`ProcessorInformation` 1.9 / 1.2 µs/call） |
+
 ## 设备上的测试状态
 
-- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.6`）。2026-11-29 23:00 经 `RunActivity --es install 1` 从 GitHub Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-b8c258835c28-fex-1c4f04b-gfx-407fed9c`（1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `cd03a4ce…`，已删旧 `m3.5` 目录），通过 `tools/device/smoke.sh full` 全部 **26 项**（122 秒，含新建 `2026.11-m3.6` 模板、默认开启 Android fsync、默认严格 `cow --expect-replace`、`audio64/32`、`tls64/32`、`input64/32`、`font`、`maps` 零 `libandroid.so`、64/32 位全后端 AIO：`aio64-dx12` 7,561 FPS / `aio32-dx12` 7,373 FPS / `aio64-dx11` 6,009 FPS）。`p0test64`、`fsyncstress64`、`synctest64` 与 FFXIV Dawntrail 在 `2026.11-m3.5` 纯净 CI 版通过；`2026.11-m3.3` 上已验证过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活；里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
+- Y700 `HA262AAH`：装的是本仓库工作区的 `app.amphora`（debug 包，配方 `2026.11-m3.7`）。2026-11-30 01:48 经 `RunActivity --es install 1` 从 GitHub Release 下载安装了 **纯净 CI 发布版** `amphora-wine-11.0-618053e67e40-fex-1c4f04b-gfx-b3addfdf`（1736 文件 / 189.2 MiB 下载 / 938.3 MiB 解包，sha256 `c2ce0c20…`，已删旧 `m3.6` 目录），通过 `tools/device/smoke.sh full` 全部 **26 项**（122 秒，含新建 `2026.11-m3.7` 模板、高通 UBWC 直扫、Android fsync、严格 `cow`、`audio64/32`、`tls64/32`、`input64/32`、`font`、`maps` 零 `libandroid.so`、64/32 位全后端 AIO：`aio64-dx12` 6,529 FPS / `aio32-dx12` 7,468 FPS / `aio64-vk` 3,290 FPS / `aio32-vk` 3,243 FPS），并复核了 720p `SurfaceFlinger` `DEVICE` + `RGBA_8888_UBWC`、FEX `AppOverrides` 与 3 项 P1 Wine 修复。`p0test64`、`fsyncstress64`、`synctest64` 与 FFXIV Dawntrail 在 `2026.11-m3.5` 纯净 CI 版通过；`2026.11-m3.3` 上已验证过每游戏着色器缓存与 `app-release.apk`（R8 混淆非 debuggable）会话判活；里程碑 3 的 8 秒 AIO 跑分表、里程碑 2 的"进程退出"是在 `2026.11-m3.1` 上跑的；帧率设置、切后台是在更早的开发构建上测的，没重测。
 - 云端 CI（ReDroid 15 + Mesa 26.3.1 Lavapipe，`tools/device/cloud-smoke.sh` / `.github/workflows/device-smoke.yml`）：2026-11-28 在 `2026.11-m3.2` 上跑通全部 17 项冒烟（hello64/32、三架构 vktest 离屏、64/32 位 AIO v2.3.1 的 vk 与 dx8–dx12）。云端环境临时把 Turnip 换成 Lavapipe 并关了 DXVK GPL，不替代 Y700 上的 Turnip / KGSL / UBWC 验证。
 - 设备测试资产（`/storage/emulated/0/Download/amphora-test/`）：冒烟套件 `x86/`（`hello64`/`hello32`）、`vk/`（`vktest-arm64`/`vktest64`/`vktest32`）、`aio/`（`AIO-Graphics-Test-64bit`/`32bit`，`amphora-dev` fork 2.1.0）、`audio/`（`audiotest64`/`32`）、`tls/`（`tlstest64`/`32`）、`input/`（`inputtest64`/`32`）、`font/`（`fonttest64`）、`cow/`（`cowtest64`）；同步与 P0 专测 `bench/sync/`（`synctest64`、`fsyncstress64`、`p0test64`、`kernel32_sync_test`、`ntdll_sync_test`）；真负载基准与游戏 `bench/{gravitymark,gravitymark_orig,heaven}/`、`games/{ffxiv,veloren}/`。测试脚本每次启动都把这个游戏的按游戏设置整个换掉，所以它们的设置是最后一次测试留下的。
 - M1 宿主 `app.amphora.next` 已不在设备上，`tools/probe/syscalls.c` 要重新跑得先装回提交 `4efaf0f` 的宿主。

@@ -325,6 +325,21 @@ class EffectiveConfigTest {
         }
     }
 
+    @Test
+    fun `FEX toggles leave defaults to Config json so AppOverrides apply`() {
+        val defaults = build(components = setOf(Component.Wine, Component.Fex))
+        assertNull(defaults.envMap()["FEX_X87REDUCEDPRECISION"])
+        assertNull(defaults.envMap()["FEX_TSOENABLED"])
+
+        val overridden =
+            build(
+                game = mapOf("fex.x87ReducedPrecision" to "off", "fex.tso" to "off"),
+                components = setOf(Component.Wine, Component.Fex),
+            )
+        assertEquals("0", overridden.envMap()["FEX_X87REDUCEDPRECISION"])
+        assertEquals("0", overridden.envMap()["FEX_TSOENABLED"])
+    }
+
     private fun build(
         global: Map<String, String> = emptyMap(),
         game: Map<String, String> = emptyMap(),

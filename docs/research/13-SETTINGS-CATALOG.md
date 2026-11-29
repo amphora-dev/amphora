@@ -95,7 +95,7 @@ Valve 在 Proton ARM64 里给 FEX 的全局默认（Y700 上 Experimental 和 11
 |---|---|---|---|---|---|
 | x86 内存序模拟（TSO） | 开 / 关 | 开 | 和 Valve 一致。关掉更快，但多线程游戏可能随机崩溃或数据错乱；只对确认没问题的游戏关 | 全 / 游 | FEX `TSOEnabled` |
 | 多块编译（Multiblock） | 开 / 关 | 开 | 和 Valve 一致。一次翻译更大的代码块，运行更快；个别游戏卡顿或出错时关 | 全 / 游 | FEX `Multiblock` |
-| x87 降精度（高级） | 开 / 关 | 开 | 和 Valve 一致：80 位浮点改用 64 位算，快很多；依赖精确 x87 的程序按游戏关（Unigine Heaven 的 Inno Setup 6.0 安装器已实锤默认开会导致字符串搬运错位，关掉后正常；后续可按 exe 通配只对安装器自动关） | 游 | FEX `X87ReducedPrecision` |
+| x87 降精度（高级） | 开 / 关 | 开 | 和 Valve 一致：80 位浮点改用 64 位算，快很多；安装程序（`*.tmp` / `setup*.exe` / `unins*.exe` / `*install*.exe`）由 runtime `share/fex-emu/Config.json` 的 `AppOverrides` 自动关闭（默认时不发 `FEX_*` 环境变量避免覆盖），其余依赖精确 x87 的程序可按游戏手动关 | 游 | FEX `X87ReducedPrecision` |
 | 其余 TSO 细项（开发者） | — | 照 Valve | 只用于排查 | 游 | `VectorTSOEnabled`、`MemcpySetTSOEnabled`、`HalfBarrierTSOEnabled` |
 
 FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配置格式（Proton 的 `FEX_APP_CONFIG` / `AppConfig`）。

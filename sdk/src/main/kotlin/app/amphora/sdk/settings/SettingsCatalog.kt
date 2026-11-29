@@ -509,7 +509,10 @@ public object SettingsCatalog {
             doc = doc,
             targets = listOf("FEX $key"),
             requires = Component.Fex,
-            effect = { env("FEX_${key.uppercase()}", if (it == ON) "1" else "0") },
+            // Defaults live in runtime's share/fex-emu/Config.json so per-exe AppOverrides
+            // (e.g. disabling X87ReducedPrecision for Inno Setup *.tmp / setup* installers)
+            // are not clobbered by the higher-precedence environment layer.
+            effect = { if (it != default) env("FEX_${key.uppercase()}", if (it == ON) "1" else "0") },
         )
         add(
             fexToggle(
@@ -549,7 +552,8 @@ public object SettingsCatalog {
                 SettingDoc(
                     title = "x87 降精度",
                     summary = "80 位浮点改用 64 位计算。",
-                    rationale = "和 Valve 一致，快很多；依赖精确 x87 的程序按游戏关（Proton 对《巫师 3》安装程序就是这样处理的）。",
+                    rationale =
+                    "和 Valve 一致，快很多；安装程序（setup* / unins* / Inno *.tmp）由 FEX AppOverrides 自动关闭，其余依赖精确 x87 的程序可按游戏手动关。",
                 ),
             ),
         )
