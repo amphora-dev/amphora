@@ -35,6 +35,8 @@ import app.amphora.BuildConfig
 import app.amphora.LocalAppGraph
 import app.amphora.R
 import app.amphora.runtime.RuntimePanel
+import app.amphora.sdk.AmphoraLocale
+import app.amphora.sdk.AppLanguage
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.container.TemplateInfo
 import app.amphora.sdk.engine.Component
@@ -46,8 +48,6 @@ import app.amphora.sdk.engine.VerifyResult
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.logs.LogFile
 import app.amphora.sdk.session.SessionState
-import app.amphora.shell.AppLanguage
-import app.amphora.shell.AppLocale
 import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
 import app.amphora.ui.components.AmphoraButton
@@ -527,7 +527,7 @@ private fun LanguagePanel() {
     val colors = Amphora.colors
     val context = LocalContext.current
     val activity = context.findActivity()
-    val current = AppLocale.current(context)
+    val current = AmphoraLocale.current(context)
     val systemLabel = stringResource(R.string.lang_follow_system)
     val enLabel = stringResource(R.string.lang_english)
     val zhLabel = stringResource(R.string.lang_zh_cn)
@@ -542,7 +542,7 @@ private fun LanguagePanel() {
         Segmented(
             options = AppLanguage.entries,
             selected = current,
-            onSelect = { selected -> activity?.let { AppLocale.set(it, selected) } },
+            onSelect = { selected -> activity?.let { AmphoraLocale.set(it, selected) } },
             label = { option ->
                 when (option) {
                     AppLanguage.System -> systemLabel

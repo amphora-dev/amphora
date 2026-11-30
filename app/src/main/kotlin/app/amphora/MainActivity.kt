@@ -6,13 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import app.amphora.sdk.AmphoraLocale
 import app.amphora.shell.AmphoraAppUi
-import app.amphora.shell.AppLocale
 import app.amphora.ui.theme.AmphoraTheme
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(AppLocale.wrap(newBase))
+        super.attachBaseContext(AmphoraLocale.wrap(newBase))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

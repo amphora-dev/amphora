@@ -1,5 +1,7 @@
 package app.amphora.shell
 
+import app.amphora.sdk.AmphoraLocale
+import app.amphora.sdk.AppLanguage
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -11,14 +13,14 @@ import org.w3c.dom.Element
 class LocalizationTest {
     @Test
     fun `languageForTag maps tags cleanly`() {
-        assertEquals(AppLanguage.System, AppLocale.languageForTag(""))
-        assertEquals(AppLanguage.System, AppLocale.languageForTag("   "))
-        assertEquals(AppLanguage.English, AppLocale.languageForTag("en"))
-        assertEquals(AppLanguage.English, AppLocale.languageForTag("en-US"))
-        assertEquals(AppLanguage.English, AppLocale.languageForTag("fr-FR"))
-        assertEquals(AppLanguage.SimplifiedChinese, AppLocale.languageForTag("zh"))
-        assertEquals(AppLanguage.SimplifiedChinese, AppLocale.languageForTag("zh-CN"))
-        assertEquals(AppLanguage.SimplifiedChinese, AppLocale.languageForTag("zh-Hans-CN"))
+        assertEquals(AppLanguage.System, AmphoraLocale.languageForTag(""))
+        assertEquals(AppLanguage.System, AmphoraLocale.languageForTag("   "))
+        assertEquals(AppLanguage.English, AmphoraLocale.languageForTag("en"))
+        assertEquals(AppLanguage.English, AmphoraLocale.languageForTag("en-US"))
+        assertEquals(AppLanguage.English, AmphoraLocale.languageForTag("fr-FR"))
+        assertEquals(AppLanguage.SimplifiedChinese, AmphoraLocale.languageForTag("zh"))
+        assertEquals(AppLanguage.SimplifiedChinese, AmphoraLocale.languageForTag("zh-CN"))
+        assertEquals(AppLanguage.SimplifiedChinese, AmphoraLocale.languageForTag("zh-Hans-CN"))
     }
 
     @Test

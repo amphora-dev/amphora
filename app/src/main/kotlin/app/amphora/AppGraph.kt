@@ -5,12 +5,12 @@ import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.edit
+import app.amphora.sdk.AmphoraLocale
 import app.amphora.sdk.AmphoraSdk
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.session.LaunchResult
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.settings.SettingLevel
-import app.amphora.shell.AppLocale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,7 +35,7 @@ class AppGraph(val app: Application) {
     val launcher = Launcher(sdk, messages, scope, ::string)
 
     /** Resolves a string resource using the currently active in-app language. */
-    fun string(@StringRes id: Int, vararg args: Any): String = AppLocale.context(app).getString(id, *args)
+    fun string(@StringRes id: Int, vararg args: Any): String = AmphoraLocale.wrap(app).getString(id, *args)
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> { error("no AppGraph") }

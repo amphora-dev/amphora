@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import androidx.compose.animation.AnimatedVisibility
@@ -126,7 +127,8 @@ private fun PerformanceHudPill(ui: SessionUi, presentMetrics: () -> PresentMetri
             value =
                 if (detail) {
                     val temp = readBatteryTempC(context)
-                    val rss = withContext(Dispatchers.IO) { readProcessRssMiB() }
+                    val pkg = context.packageName
+                    val rss = withContext(Dispatchers.IO) { readWineRssMiB(hostPackage = pkg) }
                     HudSample(metrics = metrics, batteryTempC = temp, rssMiB = rss)
                 } else {
                     HudSample(metrics = metrics)
@@ -305,13 +307,40 @@ private fun readBatteryTempC(context: Context): Float? {
     return if (tenths > 0) tenths / 10f else null
 }
 
-private fun readProcessRssMiB(): Long? = try {
-    val parts = File("/proc/self/statm").readText().trim().split(' ')
-    val residentPages = parts.getOrNull(1)?.toLongOrNull() ?: return null
-    val pageSize = Os.sysconf(OsConstants._SC_PAGESIZE).coerceAtLeast(4096L)
-    (residentPages * pageSize) / (1024L * 1024L)
-} catch (_: Throwable) {
-    null
+/**
+ * Sums resident memory (MiB) of the Wine session's own native processes visible under
+ * our app UID (`hidepid=2`), excluding the Android JVM host processes (`hostPackage` and
+ * `hostPackage:*`) and `selfPid`. Returns null if no Wine child processes are readable.
+ */
+internal fun readWineRssMiB(
+    hostPackage: String,
+    procDir: File = File("/proc"),
+    selfPid: Int = Process.myPid(),
+    pageSize: Long = runCatching { Os.sysconf(OsConstants._SC_PAGESIZE) }.getOrDefault(4096L).coerceAtLeast(4096L),
+): Long? {
+    val entries = procDir.listFiles() ?: return null
+    val colonPrefix = "$hostPackage:"
+    var totalPages = 0L
+    var matched = 0
+    for (entry in entries) {
+        val pid = entry.name.toIntOrNull() ?: continue
+        if (pid == selfPid) continue
+        val cmdline =
+            runCatching { File(entry, "cmdline").readBytes() }.getOrNull() ?: continue
+        if (cmdline.isEmpty()) continue
+        val arg0End = cmdline.indexOf(0.toByte()).let { if (it < 0) cmdline.size else it }
+        val arg0 = String(cmdline, 0, arg0End, Charsets.UTF_8).trim()
+        if (arg0.isEmpty() || arg0 == hostPackage || arg0.startsWith(colonPrefix)) continue
+        val statm =
+            runCatching { File(entry, "statm").readText().trim() }.getOrNull() ?: continue
+        val residentPages = statm.split(' ').getOrNull(1)?.toLongOrNull() ?: continue
+        if (residentPages > 0L) {
+            totalPages += residentPages
+            matched++
+        }
+    }
+    if (matched == 0) return null
+    return (totalPages * pageSize) / (1024L * 1024L)
 }
 
 private const val HUD_POLL_MS = 500L

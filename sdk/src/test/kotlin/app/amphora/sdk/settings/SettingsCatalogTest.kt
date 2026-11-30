@@ -264,11 +264,27 @@ class SettingsCatalogTest {
     @Test
     fun `all SDK descriptors have clean English fallbacks and valid string resource IDs`() {
         val cjk = Regex("[\\u4e00-\\u9fff]")
+        val defaultEntries = parseStringsXml(File("src/main/res/values/strings.xml"))
+        val resIdToName =
+            app.amphora.sdk.R.string::class.java.fields
+                .filter { it.type == Int::class.javaPrimitiveType }
+                .associate { it.getInt(null) to it.name }
 
         fun checkText(label: String, text: String, resId: Int? = null) {
             assertTrue("$label blank", text.isNotBlank())
             assertFalse("$label contains CJK: $text", cjk.containsMatchIn(text))
-            if (resId != null) assertNotEquals("$label resId", 0, resId)
+            if (resId != null) {
+                assertNotEquals("$label resId", 0, resId)
+                val key = resIdToName[resId]
+                assertNotNull("$label resId $resId not found in R.string", key)
+                val xml = defaultEntries[key]
+                assertNotNull("$label XML key '$key' missing in values/strings.xml", xml)
+                assertEquals(
+                    "$label Kotlin fallback drifted from values/strings.xml ($key)",
+                    unescapeAndroidXml(xml!!.text),
+                    text,
+                )
+            }
         }
 
         for (group in SettingGroup.entries) {
@@ -373,5 +389,29 @@ class SettingsCatalogTest {
             map[name] = XmlString(el.textContent, translatable)
         }
         return map
+    }
+
+    private fun unescapeAndroidXml(raw: String): String {
+        val out = StringBuilder(raw.length)
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '\\' && i + 1 < raw.length) {
+                when (val next = raw[i + 1]) {
+                    'n' -> out.append('\n')
+                    't' -> out.append('\t')
+                    '"', '\'', '\\' -> out.append(next)
+                    else -> {
+                        out.append(c)
+                        out.append(next)
+                    }
+                }
+                i += 2
+            } else {
+                out.append(c)
+                i++
+            }
+        }
+        return out.toString()
     }
 }

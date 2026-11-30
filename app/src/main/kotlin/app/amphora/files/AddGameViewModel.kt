@@ -5,9 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
 import app.amphora.R
+import app.amphora.sdk.AmphoraLocale
 import app.amphora.sdk.library.AddResult
 import app.amphora.sdk.library.PeArch
-import app.amphora.shell.AppLocale
 import app.amphora.system.StorageAccess
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +48,7 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
     private val _access = MutableStateFlow(StorageAccess.granted())
     val access: StateFlow<Boolean> = _access.asStateFlow()
 
-    private val _roots = MutableStateFlow(StorageRoots.list(AppLocale.context(graph.app), graph.sdk.sideloadDir))
+    private val _roots = MutableStateFlow(StorageRoots.list(AmphoraLocale.wrap(graph.app), graph.sdk.sideloadDir))
     val roots: StateFlow<List<StorageRoot>> = _roots.asStateFlow()
 
     private val _dir = MutableStateFlow(startDir())
@@ -95,7 +95,7 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
     /** On resume: the user may have granted access or mounted a card meanwhile. */
     fun refresh() {
         _access.value = StorageAccess.granted()
-        _roots.value = StorageRoots.list(AppLocale.context(graph.app), graph.sdk.sideloadDir)
+        _roots.value = StorageRoots.list(AmphoraLocale.wrap(graph.app), graph.sdk.sideloadDir)
         reloads.value++
     }
 

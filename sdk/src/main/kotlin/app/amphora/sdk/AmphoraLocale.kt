@@ -1,4 +1,4 @@
-package app.amphora.shell
+package app.amphora.sdk
 
 import android.annotation.SuppressLint
 import android.app.Activity
@@ -11,35 +11,35 @@ import android.os.LocaleList
 import java.io.File
 import java.util.Locale
 
-/** Supported in-app interface languages. */
-enum class AppLanguage(val tag: String) {
+/** Supported in-app interface languages shared between host apps and the `:wine` session process. */
+public enum class AppLanguage(public val tag: String) {
     System(""),
-    English("en"),
+    English("en-US"),
     SimplifiedChinese("zh-CN"),
 }
 
 /**
- * Manages the in-app language override across API 30–36:
- * - Android 13+ (API 33+): delegates to [LocaleManager], which persists the
- *   choice, syncs with system App Languages, updates `:wine`, and recreates
- *   the activity automatically.
+ * Manages the per-app language override across API 30–36:
+ * - Android 13+ (API 33+): delegates to [LocaleManager], persisting the choice,
+ *   syncing with system App Languages, updating `:wine`, and recreating the activity.
  * - Android 11–12 (API 30–32): persists the language tag in `noBackupFilesDir`
- *   (readable by both the main and `:wine` processes), wraps contexts via
- *   [wrap], updates [Locale.setDefault], and recreates the activity.
+ *   (shared between the main and `:wine` processes), wraps contexts via [wrap],
+ *   updates [Locale.setDefault], and recreates the activity.
  */
-object AppLocale {
+public object AmphoraLocale {
     private const val FILE_NAME = "amphora-locale"
 
-    fun current(context: Context): AppLanguage {
+    public fun current(context: Context): AppLanguage {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+            val locales =
+                runCatching { context.getSystemService(LocaleManager::class.java)?.applicationLocales }.getOrNull()
             if (locales == null || locales.isEmpty) return AppLanguage.System
             return languageForTag(locales[0]?.toLanguageTag().orEmpty())
         }
         return languageForTag(readTag(context))
     }
 
-    fun set(activity: Activity, language: AppLanguage) {
+    public fun set(activity: Activity, language: AppLanguage) {
         if (current(activity) == language) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val manager = activity.getSystemService(LocaleManager::class.java) ?: return
@@ -62,10 +62,10 @@ object AppLocale {
      * language is active. On Android 7.0+, `ResTable` scans every locale in
      * `Configuration.locales` for a qualified resource match before falling back
      * to unqualified `values/`; stripping trailing system locales (e.g.
-     * `zh-Hans-CN` after `en`) prevents Chinese devices from overriding English.
+     * `zh-Hans-CN` after `en-US`) prevents Chinese devices from overriding English.
      */
     @SuppressLint("AppBundleLocaleChanges")
-    fun wrap(base: Context): Context {
+    public fun wrap(base: Context): Context {
         val explicit: Locale =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val locales =
@@ -85,18 +85,15 @@ object AppLocale {
         return base.createConfigurationContext(config)
     }
 
-    /** Returns a context whose [Context.getString] honors the active language on all API levels. */
-    fun context(base: Context): Context = wrap(base)
-
-    internal fun languageForTag(tag: String): AppLanguage = when {
+    public fun languageForTag(tag: String): AppLanguage = when {
         tag.isBlank() -> AppLanguage.System
         tag.lowercase(Locale.ROOT).startsWith("zh") -> AppLanguage.SimplifiedChinese
         else -> AppLanguage.English
     }
 
     private fun localeFor(language: AppLanguage): Locale = when (language) {
-        AppLanguage.System -> Resources.getSystem().configuration.locales[0] ?: Locale.ENGLISH
-        AppLanguage.English -> Locale.ENGLISH
+        AppLanguage.System -> Resources.getSystem().configuration.locales[0] ?: Locale.US
+        AppLanguage.English -> Locale.US
         AppLanguage.SimplifiedChinese -> Locale.SIMPLIFIED_CHINESE
     }
 
