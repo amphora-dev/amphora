@@ -17,5 +17,17 @@
     "mesa",
     "audio"
   ],
-  "fixes": []
+  "fixes": [
+    {
+      "match": {
+        "exeName": "GravityMark.exe",
+        "exeSha256": "a712e4a20dfe45446715810b817c4513c7e22827a00e7c57a65f5483c8789f1c"
+      },
+      "values": {
+        "d3d12.featureLevel": "12_2"
+      },
+      "reason": "GravityMark 1.89 D3D12 fails adapter creation under vkd3d-proton auto feature level; forcing 12_2 resolves it.",
+      "source": "Y700 verified (2026.11-m3.4)"
+    }
+  ]
 }

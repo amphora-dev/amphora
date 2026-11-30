@@ -6,9 +6,11 @@
 #                       on the three architectures, one Direct3D back end per bitness
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
 #   smoke.sh full       everything: quick + all AIO back ends (vk, dx8-dx12 x 64/32) +
-#                       audio64/32, tls64/32, input64/32, font (zh_CN + CJK), cow (D13), maps (H6)
+#                       audio64/32, tls64/32, input64/32, font (zh_CN + CJK), cow (D13),
+#                       maps (H6), fsyncstress (D16), p0test (ARM64EC P0)
 #   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api>
-#                       aio32-<api> audio64 audio32 tls64 tls32 input64 input32 font cow maps
+#                       aio32-<api> audio64 audio32 tls64 tls32 input64 input32 font cow
+#                       maps fsyncstress p0test
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -290,6 +292,8 @@ one() {
     font) program font font/fonttest64.exe "--expect-acp 936" exits wine.locale=zh_CN ;;
     cow) cow ;;
     maps) maps_check ;;
+    fsyncstress) program fsyncstress bench/sync/fsyncstress64.exe "" exits ;;
+    p0test) program p0test bench/sync/p0test64.exe "" exits ;;
     aio64-*) aio "$1" 64 "${1#aio64-}" ;;
     aio32-*) aio "$1" 32 "${1#aio32-}" ;;
     *) echo "smoke.sh: no test \"$1\"" >&2; failed=$((failed + 1)) ;;
@@ -302,7 +306,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(audio64 audio32 tls64 tls32 input64 input32 font cow maps) ;;
+    tests+=(audio64 audio32 tls64 tls32 input64 input32 font cow maps fsyncstress p0test) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac
