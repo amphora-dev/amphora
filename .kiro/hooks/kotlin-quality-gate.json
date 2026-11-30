@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "kotlin-quality-gate",
+      "description": "Run Spotless ktlint formatting check and fast :sdk JVM unit tests after saving any Kotlin file.",
+      "trigger": "PostFileSave",
+      "matcher": "\\.kt$",
+      "enabled": true,
+      "action": {
+        "type": "command",
+        "command": "./gradlew spotlessCheck :sdk:testDebugUnitTest --daemon"
+      }
+    }
+  ]
+}

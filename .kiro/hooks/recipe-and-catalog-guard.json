@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "recipe-and-catalog-guard",
+      "description": "Audit recipe.json component gates, SettingsCatalog fexToggle default-elision, bilingual copy, and doc 13 alignment whenever recipe.json or SettingsCatalog.kt is saved.",
+      "trigger": "PostFileSave",
+      "matcher": "(recipe\\.json|SettingsCatalog\\.kt)$",
+      "enabled": true,
+      "action": {
+        "type": "agent",
+        "prompt": "A guarded configuration file was saved (see hook metadata below). Perform a concise consistency audit across Amphora's single source of truth:\n1. Verify every `Component` referenced by `requires = Component.*` in `sdk/src/main/kotlin/app/amphora/sdk/settings/SettingsCatalog.kt` aligns with the `components` array in `sdk/src/main/assets/amphora/recipe.json` (flag any unintended unavailable settings or missing component declarations).\n2. Verify `fexToggle` in `SettingsCatalog.kt` still elides `FEX_*` env vars when `it == default` so `share/fex-emu/Config.json` `AppOverrides` (e.g. Inno Setup `X87ReducedPrecision=0`) is never clobbered.\n3. Verify no setting silently pins a non-auto value when `auto` is selected, and no banned option (DXVK async/gplasync, system Vulkan driver switch, Box64, PulseAudio/ALSA) was introduced.\n4. Check whether `docs/research/13-SETTINGS-CATALOG.md` and bilingual string resources (`values/strings.xml`, `values-zh-rCN/strings.xml`) need matching updates for any added or modified setting.\nReport only concrete mismatches or confirm all checks pass in 3 lines or fewer."
+      }
+    }
+  ]
+}
