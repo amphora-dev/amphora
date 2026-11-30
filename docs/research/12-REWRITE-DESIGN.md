@@ -296,14 +296,18 @@ FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实�
 2. **设置清单**：按 [`13`](13-SETTINGS-CATALOG.md) 的结构定稿，先把"默认值来自 Recipe、四层覆盖（D15）"的数据模型落进 SDK。数据模型和四层解析已在 `:sdk`（`SettingsCatalog`，2026-11-12）；App 也已提前改成只用 SDK 公开 API 的壳（§2.3 第 4 步的 App 部分），SDK 接口还没定型。
 3. **M2：FEX**（进度见 TRACKING）：64 位和 32 位 x86 已在 Y700 上跑通（2026-11-15）；FEX 用 Proton tag 里钉的提交（`1c4f04b`，FEX-2610-101），正式 runtime 由 CI 发布（`…-fex-1c4f04b`），在设备上从 Release 下载安装后两个都通过。中间（2026-11-15 到 11-22）用过 FEX-2611.1 加一个上游修复：那是预防性的升级，没有设备上测到的问题作依据，tag 的版本当时就是通过的，所以改了回来。**规则：组件的版本跟 tag；要偏离（更新的版本、额外的上游修复），得先在设备上测到它修的问题，并把这个问题记进 TRACKING。**这样出了问题才能直接和 Steam 上的表现对照。FEX 磁盘缓存默认开，按 FEX 构建分目录，旧构建的由 FEX 自己清掉。M2 完成。
 4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、720p 全屏 HWC 退回 `CLIENT` 合成排查、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`present_wait`、HUD、UBWC 和电流的测量，见 TRACKING。
-5. **M3.3–M3.6：音频、TLS/字体、前台保活、Android fsync、P0 稳定性与输入/手柄（已完成，2026-11-29）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、静态 TrueType CJK TTC、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)` 修复、4 项 P0 Wine 稳定性修复，以及 D17 输入与手柄子系统（`winebus/bus_android.c` + `SessionGamepad` + `ANDROID_ClipCursor` 相对鼠标 + `inputtest64/32` 自动化验收）全部落地。
-6. **下一步候选（按证据驱动推进）**：
-   - **图形与性能收口**：720p 全屏 HWC 退回 `CLIENT` 合成排查、OpenGL（Zink）、`present_wait`、性能浮层（HUD）、ARM64X 工具链。
-   - **社区审计 P1/P2 补丁与配置（按本节第 3 条证据驱动，逐项实测再上）**：
-     - 纯配置层：借鉴 Proton `fex_application_profiles`，按 exe 通配只对安装器（`setup*`/`unins*`/Inno `.tmp`）关 `X87ReducedPrecision`，避免拖慢游戏本体（已由 Unigine Heaven 实锤）。
-     - P1 Wine 修复：上游 `c5a96a0b6c`（x64 进程 `GetNativeSystemInfo` 错返 ARM64，.NET 6/Harmony 崩溃，先写复现）；GameNative PR #131+#133（系统调用写 FEX 写保护代码页返回 `ACCESS_VIOLATION`，需成对带）；`NtPowerInformation` 500 ms 缓存（PR #86）。
-     - P2 网络与媒体里程碑：`dnsapi` 由宿主从 `LinkProperties` 传 DNS（严禁在 Wine 进程 `dlopen(libandroid.so)` 破坏 `e132833397` 拆分）+ `crypt32` 空 EKU（PR #46）+ `ws2_32` 清 canonname；`winegstreamer` 媒体解码里程碑；`d3dcompiler_47`（Veloren DX12 实锤的 Windows 组件原生/内置能力）；二期 USB DS4/DualSense `UsbManager → raw_device_vtbl` 与屏幕虚拟手柄 UI。
-   - **明确不抄的社区反模式**：`LD_PRELOAD` 伪造 `/dev/input` 或 `sysvshm`；全局塞 `TU_DEBUG=noconform,sysmem` / `DXVK_ASYNC=1` / 全局谎报 D3D12 `12_2`（应按游戏修正 GravityMark）；写死 `8.8.4.4` DNS；DLL 内按 `.exe` 名硬编码游戏 hack；在 Wine 进程里 `dlopen(libandroid.so)`；对全部 PE 映像强制 `force_anon=TRUE`（保留现有仅 `execmod` 被拒才搬匿名页的做法）。
+5. **M3.3–M3.8：音频、TLS/字体、前台保活、Android fsync、P0/P1 修复、输入/手柄、UBWC 直扫与产品化（已完成，2026-11-29–30）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、静态 TrueType CJK TTC（对齐微软雅黑纵向度量）、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)`、4 项 P0 与 3 项 P1 Wine 修复、D17 原生手柄与 `ANDROID_ClipCursor` 相对鼠标、高通 UBWC 硬件旋转直扫（修复 720p HWC `CLIENT` 退化）、FEX 安装器自动关 `X87ReducedPrecision`、`ndis` `getifaddrs()` 回退、分层透明点击穿透、以及 `dxvk.conf`/性能 HUD/触控板/虚拟手柄/双语 AAR 均已落地。
+6. **下一步（按证据驱动推进）**：
+   - **P0 网络与 OpenGL 补齐**：
+     - **`dnsapi` 宿主传递 DNS**（+ `crypt32` 空 EKU / `ws2_32` 清 canonname）：当前 `dnsapi.so` 为 4.9 KB 空壳；由宿主读 `LinkProperties` 传给 Wine，严禁在 Wine 进程 `dlopen(libandroid.so)` 破坏 `e132833397` 拆分。
+     - **OpenGL（Zink）+ DirectDraw / D3D1–7**：补齐 M3 最后一块图形缺口，解封 `gl.*` 与 `d3d.ddraw` 4 项设置，同时打通 WineD3D 退路。
+   - **P1 媒体、辅助库与帧节奏**：
+     - **`winegstreamer` 媒体解码 + `d3dcompiler_47`（Veloren DX12 实锤）+ `wine.windowsVersion`**：清零 `SettingsCatalog` 最后 2 项 `planned` 占位符。
+     - **`VK_KHR_present_wait` / `present_id` + `ASurfaceTransaction_setFrameTimeline` + 电流实测**：消除 vkd3d-proton 延迟警告，替换驱动内 `clock_nanosleep` 限帧。
+   - **P2 演进与 SDK 定型**：
+     - 演练一次 **Proton Experimental 新 tag rebase**（验证 84 个补丁的可维护性）；
+     - **M4 SDK 公开 API 审计**（评估 `:sdk` 与会话 UI 边界）→ **M5 Fossilize 本地录制/回放** → **M6 轻量 Steam 接口**；ARM64X 工具链与 runtime 瘦身按需再做。
+   - **明确不抄的社区反模式**：`LD_PRELOAD` 伪造 `/dev/input` 或 `sysvshm`；全局塞 `TU_DEBUG=noconform,sysmem` / `DXVK_ASYNC=1` / 全局谎报 D3D12 `12_2`（已改为 `recipe.json` 按游戏修正 GravityMark）；写死 `8.8.4.4` DNS；DLL 内按 `.exe` 名硬编码游戏 hack；在 Wine 进程里 `dlopen(libandroid.so)`；对全部 PE 映像强制 `force_anon=TRUE`（保留现有仅 `execmod` 被拒才搬匿名页的做法）。
 
 ## 6. 注意事项
 

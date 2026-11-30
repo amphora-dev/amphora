@@ -16,9 +16,9 @@
 
 ---
 
-**Amphora** is a native Android runtime SDK for running Windows x86/x64 games directly on Android — without glibc containers, `proot`/`chroot`, X11 servers, or PulseAudio daemons. Built as an unapologetic systems-engineering *Frankenstein*, Amphora stitches together Valve's **Proton 11** (`aarch64` + `arm64ec`) cross-compiled directly against **Android Bionic**, **FEX-Emu** embedded inside Wine (`libarm64ecfex` / `libwow64fex`), **DXVK 3.1.1** and **vkd3d-proton**, a **Mesa Turnip 26.3.1** KGSL Vulkan HAL, a zero-copy per-`HWND` **`SurfaceControl` + `AHardwareBuffer`** swapchain with Qualcomm UBWC inline hardware rotation, a clean-room **640 KiB lock-free Android fsync** engine that bypasses Android seccomp's `futex_waitv` block, a native **AAudio callback driver** (`wineaaudio.drv`), and a native **`winebus/bus_android.c`** `memfd`/seqlock gamepad + `ClipCursor` relative mouse stack — all packaged as an embeddable Android library (`:sdk` AAR) paired with a thin Jetpack Compose shell (`:app`).
+**Amphora** is a native Android runtime SDK for running Windows x86/x64 games directly on Android — without glibc containers, `proot`/`chroot`, X11 servers, or PulseAudio daemons. It combines Valve's **Proton 11** (`aarch64` + `arm64ec`) cross-compiled directly against **Android Bionic**, **FEX-Emu** embedded inside Wine (`libarm64ecfex` / `libwow64fex`), **DXVK 3.1.1** and **vkd3d-proton**, a **Mesa Turnip 26.3.1** KGSL Vulkan HAL, a zero-copy per-`HWND` **`SurfaceControl` + `AHardwareBuffer`** swapchain with Qualcomm UBWC inline hardware rotation, a clean-room **640 KiB lock-free Android fsync** engine that bypasses Android seccomp's `futex_waitv` block, a native **AAudio callback driver** (`wineaaudio.drv`), and a native **`winebus/bus_android.c`** `memfd`/seqlock gamepad + `ClipCursor` relative mouse stack — all packaged as an embeddable Android library (`:sdk` AAR) paired with a thin Jetpack Compose shell (`:app`).
 
-> **Current Status (`2026.11-m3.7`)**: Milestones 1–3 (`Bionic Wine`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain`), native AAudio (`wineaaudio.drv`), GnuTLS 3.8.11 + Android 14+ Conscrypt CA, static CJK fonts, clean-room Android fsync, COW thin prefixes, native `winebus` gamepad + `ClipCursor` pointer capture, and FEX installer `AppOverrides` are all complete and verified on hardware. OpenGL (Zink) and Fossilize replay remain on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
+> **Current Status (`2026.11-m3.8`)**: Milestones 1–3 (`Bionic Wine`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain`), native AAudio (`wineaaudio.drv`), GnuTLS 3.8.11 + Android 14+ Conscrypt CA, static CJK fonts (YaHei vertical metrics), clean-room Android fsync, COW thin prefixes, native `winebus` gamepad + `ClipCursor` pointer capture, FEX installer `AppOverrides`, `dxvk.conf`, performance HUD, trackpad/virtual gamepad overlays, and bilingual AAR i18n are complete and verified on hardware. DNS (`dnsapi`), OpenGL (Zink), `winegstreamer`, and Fossilize replay remain on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
 
 ---
 
@@ -65,7 +65,7 @@ flowchart TD
 
 ## Real-Device Verified Benchmarks
 
-All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.11-m3.7`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
+All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.11-m3.8`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
 
 ### 1. Graphics Pipeline Throughput (Uncapped Microbenchmark)
 
@@ -105,7 +105,7 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 
 - **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; ~4.5 MiB with WoW64 + DXVK/vkd3d-proton's 1,699 links). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
 - **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC`, `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix**: **26/26** on-device smoke tests (`tools/device/smoke.sh full`, ~122s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `input64/32`, CJK `font`, strict `cow`, and `maps` zero-`libandroid.so`) + **267** JVM unit tests (`sdk` 234 · `app` 23 · `ui` 10).
+- **Automated Test Matrix**: **28/28** on-device smoke tests (`tools/device/smoke.sh full`, ~120s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `fsyncstress`, and `p0test`) + **320+** JVM unit and property-based tests across `:sdk`, `:app`, and `:ui`.
 
 ---
 
@@ -126,22 +126,11 @@ An objective comparison of Amphora's design against established Android Windows 
 
 ---
 
-## Built with Kiro
-
-Amphora uses a structured [`.kiro/`](.kiro/) engineering workflow to coordinate development across three very different stacks — **Kotlin/Jetpack Compose (`:sdk`, `:ui`, `:app`)**, **C/Wine/Android NDK (`proton-wine`)**, and **BuildStream (`amphora-engine`)**:
-
-- **Steering ([`.kiro/steering/`](.kiro/steering/))**: Encodes locked architectural decisions (`architecture-decisions.md`, D1–D17), SDK public/internal boundary & Compose conventions (`kotlin-sdk-conventions.md`), and the local-push-before-CI on-device verification loop (`device-testing-workflow.md`).
-- **Skills ([`.kiro/skills/`](.kiro/skills/))**: Deep domain runbooks for `proton-bionic-porting`, `android-wine-debugging`, and `buildstream-runtime-release` — capturing hard-won Bionic, seccomp, Turnip/gralloc, and BuildStream invariants.
-- **Hooks ([`.kiro/hooks/`](.kiro/hooks/))**: Automated quality gates enforcing `spotlessCheck` + unit tests on Kotlin edits (`kotlin-quality-gate.json`), `recipe.json` & `SettingsCatalog` consistency (`recipe-and-catalog-guard.json`), and `shellcheck` + `bash -n` on scripts (`shell-script-lint.json`).
-- **Specs ([`.kiro/specs/`](.kiro/specs/))**: Requirement → design → task specifications (e.g., `bilingual-i18n/`) driving structured multi-file feature delivery.
-
----
-
 ## Quick Start
 
 ### Requirements
 
-- **Build host**: JDK 17+, Android SDK (compile/target API 36, minSdk API 30)
+- **Build host**: JDK 17+, Android SDK (compileSdk 37, targetSdk 36, minSdk 30)
 - **Test device**: ARM64 Android 11+ (API 30+) device with **Adreno 7xx/8xx** GPU (primary reference device: Lenovo Legion Y700 `HA262AAH`, Adreno 830)
 
 ### Build, Format & Test
@@ -150,7 +139,7 @@ Amphora uses a structured [`.kiro/`](.kiro/) engineering workflow to coordinate 
 # Format Kotlin sources (ktlint, intellij_idea style, 120 columns)
 ./gradlew spotlessApply
 
-# Full CI verification (formatting, Android Lint, 267 JVM unit tests, debug APK)
+# Full CI verification (formatting, Android Lint, JVM & property-based tests, debug APK)
 ./gradlew spotlessCheck lint testDebugUnitTest assembleDebug
 
 # Install onto a connected device
@@ -163,7 +152,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # Fast smoke (~20s): FEX 64/32, 3-arch Vulkan offscreen, 64-bit DX11, 32-bit DX9
 tools/device/smoke.sh
 
-# Full 26-test matrix (~120s): all AIO backends (64/32), audio, TLS/HTTPS, gamepad/mouse, CJK fonts, COW, maps
+# Full 28-test matrix (~120s): all AIO backends (64/32), audio, TLS/HTTPS, gamepad/mouse, CJK fonts, COW, maps, fsync stress, P0
 tools/device/smoke.sh full
 
 # Single graphics backend microbenchmark (8s)
@@ -198,7 +187,7 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 | [`sdk/`](sdk/) | Embeddable Android engine AAR (`app.amphora.sdk`): `RuntimeManager`, `PrefixStore`, `SettingsCatalog`, `SessionController`, `SessionService`, `SurfaceHost`, `SessionAudio`, `SessionGamepad` |
 | [`ui/`](ui/) | Obsidian & fired-clay Jetpack Compose design system (`app.amphora.ui`) |
 | [`app/`](app/) | Thin reference shell (`app.amphora`) consuming only `:sdk` public APIs |
-| [`tools/`](tools/) | On-device test binaries & harnesses (`smoke.sh`, `aio.sh`, `vktest`, `fextest`, `audiotest`, `tlstest`, `inputtest`, `fonttest`, `cowtest`) |
+| [`tools/`](tools/) | On-device test binaries & harnesses (`smoke.sh`, `aio.sh`, `vktest`, `fextest`, `audiotest`, `tlstest`, `inputtest`, `fonttest`, `cowtest`, `synctest`) |
 | [`docs/`](docs/) | Live status & verified evidence ([`TRACKING.md`](docs/TRACKING.md)), architecture decisions ([`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)), settings catalog ([`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)), and brand assets ([`docs/assets/`](docs/assets/)) |
 
 ### Companion Repositories

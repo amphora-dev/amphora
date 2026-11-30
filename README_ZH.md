@@ -16,9 +16,9 @@
 
 ---
 
-**Amphora** 是一个在 Android 上原生运行 Windows x86/x64 游戏的运行时 SDK——无 glibc 容器、无 `proot`/`chroot`、无 X11 服务、无 PulseAudio 守护进程。作为一项硬核的系统工程“科学怪人（Frankenstein）”拼接实践，Amphora 将多个原本互不兼容的底层系统严丝合缝地整合成原生 Android 引擎：直接面向 **Android Bionic** 交叉编译的 Valve **Proton 11**（`aarch64` + `arm64ec`）、内嵌于 Wine 的 **FEX-Emu**（`libarm64ecfex` / `libwow64fex`）、**DXVK 3.1.1** 与 **vkd3d-proton**、**Mesa Turnip 26.3.1** KGSL Vulkan HAL、每 `HWND` 独立零拷贝 **`SurfaceControl` + `AHardwareBuffer`** 交换链（支持高通 UBWC 内联硬件旋转直扫）、绕过 Android seccomp 封禁 `futex_waitv` 的净室 **640 KiB 无锁 Android fsync** 引擎、原生 **AAudio 回调音频驱动**（`wineaaudio.drv`），以及原生 **`winebus/bus_android.c`** `memfd`/seqlock 手柄与 `ClipCursor` 相对鼠标子系统——全部封装为可嵌入的 Android SDK（`:sdk` AAR），并附带一个仅调用公开 API 的 Jetpack Compose 薄壳（`:app`）。
+**Amphora** 是一个在 Android 上原生运行 Windows x86/x64 游戏的运行时 SDK——无 glibc 容器、无 `proot`/`chroot`、无 X11 服务、无 PulseAudio 守护进程。它将多个底层组件整合成原生 Android 引擎：直接面向 **Android Bionic** 交叉编译的 Valve **Proton 11**（`aarch64` + `arm64ec`）、内嵌于 Wine 的 **FEX-Emu**（`libarm64ecfex` / `libwow64fex`）、**DXVK 3.1.1** 与 **vkd3d-proton**、**Mesa Turnip 26.3.1** KGSL Vulkan HAL、每 `HWND` 独立零拷贝 **`SurfaceControl` + `AHardwareBuffer`** 交换链（支持高通 UBWC 内联硬件旋转直扫）、绕过 Android seccomp 封禁 `futex_waitv` 的净室 **640 KiB 无锁 Android fsync** 引擎、原生 **AAudio 回调音频驱动**（`wineaaudio.drv`），以及原生 **`winebus/bus_android.c`** `memfd`/seqlock 手柄与 `ClipCursor` 相对鼠标子系统——全部封装为可嵌入的 Android SDK（`:sdk` AAR），并附带一个仅调用公开 API 的 Jetpack Compose 薄壳（`:app`）。
 
-> **当前进度（`2026.11-m3.7`）**：里程碑 1–3（Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链）、原生 AAudio（`wineaaudio.drv`）、GnuTLS 3.8.11 + Android 14+ Conscrypt CA、静态 CJK 字体、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄与 `ClipCursor` 指针捕获、以及 FEX 安装器 `AppOverrides` 均已完成并在真机验证通过。OpenGL（Zink）与 Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
+> **当前进度（`2026.11-m3.8`）**：里程碑 1–3（Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链）、原生 AAudio（`wineaaudio.drv`）、GnuTLS 3.8.11 + Android 14+ Conscrypt CA、静态 CJK 字体（雅黑纵向度量）、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄与 `ClipCursor` 指针捕获、FEX 安装器 `AppOverrides`、`dxvk.conf`、实时 HUD、触控板/虚拟手柄叠加层与双语 AAR 均已完成并在真机验证。DNS（`dnsapi`）、OpenGL（Zink）、`winegstreamer` 与 Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
 
 ---
 
@@ -65,7 +65,7 @@ flowchart TD
 
 ## 真机实测基准
 
-以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.11-m3.7`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
+以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.11-m3.8`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
 
 ### 1. 图形链路固定开销微基准（AIO 不限帧）
 
@@ -105,7 +105,7 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 
 - **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 的 1,699 条链接约 4.5 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
 - **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
-- **自动化测试矩阵**：真机 **26/26** 冒烟套件（`tools/device/smoke.sh full`，约 122 秒，覆盖 FEX 64/32、三架构 Vulkan、64/32 位 AIO `vk`/`dx8`–`dx12`、`audio64/32`、`tls64/32`、`input64/32`、CJK `font`、严格 `cow` 与 `maps` 零 `libandroid.so` 巡检）+ **267** 项 JVM 单元测试（`sdk` 234 · `app` 23 · `ui` 10）。
+- **自动化测试矩阵**：真机 **28/28** 冒烟套件（`tools/device/smoke.sh full`，约 120 秒，覆盖 FEX 64/32、三架构 Vulkan、64/32 位 AIO `vk`/`dx8`–`dx12`、`audio64/32`、`tls64/32`、`input64/32`、CJK `font`、严格 `cow`、`maps` 零 `libandroid.so`、`fsyncstress` 与 `p0test`）+ **320+** 项 JVM 单元测试与属性测试（覆盖 `:sdk`、`:app`、`:ui`）。
 
 ---
 
@@ -126,22 +126,11 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 
 ---
 
-## Built with Kiro
-
-Amphora 通过 [`.kiro/`](.kiro/) 结构化工程工作流协同管理三大异构技术栈——**Kotlin/Jetpack Compose（`:sdk` / `:ui` / `:app`）**、**C/Wine/Android NDK（`proton-wine`）** 与 **BuildStream（`amphora-engine`）**：
-
-- **Steering（[`.kiro/steering/`](.kiro/steering/)）**：固化核心架构决策（`architecture-decisions.md`，D1–D17）、SDK 公开/内部边界与 Compose 规范（`kotlin-sdk-conventions.md`），以及「本地热推验证通过后再触发 CI 发布」的设备测试闭环（`device-testing-workflow.md`）。
-- **Skills（[`.kiro/skills/`](.kiro/skills/)）**：沉淀 `proton-bionic-porting`、`android-wine-debugging` 与 `buildstream-runtime-release` 三个专项领域手册，记录 Bionic、seccomp、Turnip/gralloc 与 BuildStream 的关键约束。
-- **Hooks（[`.kiro/hooks/`](.kiro/hooks/)）**：自动守护工程质量——Kotlin 改动触发格式化与单测门禁（`kotlin-quality-gate.json`）、配方与设置目录一致性守卫（`recipe-and-catalog-guard.json`），以及 Shell 脚本 `shellcheck` + `bash -n` 静态检查（`shell-script-lint.json`）。
-- **Specs（[`.kiro/specs/`](.kiro/specs/)）**：以需求 → 设计 → 任务三段式规范（如 `bilingual-i18n/`）驱动多文件特性落地。
-
----
-
 ## 快速开始
 
 ### 环境要求
 
-- **构建主机**：JDK 17+，Android SDK（compile/target API 36，minSdk API 30）
+- **构建主机**：JDK 17+，Android SDK（compileSdk 37，targetSdk 36，minSdk 30）
 - **测试设备**：ARM64 Android 11+（API 30+）且搭载 **Adreno 7xx/8xx** GPU（主力验证机：联想拯救者 Y700 `HA262AAH`，Adreno 830）
 
 ### 构建、格式化与测试
@@ -150,7 +139,7 @@ Amphora 通过 [`.kiro/`](.kiro/) 结构化工程工作流协同管理三大异�
 # 格式化 Kotlin 代码（ktlint，intellij_idea 风格，120 列）
 ./gradlew spotlessApply
 
-# 完整 CI 检查（格式、Android Lint、267 项 JVM 单测、Debug APK）
+# 完整 CI 检查（格式、Android Lint、JVM 单测与属性测试、Debug APK）
 ./gradlew spotlessCheck lint testDebugUnitTest assembleDebug
 
 # 安装至已连接的 Android 设备
@@ -163,7 +152,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # 快速冒烟（约 20 秒）：FEX 64/32、三架构 Vulkan 离屏、64 位 DX11、32 位 DX9
 tools/device/smoke.sh
 
-# 完整 26 项矩阵（约 120 秒）：全后端 64/32 AIO、音频、TLS/HTTPS、手柄/鼠标、CJK 字体、COW、maps
+# 完整 28 项矩阵（约 120 秒）：全后端 64/32 AIO、音频、TLS/HTTPS、手柄/鼠标、CJK 字体、COW、maps、fsync 压测与 P0 回归
 tools/device/smoke.sh full
 
 # 单后端图形微基准（8 秒）
@@ -198,7 +187,7 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 | [`sdk/`](sdk/) | 可嵌入 Android 引擎 AAR（`app.amphora.sdk`）：`RuntimeManager`、`PrefixStore`、`SettingsCatalog`、`SessionController`、`SessionService`、`SurfaceHost`、`SessionAudio`、`SessionGamepad` |
 | [`ui/`](ui/) | 黑曜石与赤陶色 Jetpack Compose 设计系统（`app.amphora.ui`） |
 | [`app/`](app/) | 仅依赖 `:sdk` 公开 API 的参考薄壳（`app.amphora`） |
-| [`tools/`](tools/) | 设备端测试程序与自动化脚本（`smoke.sh`、`aio.sh`、`vktest`、`fextest`、`audiotest`、`tlstest`、`inputtest`、`fonttest`、`cowtest`） |
+| [`tools/`](tools/) | 设备端测试程序与自动化脚本（`smoke.sh`、`aio.sh`、`vktest`、`fextest`、`audiotest`、`tlstest`、`inputtest`、`fonttest`、`cowtest`、`synctest`） |
 | [`docs/`](docs/) | 实时进度与实测证据（[`TRACKING.md`](docs/TRACKING.md)）、架构决策（[`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)）、设置目录（[`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)）与品牌视觉资产（[`docs/assets/`](docs/assets/)） |
 
 ### 配套仓库
