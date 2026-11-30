@@ -6,8 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import app.amphora.Launcher
 import app.amphora.LocalAppGraph
+import app.amphora.R
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.session.LaunchTarget
 
@@ -43,13 +45,19 @@ fun rememberLaunchGate(): LaunchGate {
     val gate = remember(launcher) { LaunchGate(launcher) }
     gate.pending?.let { (target, missing) ->
         val arch = (target as? LaunchTarget.Play)?.game?.arch?.label ?: "x86"
+        val missingLabel = stringResource(missing.labelRes)
         ConfirmDialog(
-            overline = "需要 ${missing.label}",
-            title = "这个配方还跑不了 $arch 程序",
+            overline = stringResource(R.string.gate_missing_overline, missingLabel),
+            title = stringResource(R.string.gate_missing_title, arch),
             message =
-            "「${target.title}」是 $arch 程序，要靠 ${missing.label} 翻译成 ARM 指令，" +
-                "它会在 ${missing.milestone} 加入配方。现在启动多半会直接退出，原因会写进会话日志。",
-            confirmLabel = "仍然启动",
+            stringResource(
+                R.string.gate_missing_message,
+                target.title,
+                arch,
+                missingLabel,
+                missing.milestone,
+            ),
+            confirmLabel = stringResource(R.string.gate_launch_anyway),
             onConfirm = gate::confirm,
             onDismiss = gate::dismiss,
         )

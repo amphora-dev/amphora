@@ -58,10 +58,45 @@ internal class WindowTree(
 
         /** Wine requested haptic feedback for a gamepad connected through [WineDriver]. */
         fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) = Unit
+
+        /** A Wine surface committed a new frame. */
+        fun onFramePresented() = Unit
+
+        /** Trackpad virtual cursor moved or changed drag state. */
+        fun onTrackpadCursor(state: TrackpadCursorState) = Unit
     }
 
     private val windows = HashMap<Int, WineWindow>()
     private var messageWindow: WineWindow? = null
+    private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
+    private val touchIds = IntArray(MAX_TRACKPAD_POINTERS)
+    private val touchXs = FloatArray(MAX_TRACKPAD_POINTERS)
+    private val touchYs = FloatArray(MAX_TRACKPAD_POINTERS)
+    private var trackpadTargetHwnd: Int = 0
+
+    private val trackpad =
+        TrackpadPointer(
+            desktopWidth = desktopWidth,
+            desktopHeight = desktopHeight,
+            sink = { action, x, y, buttons, vscroll ->
+                val hwnd = desktop?.hwnd ?: trackpadTargetHwnd
+                if (hwnd != 0) port.motion(hwnd, action, x, y, buttons, vscroll)
+            },
+            onCursorChanged = { events.onTrackpadCursor(it) },
+        )
+
+    /** Active touch mode, live-toggleable from the session menu. */
+    var touchMode: TouchMode = TouchMode.Direct
+        set(value) {
+            if (field == value) return
+            trackpad.onCancel()
+            field = value
+            if (value == TouchMode.Trackpad) {
+                events.onTrackpadCursor(trackpad.currentState(System.currentTimeMillis()))
+            }
+        }
+
+    val trackpadCursor: TrackpadCursorState get() = trackpad.currentState()
 
     /** Context for the views of the tree: the application's, so they outlive an activity. */
     val viewContext: Context get() = context
@@ -183,14 +218,62 @@ internal class WindowTree(
     internal fun key(hwnd: Int, event: KeyEvent): Boolean = port.key(hwnd, event.action, event.keyCode, event.metaState)
 
     internal fun desktopSized(width: Int, height: Int) {
+        trackpad.resize(width, height)
         port.desktopChanged(width, height)
         events.onDesktopSized(width, height)
+    }
+
+    internal fun framePresented() {
+        events.onFramePresented()
+    }
+
+    internal fun handleTrackpadTouch(hwnd: Int, event: MotionEvent): Boolean {
+        if (touchMode != TouchMode.Trackpad) return false
+        trackpadTargetHwnd = hwnd
+        val timeMs = event.eventTime
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val id = event.getPointerId(0)
+                trackpad.onDown(id, event.getRawX(0) / density, event.getRawY(0) / density, timeMs)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                val idx = event.actionIndex
+                val id = event.getPointerId(idx)
+                trackpad.onPointerDown(id, event.getRawX(idx) / density, event.getRawY(idx) / density, timeMs)
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val count = event.pointerCount.coerceAtMost(MAX_TRACKPAD_POINTERS)
+                for (i in 0 until count) {
+                    touchIds[i] = event.getPointerId(i)
+                    touchXs[i] = event.getRawX(i) / density
+                    touchYs[i] = event.getRawY(i) / density
+                }
+                trackpad.onMove(count, touchIds, touchXs, touchYs, timeMs)
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val idx = event.actionIndex
+                trackpad.onPointerUp(event.getPointerId(idx), timeMs)
+            }
+            MotionEvent.ACTION_UP -> {
+                val idx = event.actionIndex
+                trackpad.onUp(event.getPointerId(idx), timeMs)
+            }
+            MotionEvent.ACTION_CANCEL -> trackpad.onCancel()
+        }
+        return true
+    }
+
+    internal fun handleLetterboxTouch(event: MotionEvent): Boolean {
+        if (touchMode != TouchMode.Trackpad) return false
+        val hwnd = desktop?.hwnd ?: return false
+        return handleTrackpadTouch(hwnd, event)
     }
 
     companion object {
         const val HWND_MESSAGE: Int = -3 // 0xfffffffd
         const val SWP_NOZORDER: Int = 0x04
         const val WS_VISIBLE: Int = 0x10000000
+        private const val MAX_TRACKPAD_POINTERS: Int = 10
     }
 }
 
@@ -511,7 +594,9 @@ internal class WineView(context: Context, val window: WineWindow) :
         return false
     }
 
-    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
+    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {
+        tree.framePresented()
+    }
 
     override fun onResolvePointerIcon(event: MotionEvent, pointerIndex: Int): PointerIcon? =
         tree.cursor ?: super.onResolvePointerIcon(event, pointerIndex)
@@ -540,6 +625,7 @@ internal class WineView(context: Context, val window: WineWindow) :
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!window.takesInput) return false
+        if (tree.touchMode == TouchMode.Trackpad) return tree.handleTrackpadTouch(window.hwnd, event)
         return tree.motion(window.hwnd, event.action, window.eventX(event), window.eventY(event), event.buttonState, 0)
     }
 

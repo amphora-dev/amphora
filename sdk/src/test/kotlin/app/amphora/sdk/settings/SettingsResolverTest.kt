@@ -126,7 +126,12 @@ class SettingsResolverTest {
 
     @Test
     fun `text values are checked by the rule of the setting`() {
-        val digits = SettingType.Text("digits", check = { if (it.all(Char::isDigit)) null else "digits only" })
+        val digits =
+            SettingType.Text(
+                placeholder = "digits",
+                placeholderRes = 0,
+                check = { if (it.all(Char::isDigit)) null else TextValidationError(0, "digits only") },
+            )
         val text = spec(type = digits, default = "")
         assertEquals("42", resolve(text, global = mapOf(ID to "42")).value)
 
@@ -209,7 +214,7 @@ class SettingsResolverTest {
         type = type,
         default = default,
         scope = scope,
-        doc = SettingDoc(id, "summary", "rationale"),
+        doc = SettingDoc(id, null, "summary", 0, "rationale", 0),
         targets = listOf("target"),
         requires = requires,
         planned = planned,

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Refresh
@@ -34,15 +35,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.amphora.R
 import app.amphora.sdk.engine.InstallPhase
 import app.amphora.sdk.engine.RuntimeArtifact
 import app.amphora.sdk.engine.RuntimeError
 import app.amphora.sdk.engine.RuntimeState
 import app.amphora.shell.adbPath
+import app.amphora.shell.rememberCopier
 import app.amphora.ui.components.AmphoraButton
 import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.CodeWell
+import app.amphora.ui.components.IconAction
 import app.amphora.ui.components.Panel
 import app.amphora.ui.components.ProgressTrack
 import app.amphora.ui.components.Readout
@@ -50,6 +56,7 @@ import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.StatusPill
 import app.amphora.ui.components.Tone
 import app.amphora.ui.format.Formats
+import app.amphora.ui.format.formatEta
 import app.amphora.ui.theme.Amphora
 import java.io.File
 
@@ -105,7 +112,7 @@ private fun PanelTitle(overline: String, title: String, trailing: @Composable ()
 
 @Composable
 private fun Checking() {
-    PanelTitle("Runtime", "正在检查运行时")
+    PanelTitle(stringResource(R.string.runtime_overline), stringResource(R.string.runtime_checking))
     Spacer(Modifier.height(14.dp))
     ProgressTrack(null, ticks = false, height = 4.dp)
 }
@@ -114,15 +121,18 @@ private fun Checking() {
 private fun Missing(state: RuntimeState.Missing, sideloadDir: File?, onInstall: () -> Unit) {
     val colors = Amphora.colors
     val artifact = state.artifact
-    PanelTitle("Runtime · 未安装", "安装 Wine 运行时") {
-        StatusPill(if (state.sideloaded) "sideload" else "missing", if (state.sideloaded) Tone.Ok else Tone.Warn)
+    PanelTitle(stringResource(R.string.runtime_overline_missing), stringResource(R.string.runtime_install_title)) {
+        StatusPill(
+            stringResource(if (state.sideloaded) R.string.pill_sideload else R.string.pill_missing),
+            if (state.sideloaded) Tone.Ok else Tone.Warn,
+        )
     }
     Spacer(Modifier.height(6.dp))
     Text(
         when {
-            state.sideloaded -> "找到了 adb 推送的运行时包：跳过下载，只校验和解包。"
-            state.downloaded > 0 -> "上次下载到 ${Formats.bytes(state.downloaded)}，会从断点接着下。"
-            else -> "运行任何 Windows 程序都要它。装一次，之后离线可用。"
+            state.sideloaded -> stringResource(R.string.runtime_desc_sideload)
+            state.downloaded > 0 -> stringResource(R.string.runtime_desc_resume, Formats.bytes(state.downloaded))
+            else -> stringResource(R.string.runtime_desc_fresh)
         },
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textMuted,
@@ -134,18 +144,20 @@ private fun Missing(state: RuntimeState.Missing, sideloadDir: File?, onInstall: 
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         AmphoraButton(
             text =
-            when {
-                state.sideloaded -> "从侧载包安装"
-                state.downloaded > 0 -> "继续下载"
-                else -> "下载并安装"
-            },
+            stringResource(
+                when {
+                    state.sideloaded -> R.string.runtime_btn_install_sideload
+                    state.downloaded > 0 -> R.string.runtime_btn_resume_download
+                    else -> R.string.runtime_btn_download_install
+                },
+            ),
             onClick = onInstall,
             kind = ButtonKind.Primary,
             icon = Icons.Outlined.Download,
         )
         if (!state.sideloaded && sideloadDir != null) {
             AmphoraButton(
-                if (showSideload) "收起" else "用 adb 侧载",
+                stringResource(if (showSideload) R.string.runtime_btn_hide else R.string.runtime_btn_adb_sideload),
                 onClick = { showSideload = !showSideload },
                 kind = ButtonKind.Ghost,
                 icon = Icons.Outlined.Terminal,
@@ -162,14 +174,16 @@ private fun Missing(state: RuntimeState.Missing, sideloadDir: File?, onInstall: 
 private fun ArtifactFacts(artifact: RuntimeArtifact, downloaded: Long?) {
     val colors = Amphora.colors
     FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Readout("下载", Formats.bytes(artifact.size))
-        if (downloaded !=
-            null
-        ) {
-            Readout("已下载", Formats.percent(downloaded.toFloat() / artifact.size), tone = Tone.Accent)
+        Readout(stringResource(R.string.runtime_readout_download), Formats.bytes(artifact.size))
+        if (downloaded != null) {
+            Readout(
+                stringResource(R.string.runtime_readout_downloaded),
+                Formats.percent(downloaded.toFloat() / artifact.size),
+                tone = Tone.Accent,
+            )
         }
-        Readout("解包后", Formats.bytes(artifact.bytes))
-        Readout("文件", artifact.files.toString())
+        Readout(stringResource(R.string.runtime_readout_extracted), Formats.bytes(artifact.bytes))
+        Readout(stringResource(R.string.readout_files), artifact.files.toString())
     }
     Spacer(Modifier.height(12.dp))
     Text(
@@ -182,25 +196,43 @@ private fun ArtifactFacts(artifact: RuntimeArtifact, downloaded: Long?) {
 @Composable
 private fun SideloadHint(artifact: RuntimeArtifact, dir: File) {
     val colors = Amphora.colors
+    val copy = rememberCopier()
+    val copyLabel = stringResource(R.string.adb_command_copy_label)
+    val command = "adb push ${artifact.name}.tar.gz ${adbPath(dir)}"
     Text(
-        "电脑上有这个包时，推到下面的目录，回到这里就会识别（大小必须一致，安装时照样校验 sha256）：",
+        stringResource(R.string.runtime_sideload_hint),
         style = MaterialTheme.typography.bodySmall,
         color = colors.textMuted,
     )
     Spacer(Modifier.height(8.dp))
-    CodeWell(
-        listOf(
-            "$ adb push \\",
-            "    ${artifact.name}.tar.gz \\",
-            "    ${adbPath(dir)}",
-        ),
-    )
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        CodeWell(
+            listOf(
+                "$ adb push \\",
+                "    ${artifact.name}.tar.gz \\",
+                "    ${adbPath(dir)}",
+            ),
+            modifier = Modifier.weight(1f),
+        )
+        IconAction(
+            Icons.Outlined.ContentCopy,
+            stringResource(R.string.btn_copy),
+            { copy(copyLabel, command) },
+        )
+    }
 }
 
 @Composable
 private fun Working(state: RuntimeState.Working, onCancel: () -> Unit) {
     val colors = Amphora.colors
-    PanelTitle("Runtime · 安装中", state.phase.label + "…") {
+    PanelTitle(
+        stringResource(R.string.runtime_overline_working),
+        stringResource(R.string.runtime_phase_progress, stringResource(state.phase.labelRes)),
+    ) {
         Text(Formats.percent(state.fraction), style = Amphora.type.monoDisplay, color = colors.text)
     }
     Spacer(Modifier.height(14.dp))
@@ -214,12 +246,24 @@ private fun Working(state: RuntimeState.Working, onCancel: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Readout("进度", "${Formats.bytes(state.done)} / ${Formats.bytes(state.total)}")
-            if (state.bytesPerSecond > 0) Readout("速度", Formats.rate(state.bytesPerSecond))
-            Formats.eta(state.total - state.done, state.bytesPerSecond)?.let { Readout("剩余", it) }
+            Readout(
+                stringResource(R.string.runtime_readout_progress),
+                "${Formats.bytes(state.done)} / ${Formats.bytes(state.total)}",
+            )
+            if (state.bytesPerSecond > 0) {
+                Readout(stringResource(R.string.runtime_readout_speed), Formats.rate(state.bytesPerSecond))
+            }
+            formatEta(state.total - state.done, state.bytesPerSecond)?.let {
+                Readout(stringResource(R.string.runtime_readout_eta), it)
+            }
         }
         if (state.phase == InstallPhase.Downloading) {
-            AmphoraButton("暂停", onCancel, kind = ButtonKind.Ghost, icon = Icons.Outlined.Pause)
+            AmphoraButton(
+                stringResource(R.string.runtime_btn_pause),
+                onCancel,
+                kind = ButtonKind.Ghost,
+                icon = Icons.Outlined.Pause,
+            )
         }
     }
 }
@@ -253,7 +297,7 @@ private fun Pipeline(current: InstallPhase) {
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    phase.label,
+                    stringResource(phase.labelRes),
                     style = MaterialTheme.typography.labelMedium,
                     color =
                     when {
@@ -272,32 +316,44 @@ private fun Failed(state: RuntimeState.Failed, sideloadDir: File?, onRetry: () -
     val colors = Amphora.colors
     val error = state.error
     PanelTitle(
-        "Runtime · 安装失败",
-        when (error) {
-            is RuntimeError.Network -> "下载中断"
-            is RuntimeError.Integrity -> "校验没通过"
-            is RuntimeError.Storage -> "存储空间不够"
-            is RuntimeError.Corrupt -> "运行时包有问题"
-            is RuntimeError.Io -> "写入失败"
-        },
-    ) { StatusPill("failed", Tone.Danger) }
+        stringResource(R.string.runtime_overline_failed),
+        stringResource(
+            when (error) {
+                is RuntimeError.Network -> R.string.runtime_err_network_title
+                is RuntimeError.Integrity -> R.string.runtime_err_integrity_title
+                is RuntimeError.Storage -> R.string.runtime_err_storage_title
+                is RuntimeError.Corrupt -> R.string.runtime_err_corrupt_title
+                is RuntimeError.Io -> R.string.runtime_err_io_title
+            },
+        ),
+    ) { StatusPill(stringResource(R.string.pill_failed), Tone.Danger) }
     Spacer(Modifier.height(6.dp))
     Text(
         when (error) {
-            is RuntimeError.Network -> "网络断了或服务器出错。已下载的部分保留着，重试会接着下。"
-            is RuntimeError.Integrity -> "下载的包和配方锁定的不一致，已删除。重试会重新下载。"
-            is RuntimeError.Storage -> "需要 ${Formats.bytes(error.needed)}，只剩 ${Formats.bytes(error.available)}。清出空间后重试。"
-            is RuntimeError.Corrupt -> "包能读，但内容和配方对不上。重试会重新下载；侧载的包请换一份。"
-            is RuntimeError.Io -> "解包或写文件时出错，多半是空间或权限问题。"
+            is RuntimeError.Network -> stringResource(R.string.runtime_err_network_body)
+            is RuntimeError.Integrity -> stringResource(R.string.runtime_err_integrity_body)
+            is RuntimeError.Storage ->
+                stringResource(
+                    R.string.runtime_err_storage_body,
+                    Formats.bytes(error.needed),
+                    Formats.bytes(error.available),
+                )
+            is RuntimeError.Corrupt -> stringResource(R.string.runtime_err_corrupt_body)
+            is RuntimeError.Io -> stringResource(R.string.runtime_err_io_body)
         },
         style = MaterialTheme.typography.bodyMedium,
         color = colors.textMuted,
     )
     Spacer(Modifier.height(12.dp))
-    CodeWell(listOf("E " + error.message))
+    CodeWell(listOf("E " + error.message(LocalContext.current)))
     Spacer(Modifier.height(16.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AmphoraButton("重试", onRetry, kind = ButtonKind.Primary, icon = Icons.Outlined.Refresh)
+        AmphoraButton(
+            stringResource(R.string.btn_retry),
+            onRetry,
+            kind = ButtonKind.Primary,
+            icon = Icons.Outlined.Refresh,
+        )
     }
     if (sideloadDir != null && error !is RuntimeError.Storage) {
         Spacer(Modifier.height(16.dp))

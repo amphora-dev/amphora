@@ -1,5 +1,7 @@
 package app.amphora.sdk.internal.container
 
+import android.content.Context
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraJson
@@ -11,6 +13,7 @@ import app.amphora.sdk.internal.io.measureTree
 import app.amphora.sdk.internal.io.readTextOrNull
 import app.amphora.sdk.internal.io.sameContent
 import app.amphora.sdk.internal.io.writeTextAtomically
+import app.amphora.sdk.internal.sdkString
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -74,6 +77,7 @@ internal class PrefixTemplates(
     private val initializer: PrefixInitializer,
     /** Bytes that can still be written to the volume holding a directory. */
     private val freeSpace: (File) -> Long,
+    private val context: Context? = null,
 ) {
     val dir: File get() = paths.template(recipe.id)
     val tree: File get() = File(dir, TREE)
@@ -111,7 +115,17 @@ internal class PrefixTemplates(
         val needed = runtime.manifest.bytes
         val available = freeSpace(paths.templates.apply { mkdirs() })
         if (available < needed) {
-            throw IOException("$FAILED：存储空间不足，要临时占用约 ${needed shr 20} MiB，现在只有 ${available shr 20} MiB")
+            val needMiB = needed shr 20
+            val availMiB = available shr 20
+            throw IOException(
+                context.sdkString(
+                    R.string.amphora_err_template_space,
+                    "Failed to initialize Windows environment: insufficient storage " +
+                        "(needs ~$needMiB MiB temporary space, $availMiB MiB available)",
+                    needMiB,
+                    availMiB,
+                ),
+            )
         }
 
         // A name of its own, so a wineboot orphaned by an earlier attempt cannot write into this one.
@@ -126,7 +140,8 @@ internal class PrefixTemplates(
             val linkedFonts = linkFonts(stagingTree, runtime)
             initializer.initialize(stagingTree, runtime, log)
             deleteTree(File(stagingTree, SERVER_DIR))
-            val linked = linkedFonts + linkIdenticalFiles(stagingTree, runtime.dir) + linkDirect3d(stagingTree, runtime)
+            val linked =
+                linkedFonts + linkIdenticalFiles(stagingTree, runtime.dir) + linkDirect3d(stagingTree, runtime, context)
             val size = measureTree(stagingTree)
             val record =
                 TemplateRecord(
@@ -151,7 +166,17 @@ internal class PrefixTemplates(
             // Keep Wine's output: it is the only account of why the build failed.
             runCatching { if (log.isFile) log.copyTo(File(paths.templates, FAILED_LOG), overwrite = true) }
             runCatching { deleteTree(staging) }
-            if (e is IOException) throw IOException("$FAILED：${e.message}", e)
+            if (e is IOException) {
+                val detail = e.message ?: e.javaClass.simpleName
+                throw IOException(
+                    context.sdkString(
+                        R.string.amphora_err_template_failed,
+                        "Failed to initialize Windows environment: $detail",
+                        detail,
+                    ),
+                    e,
+                )
+            }
             throw e
         }
     }
@@ -162,7 +187,6 @@ internal class PrefixTemplates(
         const val LOG = "wineboot.log"
         const val FAILED_LOG = "wineboot-failed.log"
         const val STAGING = ".building-"
-        const val FAILED = "初始化 Windows 环境失败"
 
         /** The wineserver's socket directory; it belongs to a running server, not to the prefix. */
         const val SERVER_DIR = ".wineserver"
@@ -209,15 +233,24 @@ internal suspend fun linkIdenticalFiles(tree: File, store: File): Int {
  * stay reachable: a DLL override of `builtin` loads them from the runtime
  * whatever is in the prefix. Returns how many were linked.
  */
-internal fun linkDirect3d(tree: File, runtime: InstalledRuntime): Int {
+internal fun linkDirect3d(tree: File, runtime: InstalledRuntime, context: Context? = null): Int {
     var linked = 0
     for (info in listOfNotNull(runtime.manifest.dxvk, runtime.manifest.vkd3d)) {
         for ((arch, system) in D3D_DIRS) {
             // A prefix has no syswow64 when the runtime has no 32-bit side.
             val dir = File(tree, "drive_c/windows/$system").takeIf { it.isDirectory } ?: continue
             for (name in info.dlls) {
-                val source = File(runtime.dir, "${info.dir}/$arch/$name.dll")
-                if (!source.isFile) throw IOException("runtime 里没有 ${info.dir}/$arch/$name.dll")
+                val rel = "${info.dir}/$arch/$name.dll"
+                val source = File(runtime.dir, rel)
+                if (!source.isFile) {
+                    throw IOException(
+                        context.sdkString(
+                            R.string.amphora_err_runtime_missing_dll,
+                            "Missing $rel in runtime",
+                            rel,
+                        ),
+                    )
+                }
                 linkTo(File(dir, "$name.dll"), source)
                 linked++
             }

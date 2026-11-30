@@ -20,18 +20,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import app.amphora.R
 import app.amphora.sdk.session.LaunchPreview
 import app.amphora.sdk.settings.Availability
 import app.amphora.sdk.settings.ConfigEntry
 import app.amphora.sdk.settings.SettingsCatalog
 import app.amphora.shell.shellQuote
 import app.amphora.ui.components.IconAction
-import app.amphora.ui.components.Panel
-import app.amphora.ui.components.SectionHeader
 import app.amphora.ui.components.SectionLabel
 import app.amphora.ui.components.Tag
 import app.amphora.ui.components.Tone
@@ -39,8 +41,8 @@ import app.amphora.ui.theme.Amphora
 
 /**
  * What a launch will run, exactly: the command line, every environment
- * variable with the setting it came from, DLL overrides, and what the user
- * changed that has no effect yet. Built by the same code as the launch.
+ * variable with the setting it came from, DLL overrides, `dxvk.conf` keys, and
+ * what the user changed that has no effect yet. Collapsed by default.
  */
 @Composable
 fun EffectiveConfigPanel(
@@ -51,23 +53,38 @@ fun EffectiveConfigPanel(
 ) {
     val colors = Amphora.colors
     val config = preview.config
-    Panel(modifier.fillMaxWidth()) {
-        SectionHeader("生效配置", tag = "Effective config") {
-            IconAction(Icons.Outlined.ContentCopy, "复制生效配置", { onCopy(describe(title, preview)) })
-        }
+    val envSummary = pluralStringResource(R.plurals.config_summary_env, config.env.size, config.env.size)
+    val summary = if (config.dxvkConfig.isNotEmpty()) {
+        "$envSummary · ${stringResource(R.string.config_summary_dxvk, config.dxvkConfig.size)}"
+    } else {
+        envSummary
+    }
+    CollapsibleDetailPanel(
+        title = stringResource(R.string.config_title),
+        tag = "Effective config",
+        summary = summary,
+        modifier = modifier,
+        headerTrailing = {
+            IconAction(
+                Icons.Outlined.ContentCopy,
+                stringResource(R.string.config_copy_desc),
+                { onCopy(describe(title, preview)) },
+            )
+        },
+    ) {
         Text(
-            "启动时实际使用的命令和环境，和设置页走同一套解析：这里写什么，游戏就拿到什么。",
+            stringResource(R.string.config_intro),
             style = MaterialTheme.typography.bodySmall,
             color = colors.textMuted,
         )
 
         Spacer(Modifier.height(18.dp))
-        SectionLabel("命令行")
+        SectionLabel(stringResource(R.string.config_label_cmdline))
         Spacer(Modifier.height(8.dp))
         ArgvWell(preview.argv, preview.workingDir)
 
         Spacer(Modifier.height(18.dp))
-        SectionLabel("桌面")
+        SectionLabel(stringResource(R.string.config_label_desktop))
         Spacer(Modifier.height(8.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Tag(if (config.resolution == "custom") config.customResolution else config.resolution)
@@ -77,41 +94,54 @@ fun EffectiveConfigPanel(
         }
 
         Spacer(Modifier.height(18.dp))
-        SectionLabel("环境变量 · ${config.env.size}")
+        SectionLabel(stringResource(R.string.config_label_env, config.env.size))
         Spacer(Modifier.height(4.dp))
         config.env.forEach { EntryRow(it) }
 
+        if (config.dxvkConfig.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            SectionLabel(stringResource(R.string.config_label_dxvk, config.dxvkConfig.size))
+            Spacer(Modifier.height(4.dp))
+            config.dxvkConfig.forEach { EntryRow(it, separator = " = ") }
+        }
+
         if (config.dllOverrides.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            SectionLabel("DLL 覆盖 · ${config.dllOverrides.size}")
+            SectionLabel(stringResource(R.string.config_label_dll, config.dllOverrides.size))
             Spacer(Modifier.height(4.dp))
             config.dllOverrides.forEach { EntryRow(it, separator = "=") }
         }
 
         if (config.rejectedEnv.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
-            SectionLabel("被拒绝 · 引擎变量不能覆盖", color = colors.warn)
+            SectionLabel(stringResource(R.string.config_label_rejected), color = colors.warn)
             Spacer(Modifier.height(4.dp))
             config.rejectedEnv.forEach { EntryRow(it, struck = true) }
         }
 
         if (config.inactive.isNotEmpty()) {
+            val androidContext = LocalContext.current
             Spacer(Modifier.height(14.dp))
-            SectionLabel("改了但还不生效 · ${config.inactive.size}", color = colors.warn)
+            SectionLabel(stringResource(R.string.config_label_inactive, config.inactive.size), color = colors.warn)
             Spacer(Modifier.height(6.dp))
             config.inactive.forEach { item ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        item.spec.doc.title,
+                        item.spec.doc.title(androidContext),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.text,
                         modifier = Modifier.weight(1f),
                     )
                     Tag(
                         when (val a = item.availability) {
-                            is Availability.NeedsComponent -> "需要 ${a.component.label} · ${a.component.milestone}"
-                            is Availability.Planned -> "计划中"
-                            Availability.Available -> "可用"
+                            is Availability.NeedsComponent ->
+                                stringResource(
+                                    R.string.tag_needs_component,
+                                    stringResource(a.component.labelRes),
+                                    a.component.milestone,
+                                )
+                            is Availability.Planned -> stringResource(R.string.tag_planned)
+                            Availability.Available -> stringResource(R.string.tag_available)
                         },
                         tone = Tone.Warn,
                     )
@@ -181,7 +211,7 @@ private fun EntryRow(entry: ConfigEntry, separator: String = "=", struck: Boolea
         }
         SelectionContainer {
             Text(
-                entry.value.ifEmpty { "（空）" },
+                entry.value.ifEmpty { stringResource(R.string.value_empty) },
                 style = Amphora.type.monoSmall,
                 color = if (struck) colors.textFaint else colors.textMuted,
             )

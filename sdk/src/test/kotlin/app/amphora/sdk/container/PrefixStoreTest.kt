@@ -19,9 +19,11 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.util.Locale
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -41,12 +43,20 @@ class PrefixStoreTest {
     private lateinit var runtime: InstalledRuntime
     private lateinit var gameDir: File
     private val wine = FakeWine()
+    private lateinit var savedLocale: Locale
 
     @Before
     fun setUp() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
         paths = AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null)
         runtime = installRuntime(RUNTIME)
         gameDir = temp.newFolder("Games", "Hollow Knight")
+    }
+
+    @After
+    fun tearDown() {
+        Locale.setDefault(savedLocale)
     }
 
     @Test
@@ -301,12 +311,12 @@ class PrefixStoreTest {
 
     @Test
     fun `a failed initialization leaves no template and keeps Wine's log`() = runTest {
-        wine.failure = "wineboot 退出码 1"
+        wine.failure = "wineboot exited with code 1"
         val store = store()
 
         val error = assertThrows(IOException::class.java) { runBlockingPrepare(store) }
 
-        assertEquals("初始化 Windows 环境失败：wineboot 退出码 1", error.message)
+        assertEquals("Failed to initialize Windows environment: wineboot exited with code 1", error.message)
         assertNull(store.template())
         assertEquals(listOf("wineboot-failed.log"), paths.templates.list()!!.toList())
         assertEquals("wine output", File(paths.templates, "wineboot-failed.log").readText())
@@ -325,7 +335,10 @@ class PrefixStoreTest {
 
         val error = assertThrows(IOException::class.java) { runBlocking { store.prepare("default", big, null) } }
 
-        assertEquals("初始化 Windows 环境失败：存储空间不足，要临时占用约 5 MiB，现在只有 4 MiB", error.message)
+        assertEquals(
+            "Failed to initialize Windows environment: insufficient storage (needs ~5 MiB temporary space, 4 MiB available)",
+            error.message,
+        )
         assertEquals(0, wine.runs)
         assertNull(store.template())
     }

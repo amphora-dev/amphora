@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amphora_ui_eta_under_minute">不到 1 分钟</string>
+    <string name="amphora_ui_eta_minutes">约 %1$d 分钟</string>
+    <string name="amphora_ui_eta_hours">约 %1$s 小时</string>
+    <string name="amphora_ui_ago_just_now">刚刚</string>
+    <string name="amphora_ui_ago_minutes">%1$d 分钟前</string>
+    <string name="amphora_ui_ago_hours">%1$d 小时前</string>
+    <string name="amphora_ui_ago_days">%1$d 天前</string>
+    <string name="amphora_ui_ago_months">%1$d 个月前</string>
+</resources>

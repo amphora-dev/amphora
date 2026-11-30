@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import app.amphora.LocalAppGraph
 import app.amphora.Message
+import app.amphora.R
 import kotlinx.coroutines.launch
 
 /**
@@ -20,13 +21,15 @@ import kotlinx.coroutines.launch
 fun rememberCopier(): (label: String, text: String) -> Unit {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    val messages = LocalAppGraph.current.messages
-    return remember(clipboard, scope, messages) {
+    val graph = LocalAppGraph.current
+    return remember(clipboard, scope, graph) {
         { label, text ->
             val clipped = if (text.length > MAX_CHARS) "…\n" + text.takeLast(MAX_CHARS) else text
             scope.launch {
                 clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(label, clipped)))
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) messages.show("已复制$label", Message.Tone.Ok)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    graph.messages.show(graph.string(R.string.msg_copied, label), Message.Tone.Ok)
+                }
             }
         }
     }

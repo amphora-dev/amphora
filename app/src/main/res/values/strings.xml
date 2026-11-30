@@ -1,4 +1,436 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">Amphora</string>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="app_name" translatable="false">Amphora</string>
+
+    <!-- Tabs & Shell -->
+    <string name="tab_library">Library</string>
+    <string name="tab_settings">Settings</string>
+    <string name="tab_system">System</string>
+    <string name="nav_back">Back</string>
+    <string name="status_session">Session</string>
+    <string name="status_resume_session">Resume session</string>
+    <string name="status_runtime_ready" translatable="false">WINE</string>
+    <string name="status_runtime_installing">INST</string>
+    <string name="status_runtime_error">ERR</string>
+    <string name="status_runtime_missing">NONE</string>
+
+    <!-- Common Actions & Messages -->
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_done">Done</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_reload">Reload</string>
+    <string name="btn_copy">Copy</string>
+    <string name="btn_share">Share</string>
+    <string name="btn_retry">Retry</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_add">Add</string>
+    <string name="btn_remove">Remove</string>
+    <string name="btn_delete">Delete</string>
+    <string name="btn_rebuild">Rebuild</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_restore">Revert</string>
+    <string name="btn_grant_access">Grant access</string>
+    <string name="value_empty">(empty)</string>
+    <string name="value_unknown">Unknown</string>
+    <string name="msg_copied">Copied %1$s</string>
+    <string name="msg_session_busy">\"%1$s\" is still running — end it first</string>
+    <string name="msg_runtime_not_ready">Runtime is not installed yet</string>
+    <string name="msg_launch_failed">Launch failed: %1$s</string>
+    <string name="msg_session_already_ended">Session has already ended</string>
+    <string name="msg_session_ended">Session ended</string>
+    <string name="msg_action_failed">Failed: %1$s</string>
+
+    <!-- Launch Gate -->
+    <string name="gate_missing_overline">Requires %1$s</string>
+    <string name="gate_missing_title">This recipe cannot run %1$s binaries yet</string>
+    <string name="gate_missing_message">\"%1$s\" is a %2$s executable and requires %3$s for ARM translation (planned for %4$s). Launching now will likely exit immediately with details in the session log.</string>
+    <string name="gate_launch_anyway">Launch anyway</string>
+
+    <!-- Library -->
+    <string name="library_title">Library</string>
+    <string name="library_subtitle_empty">Add a Windows game, or test the runtime with a built-in tool</string>
+    <plurals name="library_subtitle_count">
+        <item quantity="one">%1$d game · %2$s played</item>
+        <item quantity="other">%1$d games · %2$s played</item>
+    </plurals>
+    <string name="play_total_minutes">%1$d min</string>
+    <string name="play_total_hours">%1$s hr</string>
+    <string name="library_section_games">Games</string>
+    <string name="library_empty_title">No games yet</string>
+    <string name="library_empty_detail">Pick a .exe to add it. Files stay where they are — Amphora stores the path and mounts the game folder as drive D:.</string>
+    <string name="library_add_game">Add Game</string>
+    <string name="library_section_tools">Wine Utilities</string>
+    <string name="library_section_try_engine">Try the Engine</string>
+    <plurals name="library_utilities_toggle_expand">
+        <item quantity="one">Show %1$d utility</item>
+        <item quantity="other">Show all %1$d utilities</item>
+    </plurals>
+    <string name="library_utilities_toggle_collapse">Hide utilities</string>
+    <string name="library_readiness_overline">Setup</string>
+    <string name="library_readiness_title">Finish setup</string>
+    <string name="library_readiness_storage_title">Storage access</string>
+    <string name="library_readiness_storage_detail">Needed to browse and mount game folders as drive D:</string>
+    <string name="library_readiness_notif_title">Session notifications</string>
+    <string name="library_readiness_notif_detail">Keep active session status visible while switching apps</string>
+    <string name="library_readiness_optional">Optional</string>
+    <string name="library_readiness_allow">Allow</string>
+    <string name="library_readiness_dismiss">Dismiss</string>
+    <string name="library_tools_ready">Ready to launch directly</string>
+    <string name="library_tools_need_runtime">Available after runtime install</string>
+    <string name="library_never_played">Never played</string>
+    <string name="library_open_game">Open %1$s</string>
+    <string name="library_launch_game">Launch %1$s</string>
+    <string name="library_launch_desc">Launch</string>
+    <string name="pill_running">Running</string>
+    <string name="pill_live">Live</string>
+    <string name="pill_following">Following</string>
+
+    <!-- Session Banners -->
+    <string name="session_banner_overline">SESSION · %1$s</string>
+    <string name="session_waiting_desktop">Waiting for desktop</string>
+    <string name="session_desktop_size">Desktop %1$s</string>
+    <string name="session_banner_active_detail">Active session</string>
+    <string name="session_banner_ending_detail">Closing Wine session…</string>
+    <string name="session_btn_resume">Resume Session</string>
+    <string name="session_btn_end">End Session</string>
+    <string name="session_btn_ending">Ending…</string>
+    <string name="session_template_hint">First launch on this runtime: Wine is initializing the base Windows environment (~30 seconds). Every game prefix copies from it afterwards with no wait.</string>
+    <string name="session_ended_failed">\"%1$s\" failed to start</string>
+    <string name="session_ended_ok">\"%1$s\" ended</string>
+    <string name="session_ended_failed_detail">Wine exited before showing a desktop — check the log for details</string>
+    <string name="session_ended_ok_detail">Ran %1$s · %2$s</string>
+    <string name="session_btn_log">Log</string>
+
+    <!-- Add Game / File Browser -->
+    <string name="add_game_title">Add Game</string>
+    <string name="add_game_subtitle">Pick a .exe. Files stay in place; Amphora only records the path and fingerprint.</string>
+    <string name="storage_internal">Internal Storage</string>
+    <string name="storage_sideload">Sideload</string>
+    <string name="dir_unreadable">Cannot read this directory</string>
+    <string name="dir_back_to">Back to %1$s</string>
+    <string name="dir_empty">No folders or .exe files here</string>
+    <string name="dir_parent">Parent · %1$s</string>
+    <string name="dir_hashing">Reading and computing fingerprint…</string>
+    <string name="dir_not_windows_exe">%1$s · Not a Windows executable</string>
+    <string name="dir_needs_fex">%1$s · Needs FEX</string>
+    <string name="dir_in_library">In library</string>
+    <string name="dir_access_title">All Files Access Required</string>
+    <string name="dir_access_body">Amphora launches games directly from where they live and maps their folder as drive D:, which requires full storage access. Return here after granting permission.</string>
+    <string name="dir_browse_sideload">Browse Sideload</string>
+    <string name="dir_sideload_hint">Prefer not to grant permission? Push the game folder into the sideload directory with adb:</string>
+    <string name="dir_sideload_cmd">$ adb push &lt;game-folder&gt; %1$s</string>
+    <string name="adb_command_copy_label">adb command</string>
+    <plurals name="dir_folders">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
+    <plurals name="dir_exes">
+        <item quantity="one">%d .exe</item>
+        <item quantity="other">%d .exes</item>
+    </plurals>
+    <plurals name="dir_others">
+        <item quantity="one">%d other file</item>
+        <item quantity="other">%d other files</item>
+    </plurals>
+    <plurals name="dir_hidden">
+        <item quantity="one">%d hidden</item>
+        <item quantity="other">%d hidden</item>
+    </plurals>
+    <string name="msg_game_added">Added \"%1$s\"</string>
+    <string name="msg_game_already_added">\"%1$s\" is already in the library</string>
+    <string name="msg_game_rejected">Could not add: %1$s</string>
+
+    <!-- Game Screen -->
+    <string name="game_title_fallback">Game</string>
+    <string name="game_missing_title">This game is no longer in the library</string>
+    <string name="game_missing_detail">It may have been removed elsewhere.</string>
+    <string name="game_overline">Game · %1$s</string>
+    <string name="game_action_rename">Rename</string>
+    <string name="game_btn_settings">Settings</string>
+    <string name="game_btn_settings_count">Settings · %1$d</string>
+    <string name="game_profile_label">Active Profile</string>
+    <string name="game_profile_res_screen">Screen</string>
+    <string name="game_profile_scale_fit">Fit</string>
+    <string name="game_profile_scale_stretch">Stretch</string>
+    <string name="game_profile_scale_integer">Integer</string>
+    <string name="game_profile_fps_screen">Screen</string>
+    <string name="game_profile_fps_game">Game</string>
+    <string name="game_profile_fps_unlimited">Unlimited</string>
+    <string name="game_profile_fps_cap">%1$s FPS</string>
+    <string name="game_panel_expand">Expand %1$s</string>
+    <string name="game_panel_collapse">Collapse %1$s</string>
+    <string name="prefix_summary_measuring">Measuring…</string>
+    <string name="prefix_summary_state">%1$s · %2$s</string>
+    <string name="game_arch_native">%1$s Native</string>
+    <string name="game_arch_fex">%1$s · FEX</string>
+    <string name="game_arch_no_fex">%1$s · No FEX</string>
+    <string name="game_readout_playtime">Playtime</string>
+    <string name="game_readout_last">Last played</string>
+    <string name="game_readout_current">Current</string>
+    <string name="game_readout_size">Size</string>
+    <string name="game_btn_resume">Resume Game</string>
+    <string name="game_btn_end">End</string>
+    <string name="game_btn_play">Launch</string>
+    <string name="game_blocked_runtime">Install the runtime from Library first</string>
+    <string name="game_blocked_live">\"%1$s\" is running — end it first</string>
+    <string name="game_blocked_launching">Starting \"%1$s\"</string>
+    <string name="game_section_executable">Executable</string>
+    <string name="game_kv_file">File</string>
+    <string name="game_kv_dir">Folder → D:</string>
+    <string name="game_kv_arch">Architecture</string>
+    <string name="game_arch_detail_native">%1$s (native)</string>
+    <string name="game_arch_detail_x86">%1$s (requires x86 translation)</string>
+    <string name="game_kv_size">Size</string>
+    <string name="game_kv_sha256" translatable="false">SHA-256</string>
+    <string name="game_kv_appid" translatable="false">Steam AppID</string>
+    <string name="game_appid_missing">No steam_appid.txt found</string>
+    <string name="game_kv_added">Added</string>
+    <string name="game_section_prefix">Prefix</string>
+    <string name="pill_rebuild">Rebuild</string>
+    <string name="pill_ready">Ready</string>
+    <string name="pill_not_created">Not created</string>
+    <string name="pill_not_built">Not built</string>
+    <string name="prefix_desc_stale">Built for a different recipe or runtime: it will automatically rebuild on next launch while keeping C:\\users saves.</string>
+    <string name="prefix_desc_ready">Registry and drive C: for this game. System files are symlinked into the runtime — only modified files use space.</string>
+    <string name="prefix_desc_uninit">Created from the template on first launch in a couple of seconds.</string>
+    <string name="prefix_desc_shared"> Shared with other apps (%1$s).</string>
+    <string name="readout_disk_used">Used</string>
+    <string name="readout_files">Files</string>
+    <string name="readout_links">Links</string>
+    <string name="kv_prefix">Prefix</string>
+    <string name="kv_directory">Directory</string>
+    <string name="kv_recipe">Recipe</string>
+    <string name="kv_created">Created</string>
+    <string name="btn_rebuild_prefix">Rebuild Prefix</string>
+    <string name="btn_delete_prefix_saves">Delete Prefix &amp; Saves</string>
+    <string name="game_remove_title">Remove from Library</string>
+    <string name="game_remove_detail">Deletes the entry, playtime, settings, prefix, and C:\\users saves. Your game folder stays untouched.</string>
+    <string name="game_rename_title">Rename</string>
+    <string name="game_rename_blank">Name cannot be empty</string>
+    <string name="game_remove_dialog_title">Remove \"%1$s\"?</string>
+    <string name="game_remove_dialog_body">Playtime, settings, prefix, and C:\\users saves will be permanently deleted. Files in %1$s stay untouched and can be re-added anytime.</string>
+    <string name="prefix_reset_dialog_title">Rebuild Prefix?</string>
+    <string name="prefix_reset_dialog_body">Resets the registry and any files installed or modified on drive C:. Saves in C:\\users and the game folder (D:) are preserved. Rebuilding from the template takes a couple of seconds on next launch.</string>
+    <string name="prefix_delete_dialog_title">Delete Prefix &amp; Saves?</string>
+    <string name="prefix_delete_dialog_body">Permanently deletes both the prefix and C:\\users (saves and per-user game configs). The game folder (D:) is untouched.</string>
+    <string name="msg_prefix_reset">Prefix deleted — will rebuild on next launch</string>
+    <string name="msg_prefix_deleted">Prefix and C:\\users deleted</string>
+    <string name="msg_rename_failed">Rename failed: %1$s</string>
+    <string name="msg_exe_reloaded">Executable metadata reloaded</string>
+    <string name="msg_exe_reload_failed">Reload failed: %1$s</string>
+    <string name="msg_game_removed">Removed \"%1$s\"; game files untouched</string>
+    <string name="msg_game_remove_failed">Remove failed: %1$s</string>
+
+    <!-- Effective Config Panel -->
+    <string name="config_title">Effective Config</string>
+    <string name="config_copy_desc">Copy effective config</string>
+    <string name="config_intro">Exact command line and environment used at launch, resolved by the same pipeline as Settings.</string>
+    <string name="config_no_runtime">Install the runtime to preview the exact command line and environment used at launch.</string>
+    <string name="config_failed">Could not compute launch config: %1$s</string>
+    <string name="config_label_cmdline">Command Line</string>
+    <string name="config_label_desktop">Desktop</string>
+    <string name="config_label_env">Environment · %1$d</string>
+    <string name="config_label_dxvk">dxvk.conf · %1$d</string>
+    <plurals name="config_summary_env">
+        <item quantity="one">%d env var</item>
+        <item quantity="other">%d env vars</item>
+    </plurals>
+    <string name="config_summary_dxvk">%1$d dxvk.conf</string>
+    <string name="config_label_dll">DLL Overrides · %1$d</string>
+    <string name="config_label_rejected">Rejected · engine-owned variables</string>
+    <string name="config_label_inactive">Changed but inactive · %1$d</string>
+    <string name="tag_needs_component">Needs %1$s · %2$s</string>
+    <string name="tag_planned">Planned</string>
+    <string name="tag_available">Available</string>
+
+    <!-- Runtime Panel -->
+    <string name="runtime_overline">Runtime</string>
+    <string name="runtime_checking">Checking runtime</string>
+    <string name="runtime_overline_missing">Runtime · Not Installed</string>
+    <string name="runtime_install_title">Install Wine Runtime</string>
+    <string name="pill_sideload">Sideload</string>
+    <string name="pill_missing">Missing</string>
+    <string name="runtime_desc_sideload">Found a matching side-loaded archive: skipping download and proceeding to checksum verification and extraction.</string>
+    <string name="runtime_desc_resume">Previously downloaded %1$s — will resume where it left off.</string>
+    <string name="runtime_desc_fresh">Required to run any Windows program. Install once and use offline.</string>
+    <string name="runtime_btn_install_sideload">Install from Sideload</string>
+    <string name="runtime_btn_resume_download">Resume Download</string>
+    <string name="runtime_btn_download_install">Download &amp; Install</string>
+    <string name="runtime_btn_hide">Hide</string>
+    <string name="runtime_btn_adb_sideload">Sideload via adb</string>
+    <string name="runtime_readout_download">Download</string>
+    <string name="runtime_readout_downloaded">Downloaded</string>
+    <string name="runtime_readout_extracted">Extracted</string>
+    <string name="runtime_sideload_hint">Already have this archive on your computer? Push it to the directory below and return here (size must match; SHA-256 is still verified):</string>
+    <string name="runtime_overline_working">Runtime · Installing</string>
+    <string name="runtime_phase_progress">%1$s…</string>
+    <string name="runtime_readout_progress">Progress</string>
+    <string name="runtime_readout_speed">Speed</string>
+    <string name="runtime_readout_eta">Remaining</string>
+    <string name="runtime_btn_pause">Pause</string>
+    <string name="runtime_overline_failed">Runtime · Install Failed</string>
+    <string name="pill_failed">Failed</string>
+    <string name="runtime_err_network_title">Download Interrupted</string>
+    <string name="runtime_err_integrity_title">Verification Failed</string>
+    <string name="runtime_err_storage_title">Insufficient Storage</string>
+    <string name="runtime_err_corrupt_title">Invalid Runtime Archive</string>
+    <string name="runtime_err_io_title">Write Failed</string>
+    <string name="runtime_err_network_body">Connection lost or server error. Partial download is kept and retrying will resume.</string>
+    <string name="runtime_err_integrity_body">Downloaded archive did not match the recipe checksum and was deleted. Retry to download again.</string>
+    <string name="runtime_err_storage_body">Needs %1$s, only %2$s available. Free up space and retry.</string>
+    <string name="runtime_err_corrupt_body">Archive is readable but its contents do not match the recipe. Retry to re-download, or replace a side-loaded archive.</string>
+    <string name="runtime_err_io_body">Error while extracting or writing files — usually low storage or a permission issue.</string>
+
+    <!-- Settings & Setting Editor -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_game_title">Game Settings</string>
+    <string name="settings_overline_global">Settings · Global</string>
+    <string name="settings_overline_game">Game Settings</string>
+    <string name="settings_subtitle_game">Applies only to this game; unchanged items inherit global settings.</string>
+    <string name="settings_subtitle_global">Defaults for all games; individual games can override them.</string>
+    <string name="settings_reset_all_desc">Reset all</string>
+    <string name="settings_reset_all_title">Reset all settings?</string>
+    <string name="settings_reset_group_title">Reset \"%1$s\"?</string>
+    <string name="settings_reset_game_all">Clears every per-game override for this title so all settings follow global defaults.</string>
+    <string name="settings_reset_game_group">Clears per-game overrides in this group so they follow global defaults.</string>
+    <string name="settings_reset_global_all">Resets all global settings to recipe defaults. Per-game overrides stay untouched.</string>
+    <string name="settings_reset_global_group">Resets global settings in this group to recipe defaults.</string>
+    <string name="settings_showing">Showing %1$d</string>
+    <string name="settings_modified" tools:ignore="PluralsCandidate">%1$d modified</string>
+    <string name="settings_reset_group_desc">Reset group</string>
+    <plurals name="settings_more_hidden">
+        <item quantity="one">%1$d more %2$s setting</item>
+        <item quantity="other">%1$d more %2$s settings</item>
+    </plurals>
+    <string name="settings_edit_desc">Edit %1$s</string>
+    <string name="settings_tag_invalid">Invalid value</string>
+    <string name="settings_fix_overrides_global">Built-in fix overrides your global value: %1$s</string>
+    <string name="settings_source_global">Global</string>
+    <string name="settings_source_fix">Fix</string>
+    <string name="settings_source_game">Per-game</string>
+    <string name="msg_settings_reset_all">All settings reset</string>
+    <string name="msg_settings_reset_group">Reset \"%1$s\"</string>
+    <string name="editor_fix_note">Built-in game fix: %1$s (source: %2$s)</string>
+    <string name="editor_marker_unavailable">Unavailable</string>
+    <string name="editor_marker_inherited">Inherited</string>
+    <string name="editor_marker_default">Default</string>
+    <string name="toggle_on">On</string>
+    <string name="toggle_off">Off</string>
+    <string name="editor_rationale_label">Why this default</string>
+    <string name="editor_targets_label">Maps to</string>
+    <string name="editor_verify_label">How to verify</string>
+    <string name="editor_btn_follow_global">Follow Global</string>
+    <string name="editor_btn_restore_default">Restore Default</string>
+    <string name="editor_following_global_hint">Currently following global setting</string>
+    <string name="editor_layers_label">Precedence · Low → High</string>
+    <string name="editor_layer_default">Recipe</string>
+    <string name="editor_layer_global">Global</string>
+    <string name="editor_layer_fix">Game Fix</string>
+    <string name="editor_layer_game">Per-game</string>
+    <string name="editor_layer_active">◀ active</string>
+    <string name="editor_invalid_note">Invalid stored value ignored: %1$s</string>
+    <string name="editor_needs_component_note">Requires %1$s (%2$s): not in this recipe yet. Your value is saved but inactive for now.</string>
+    <string name="editor_planned_note">Not implemented yet: %1$s. Your value is saved and will take effect once built.</string>
+
+    <!-- Logs -->
+    <string name="logs_title">Logs</string>
+    <string name="logs_subtitle">One log per session: Wine output and amphora: SDK records. Last 20 kept.</string>
+    <string name="logs_clear_desc">Clear logs</string>
+    <string name="logs_empty_title">No logs yet</string>
+    <string name="logs_empty_detail">Session logs appear here after launching a program.</string>
+    <string name="logs_privacy_note">Logs live in private app storage; sharing grants read access only to that file.</string>
+    <string name="logs_clear_dialog_title">Clear all logs?</string>
+    <string name="logs_clear_dialog_body">Deletes all saved session logs. Any running session will continue writing its own log.</string>
+    <string name="msg_logs_cleared">Logs cleared</string>
+    <string name="log_overline">Log</string>
+    <string name="log_filter_all">All</string>
+    <string name="log_filter_errors">Errors</string>
+    <string name="log_filter_warnings">Warn+</string>
+    <string name="log_filter_amphora" translatable="false">amphora</string>
+    <plurals name="log_lines_count">
+        <item quantity="one">%d line</item>
+        <item quantity="other">%d lines</item>
+    </plurals>
+    <string name="log_lines_tail">%1$s (tail)</string>
+    <string name="log_follow_stop">Stop following</string>
+    <string name="log_follow_start">Follow output</string>
+    <string name="log_copy_label">Log</string>
+    <string name="log_no_matching_lines">(no matching lines)</string>
+    <string name="log_truncated_banner">… showing tail of file only; share to inspect the full log</string>
+    <string name="log_share_chooser">Share log</string>
+    <string name="log_share_no_app">No app available to receive files</string>
+    <string name="log_read_error">E Cannot read log: %1$s</string>
+
+    <!-- System -->
+    <string name="system_title">System</string>
+    <string name="system_subtitle">Runtime, device, prefixes, logs, and language</string>
+    <string name="system_uninstall_title">Uninstall Runtime?</string>
+    <string name="system_uninstall_body">Deletes the installed Wine runtime and download cache (~%1$s). Games, settings, and saves are kept; prefixes link into the runtime and will rebuild on first launch after reinstalling.</string>
+    <string name="btn_uninstall">Uninstall</string>
+    <string name="system_reset_default_prefix_title">Rebuild Built-in Tools Prefix?</string>
+    <string name="system_reset_default_prefix_body">Resets the registry and modified files on drive C:; files in C:\\users are preserved. Rebuilding from the template takes a couple of seconds on next launch.</string>
+    <string name="system_section_runtime">Runtime</string>
+    <string name="kv_name">Name</string>
+    <string name="kv_commit">Commit</string>
+    <string name="kv_upstream">Upstream</string>
+    <string name="kv_gpu_driver">GPU Driver</string>
+    <string name="kv_abi" translatable="false">ABI</string>
+    <string name="system_recipe_components">Recipe Components</string>
+    <string name="btn_verify_files">Verify Files</string>
+    <string name="system_section_device">Device</string>
+    <string name="pill_supported">Supported</string>
+    <string name="pill_untested">Untested</string>
+    <string name="pill_unsupported">Unsupported</string>
+    <string name="readout_ram">RAM</string>
+    <string name="readout_free_storage">Free Storage</string>
+    <string name="kv_renderer">Renderer</string>
+    <string name="kv_kernel">Kernel</string>
+    <string name="kv_page_size">Page Size</string>
+    <string name="kv_storage">Storage</string>
+    <string name="system_section_prefixes">Prefixes</string>
+    <string name="pill_template_ready">Template Ready</string>
+    <string name="pill_no_template">No Template</string>
+    <string name="system_prefixes_desc">Each game gets its own thin prefix: isolated registry and drive C:. System files symlink into the runtime — only modified files consume storage.</string>
+    <string name="readout_prefixes">Prefixes</string>
+    <string name="btn_rebuild_default_prefix">Rebuild Built-in Prefix</string>
+    <string name="kv_template">Template</string>
+    <string name="system_template_pending">Generated by Wine on first launch (~30 seconds)</string>
+    <plurals name="count_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="count_links">
+        <item quantity="one">%d link</item>
+        <item quantity="other">%d links</item>
+    </plurals>
+    <string name="kv_built_at">Built</string>
+    <string name="system_template_built_detail">%1$s · took %2$ds</string>
+    <string name="prefix_owner_tools">Built-in tools</string>
+    <string name="prefix_owner_unlisted">Not in library</string>
+    <string name="prefix_owner_sep">, </string>
+    <string name="system_section_storage">Storage Access</string>
+    <string name="pill_granted">Granted</string>
+    <string name="pill_denied">Denied</string>
+    <string name="system_storage_granted">Can read games from any directory and map game folders as drive D:.</string>
+    <string name="system_storage_denied">Adding games from arbitrary directories requires All Files Access — Wine reads and writes game folders directly, which Android\'s document picker cannot provide.</string>
+    <string name="system_section_logs">Logs</string>
+    <string name="system_logs_empty">No session logs yet. One log per session, last 20 kept.</string>
+    <plurals name="system_logs_summary">
+        <item quantity="one">%1$d log · %2$s · one per session, last 20 kept</item>
+        <item quantity="other">%1$d logs · %2$s · one per session, last 20 kept</item>
+    </plurals>
+    <string name="btn_view_logs">View Logs</string>
+    <string name="system_section_language">Language</string>
+    <string name="system_language_desc">Interface language for Amphora. Does not affect the in-game Windows Locale setting.</string>
+    <string name="lang_follow_system">System</string>
+    <string name="lang_english" translatable="false">English</string>
+    <string name="lang_zh_cn" translatable="false">简体中文</string>
+    <string name="system_section_about">About</string>
+    <string name="kv_version">Version</string>
+    <string name="kv_package">Package</string>
+    <string name="kv_data">Data</string>
+    <string name="kv_engine">Engine</string>
+    <string name="msg_runtime_uninstalled">Runtime uninstalled</string>
 </resources>

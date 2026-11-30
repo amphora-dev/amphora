@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="amphora_ui_eta_under_minute">&lt; 1 min</string>
+    <string name="amphora_ui_eta_minutes">~%1$d min</string>
+    <string name="amphora_ui_eta_hours">~%1$s hr</string>
+    <string name="amphora_ui_ago_just_now">just now</string>
+    <string name="amphora_ui_ago_minutes">%1$dm ago</string>
+    <string name="amphora_ui_ago_hours">%1$dh ago</string>
+    <string name="amphora_ui_ago_days">%1$dd ago</string>
+    <string name="amphora_ui_ago_months">%1$dmo ago</string>
+</resources>

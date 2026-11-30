@@ -31,6 +31,7 @@ internal class SessionLog(private val file: File) {
                     "${PREFIX}desktop ${spec.desktop} scale=${spec.scale} dpi=${spec.dpi} frameRate=${spec.frameRate}",
                 )
                 config.env.forEach { appendLine("${PREFIX}env ${it.name}=${it.value}  [${it.origin}]") }
+                config.dxvkConfig.forEach { appendLine("${PREFIX}dxvk.conf ${it.name} = ${it.value}  [${it.origin}]") }
                 config.rejectedEnv.forEach { appendLine("${PREFIX}env refused ${it.name} (engine-owned)") }
                 config.inactive.forEach { appendLine("${PREFIX}inactive ${it.spec.id}=${it.value}") }
                 warnings.forEach { appendLine("${PREFIX}warning $it") }

@@ -1,5 +1,8 @@
 package app.amphora.sdk.engine
 
+import android.content.Context
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import java.io.File
 
 /** Where the runtime is in its life: missing, being installed, ready, or broken. */
@@ -32,11 +35,11 @@ public sealed interface RuntimeState {
     public data class Failed(val artifact: RuntimeArtifact, val error: RuntimeError) : RuntimeState
 }
 
-public enum class InstallPhase(public val label: String) {
-    Downloading("下载"),
-    Verifying("校验"),
-    Extracting("解包"),
-    Finalizing("收尾"),
+public enum class InstallPhase(public val label: String, @get:StringRes public val labelRes: Int) {
+    Downloading("Downloading", R.string.amphora_phase_downloading),
+    Verifying("Verifying", R.string.amphora_phase_verifying),
+    Extracting("Extracting", R.string.amphora_phase_extracting),
+    Finalizing("Finalizing", R.string.amphora_phase_finalizing),
 }
 
 /** A runtime on disk whose manifest matched the recipe. */
@@ -53,16 +56,24 @@ public data class InstalledRuntime(val manifest: RuntimeManifest, val dir: File)
 public sealed interface RuntimeError {
     public val message: String
 
+    public fun message(context: Context): String = message
+
     /** Connection problems; retrying resumes the download. */
     public data class Network(override val message: String) : RuntimeError
 
     /** The archive is not the one the recipe pins. It is deleted. */
     public data class Integrity(val expected: String, val actual: String) : RuntimeError {
-        override val message: String get() = "校验失败：期望 ${expected.take(12)}…，实际 ${actual.take(12)}…"
+        override val message: String
+            get() = "Checksum mismatch: expected ${expected.take(12)}…, got ${actual.take(12)}…"
+
+        override fun message(context: Context): String =
+            context.getString(R.string.amphora_err_runtime_integrity, expected.take(12), actual.take(12))
     }
 
     public data class Storage(val needed: Long, val available: Long) : RuntimeError {
-        override val message: String get() = "存储空间不足"
+        override val message: String get() = "Insufficient storage space"
+
+        override fun message(context: Context): String = context.getString(R.string.amphora_err_runtime_storage)
     }
 
     /** The archive or its manifest is malformed or does not match the recipe. */

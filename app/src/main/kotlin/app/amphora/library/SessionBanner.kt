@@ -20,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.amphora.R
 import app.amphora.sdk.session.EndedSession
 import app.amphora.sdk.session.LaunchStep
 import app.amphora.sdk.session.LiveSession
@@ -36,6 +38,7 @@ import app.amphora.ui.components.ProgressTrack
 import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.Tone
 import app.amphora.ui.format.Formats
+import app.amphora.ui.format.formatAgo
 import app.amphora.ui.theme.Amphora
 
 /** The running session, with the two things one does with it: go back, or end it. */
@@ -50,7 +53,7 @@ fun LiveSessionBanner(session: LiveSession, onResume: () -> Unit, onEnd: () -> U
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    "SESSION · ${session.phase.label}",
+                    stringResource(R.string.session_banner_overline, stringResource(session.phase.labelRes)),
                     style = Amphora.type.overline,
                     color = if (ending) colors.warn else colors.ok,
                 )
@@ -67,11 +70,12 @@ fun LiveSessionBanner(session: LiveSession, onResume: () -> Unit, onEnd: () -> U
         Spacer(Modifier.height(4.dp))
         Text(
             listOfNotNull(
-                "pid ${session.pid}",
                 session.desktop?.let {
-                    "desktop $it"
-                } ?: "等待桌面",
-                session.id,
+                    stringResource(R.string.session_desktop_size, it)
+                } ?: stringResource(R.string.session_waiting_desktop),
+                stringResource(
+                    if (ending) R.string.session_banner_ending_detail else R.string.session_banner_active_detail,
+                ),
             ).joinToString("  ·  "),
             style = Amphora.type.monoSmall,
             color = colors.textFaint,
@@ -82,14 +86,14 @@ fun LiveSessionBanner(session: LiveSession, onResume: () -> Unit, onEnd: () -> U
         Spacer(Modifier.height(14.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AmphoraButton(
-                "回到会话",
+                stringResource(R.string.session_btn_resume),
                 onResume,
                 kind = ButtonKind.Primary,
                 icon = Icons.Outlined.PlayArrow,
                 enabled = !ending,
             )
             AmphoraButton(
-                if (ending) "正在结束…" else "结束会话",
+                stringResource(if (ending) R.string.session_btn_ending else R.string.session_btn_end),
                 onEnd,
                 kind = ButtonKind.Danger,
                 icon = Icons.Outlined.PowerSettingsNew,
@@ -108,7 +112,11 @@ fun LaunchingBanner(title: String, step: LaunchStep, modifier: Modifier = Modifi
             StatusDot(Tone.Accent, pulse = true)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("SESSION · ${step.label}", style = Amphora.type.overline, color = colors.accent)
+                Text(
+                    stringResource(R.string.session_banner_overline, stringResource(step.labelRes)),
+                    style = Amphora.type.overline,
+                    color = colors.accent,
+                )
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
@@ -121,7 +129,7 @@ fun LaunchingBanner(title: String, step: LaunchStep, modifier: Modifier = Modifi
         if (step.slow) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "这个运行时第一次启动：Wine 先建一份 Windows 环境，约半分钟。之后每个游戏的前缀都从它复制，不用再等。",
+                stringResource(R.string.session_template_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
             )
@@ -160,7 +168,10 @@ fun EndedSessionBanner(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (failed) "「${session.title}」没能启动" else "「${session.title}」已结束",
+                    stringResource(
+                        if (failed) R.string.session_ended_failed else R.string.session_ended_ok,
+                        session.title,
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.text,
                     maxLines = 1,
@@ -168,23 +179,27 @@ fun EndedSessionBanner(
                 )
                 Text(
                     if (failed) {
-                        "Wine 没显示桌面就退出了，日志里有原因"
+                        stringResource(R.string.session_ended_failed_detail)
                     } else {
-                        "运行 ${Formats.clock(session.seconds)} · ${Formats.ago(session.endedAt, now)}"
+                        stringResource(
+                            R.string.session_ended_ok_detail,
+                            Formats.clock(session.seconds),
+                            formatAgo(session.endedAt, now),
+                        )
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (failed) colors.danger else colors.textMuted,
                 )
             }
             AmphoraButton(
-                "日志",
+                stringResource(R.string.session_btn_log),
                 onOpenLog,
                 kind = ButtonKind.Ghost,
                 size = ButtonSize.Compact,
                 icon = Icons.AutoMirrored.Outlined.Article,
             )
             Spacer(Modifier.width(6.dp))
-            IconAction(Icons.Outlined.Close, "关闭", onDismiss)
+            IconAction(Icons.Outlined.Close, stringResource(R.string.btn_close), onDismiss)
         }
     }
 }

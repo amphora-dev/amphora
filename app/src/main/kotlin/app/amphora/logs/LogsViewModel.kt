@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.sdk.logs.LogFile
 import app.amphora.sdk.session.SessionState
 import java.io.IOException
@@ -48,7 +49,7 @@ class LogsViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch {
             graph.sdk.logs.clear()
             _logs.value = graph.sdk.logs.list()
-            graph.messages.show("日志已清空", Message.Tone.Ok)
+            graph.messages.show(graph.string(R.string.msg_logs_cleared), Message.Tone.Ok)
         }
     }
 }
@@ -105,7 +106,7 @@ class LogViewModel(private val graph: AppGraph, val id: String) : ViewModel() {
             val lines = graph.sdk.logs.tail(id, MAX_LINES, MAX_BYTES)
             LogText(lines, truncated = bytes > MAX_BYTES || lines.size >= MAX_LINES, bytes = bytes)
         } catch (e: IOException) {
-            LogText(listOf("E 读不了日志：${e.message}"), truncated = false, bytes = bytes)
+            LogText(listOf(graph.string(R.string.log_read_error, e.message ?: "")), truncated = false, bytes = bytes)
         }
     }
 

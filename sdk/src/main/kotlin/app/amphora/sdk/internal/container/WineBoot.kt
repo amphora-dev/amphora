@@ -1,8 +1,11 @@
 package app.amphora.sdk.internal.container
 
+import android.content.Context
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.engine.engineEnv
+import app.amphora.sdk.internal.sdkString
 import app.amphora.sdk.internal.session.SessionSpec
 import java.io.File
 import java.io.IOException
@@ -21,7 +24,7 @@ internal fun interface PrefixInitializer {
  * the app process, outside any session. The registry is written when the
  * wineserver exits, hence the `wineserver -w` afterwards.
  */
-internal class WineBoot(private val paths: AmphoraPaths) : PrefixInitializer {
+internal class WineBoot(private val paths: AmphoraPaths, private val context: Context? = null) : PrefixInitializer {
     override suspend fun initialize(prefix: File, runtime: InstalledRuntime, log: File) {
         paths.home.mkdirs()
         paths.tmp.mkdirs()
@@ -39,7 +42,11 @@ internal class WineBoot(private val paths: AmphoraPaths) : PrefixInitializer {
         try {
             val boot = run(listOf(SessionSpec.LINKER, runtime.loader.path, "wineboot.exe", "--init"), prefix, env, log)
             val code = await(boot, BOOT_TIMEOUT_MS, "wineboot")
-            if (code != 0) throw IOException("wineboot 退出码 $code")
+            if (code != 0) {
+                throw IOException(
+                    context.sdkString(R.string.amphora_err_wineboot_exit, "wineboot exited with code $code", code),
+                )
+            }
             val wait = run(listOf(SessionSpec.LINKER, runtime.server.path, "-w"), prefix, env, log)
             await(wait, SERVER_TIMEOUT_MS, "wineserver")
         } catch (e: Throwable) {
@@ -50,7 +57,11 @@ internal class WineBoot(private val paths: AmphoraPaths) : PrefixInitializer {
             }
             throw e
         }
-        if (!File(prefix, "system.reg").isFile) throw IOException("wineboot 没有写出注册表")
+        if (!File(prefix, "system.reg").isFile) {
+            throw IOException(
+                context.sdkString(R.string.amphora_err_wineboot_no_reg, "wineboot did not create the registry"),
+            )
+        }
     }
 
     private fun run(command: List<String>, prefix: File, env: Map<String, String>, log: File): Process =
@@ -63,12 +74,22 @@ internal class WineBoot(private val paths: AmphoraPaths) : PrefixInitializer {
 
     /** Waits for [process], giving up when the coroutine is cancelled or [timeoutMs] pass. */
     private suspend fun await(process: Process, timeoutMs: Long, what: String): Int {
-        val context = currentCoroutineContext()
+        val coroutineContext = currentCoroutineContext()
         val deadline = System.nanoTime() + timeoutMs * 1_000_000
         try {
             while (!process.waitFor(POLL_MS, TimeUnit.MILLISECONDS)) {
-                context.ensureActive()
-                if (System.nanoTime() > deadline) throw IOException("$what 在 ${timeoutMs / 1000} 秒内没有结束")
+                coroutineContext.ensureActive()
+                if (System.nanoTime() > deadline) {
+                    val secs = timeoutMs / 1000
+                    throw IOException(
+                        context.sdkString(
+                            R.string.amphora_err_process_timeout,
+                            "$what timed out after ${secs}s",
+                            what,
+                            secs,
+                        ),
+                    )
+                }
             }
             return process.exitValue()
         } finally {

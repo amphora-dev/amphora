@@ -1,5 +1,7 @@
 package app.amphora.sdk.engine
 
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -43,26 +45,27 @@ public data class RuntimeArtifact(
 @Serializable
 public enum class Component(
     public val label: String,
+    @get:StringRes public val labelRes: Int,
     /** Milestone that brings it, for "not in this recipe yet" hints. */
     public val milestone: String,
 ) {
     @SerialName("wine")
-    Wine("Wine", "M1"),
+    Wine("Wine", R.string.amphora_component_wine, "M1"),
 
     @SerialName("fex")
-    Fex("FEX", "M2"),
+    Fex("FEX", R.string.amphora_component_fex, "M2"),
 
     @SerialName("dxvk")
-    Dxvk("DXVK", "M3"),
+    Dxvk("DXVK", R.string.amphora_component_dxvk, "M3"),
 
     @SerialName("vkd3d")
-    Vkd3d("vkd3d-proton", "M3"),
+    Vkd3d("vkd3d-proton", R.string.amphora_component_vkd3d, "M3"),
 
     @SerialName("mesa")
-    Mesa("Mesa（Turnip / Zink）", "M3"),
+    Mesa("Mesa (Turnip / Zink)", R.string.amphora_component_mesa, "M3"),
 
     @SerialName("audio")
-    Audio("音频", "M3"),
+    Audio("Audio", R.string.amphora_component_audio, "M3"),
 }
 
 /** A per-game setting fix we maintain (13 §2, layer 3). */

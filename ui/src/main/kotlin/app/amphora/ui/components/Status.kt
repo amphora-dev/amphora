@@ -101,7 +101,7 @@ public fun StatusPill(label: String, tone: Tone, modifier: Modifier = Modifier, 
     }
 }
 
-/** A small rectangular label: a scope, an arch, a source ("全局", "x86", "配方"). */
+/** A small rectangular label: a scope, an arch, a source ("global", "x86", "recipe"). */
 @Composable
 public fun Tag(text: String, modifier: Modifier = Modifier, tone: Tone = Tone.Neutral, filled: Boolean = false) {
     val colors = Amphora.colors

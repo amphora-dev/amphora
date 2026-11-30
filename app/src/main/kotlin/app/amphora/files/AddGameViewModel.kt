@@ -4,8 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.sdk.library.AddResult
 import app.amphora.sdk.library.PeArch
+import app.amphora.shell.AppLocale
 import app.amphora.system.StorageAccess
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -46,7 +48,7 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
     private val _access = MutableStateFlow(StorageAccess.granted())
     val access: StateFlow<Boolean> = _access.asStateFlow()
 
-    private val _roots = MutableStateFlow(StorageRoots.list(graph.app, graph.sdk.sideloadDir))
+    private val _roots = MutableStateFlow(StorageRoots.list(AppLocale.context(graph.app), graph.sdk.sideloadDir))
     val roots: StateFlow<List<StorageRoot>> = _roots.asStateFlow()
 
     private val _dir = MutableStateFlow(startDir())
@@ -93,7 +95,7 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
     /** On resume: the user may have granted access or mounted a card meanwhile. */
     fun refresh() {
         _access.value = StorageAccess.granted()
-        _roots.value = StorageRoots.list(graph.app, graph.sdk.sideloadDir)
+        _roots.value = StorageRoots.list(AppLocale.context(graph.app), graph.sdk.sideloadDir)
         reloads.value++
     }
 
@@ -104,14 +106,18 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
             try {
                 when (val result = graph.sdk.library.add(exe)) {
                     is AddResult.Added -> {
-                        graph.messages.show("已添加「${result.game.title}」", Message.Tone.Ok)
+                        graph.messages.show(graph.string(R.string.msg_game_added, result.game.title), Message.Tone.Ok)
                         _added.send(result.game.id)
                     }
                     is AddResult.AlreadyAdded -> {
-                        graph.messages.show("「${result.game.title}」已经在游戏库里", Message.Tone.Info)
+                        graph.messages.show(
+                            graph.string(R.string.msg_game_already_added, result.game.title),
+                            Message.Tone.Info,
+                        )
                         _added.send(result.game.id)
                     }
-                    is AddResult.Rejected -> graph.messages.show("没能添加：${result.reason}", Message.Tone.Warn)
+                    is AddResult.Rejected ->
+                        graph.messages.show(graph.string(R.string.msg_game_rejected, result.reason), Message.Tone.Warn)
                 }
             } finally {
                 _adding.value = null

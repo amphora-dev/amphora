@@ -1,7 +1,9 @@
 package app.amphora.sdk.settings
 
+import app.amphora.sdk.engine.Component
+
 /**
- * What a launch will actually use (13 §2, "生效配置"): every environment
+ * What a launch will actually use (13 §2, "Effective Config"): every environment
  * variable and DLL override with the setting it came from, the desktop, the
  * arguments; plus what was refused and what has no effect yet. Built from
  * [ResolvedSettings] by the same code the launcher uses.
@@ -21,8 +23,18 @@ public data class EffectiveConfig(
     val steamAppId: Long?,
     /** Settings changed from the default that the current recipe cannot apply. */
     val inactive: List<ResolvedSetting>,
+    /** Generated `dxvk.conf` key-value overrides, empty when all DXVK conf settings are at default. */
+    val dxvkConfig: List<ConfigEntry> = emptyList(),
+    /** Performance HUD mode: `off`, `fps`, or `detail`. */
+    val hud: String = "off",
+    /** Touch input mode: `direct` or `trackpad`. */
+    val touchMode: String = "direct",
 ) {
     public fun envMap(): Map<String, String> = env.associate { it.name to it.value }
+
+    /** Renders [dxvkConfig] in `dxvk.conf` syntax, or empty string when there are no overrides. */
+    public fun dxvkConfText(): String =
+        if (dxvkConfig.isEmpty()) "" else dxvkConfig.joinToString("\n", postfix = "\n") { "${it.name} = ${it.value}" }
 
     /** Copyable text for bug reports. */
     public fun describe(): String = buildString {
@@ -32,6 +44,10 @@ public data class EffectiveConfig(
             appendLine("# rejected (engine-owned)")
             rejectedEnv.forEach { appendLine("# ${it.name}=${it.value}") }
         }
+        if (dxvkConfig.isNotEmpty()) {
+            appendLine("# dxvk.conf")
+            dxvkConfig.forEach { appendLine("${it.name} = ${it.value}    # ${it.origin}") }
+        }
         appendLine(
             "# desktop $resolution${if (resolution == "custom") " ($customResolution)" else ""} scale=$scale dpi=$dpi",
         )
@@ -40,6 +56,8 @@ public data class EffectiveConfig(
     }
 
     internal companion object {
+        private const val DXVK_CONFIG_ORIGIN = "dxvk.conf"
+
         /**
          * Applies [resolved] on top of [engineEnv] and [engineDlls]. Engine
          * variables and every variable a setting generates are protected: user
@@ -51,8 +69,13 @@ public data class EffectiveConfig(
             engineEnv: Map<String, String>,
             detectedAppId: Long?,
             engineDlls: Map<String, String> = emptyMap(),
+            dxvkConfigPath: String? = null,
         ): EffectiveConfig {
-            val builder = ConfigBuilder()
+            val hasDxvk =
+                resolved.items.any {
+                    it.spec.requires == Component.Dxvk && it.availability !is Availability.NeedsComponent
+                }
+            val builder = ConfigBuilder(hasDxvk = hasDxvk)
             builder.origin = ConfigEntry.ENGINE
             engineDlls.forEach { (name, mode) -> builder.dll(name, mode) }
             val inactive = ArrayList<ResolvedSetting>()
@@ -77,6 +100,10 @@ public data class EffectiveConfig(
                 builder.origin = SettingsCatalog.DLL_OVERRIDES
                 builder.env("WINEDLLOVERRIDES", builder.dlls.values.joinToString(";") { "${it.name}=${it.value}" })
             }
+            if (builder.dxvk.isNotEmpty() && dxvkConfigPath != null) {
+                builder.origin = DXVK_CONFIG_ORIGIN
+                builder.env("DXVK_CONFIG_FILE", dxvkConfigPath)
+            }
 
             val env = LinkedHashMap<String, ConfigEntry>()
             engineEnv.forEach { (name, value) -> env[name] = ConfigEntry(name, value, ConfigEntry.ENGINE) }
@@ -100,6 +127,9 @@ public data class EffectiveConfig(
                 args = builder.args.toList(),
                 steamAppId = appId,
                 inactive = inactive,
+                dxvkConfig = builder.dxvk.values.toList(),
+                hud = builder.hud,
+                touchMode = builder.touchMode,
             )
         }
     }

@@ -3,12 +3,14 @@ package app.amphora.sdk.session
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
+import app.amphora.sdk.R
 import app.amphora.sdk.container.PrefixStore
 import app.amphora.sdk.engine.RuntimeManager
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrepareStep
+import app.amphora.sdk.internal.sdkString
 import app.amphora.sdk.internal.session.Plan
 import app.amphora.sdk.internal.session.SessionActivity
 import app.amphora.sdk.internal.session.SessionLock
@@ -115,8 +117,15 @@ public class SessionController internal constructor(
     public suspend fun launch(target: LaunchTarget): LaunchResult {
         val installed = runtime.current ?: return LaunchResult.RuntimeNotReady
         observe()?.let { return LaunchResult.Busy(it) }
-        if (!launching.compareAndSet(null, SessionState.Launching(target.title))) {
-            return LaunchResult.Failed("另一个会话正在启动")
+        val displayTitle =
+            when (target) {
+                is LaunchTarget.Play -> target.game.title
+                is LaunchTarget.Tool -> context.sdkString(target.tool.titleRes, target.tool.title)
+            }
+        if (!launching.compareAndSet(null, SessionState.Launching(displayTitle))) {
+            return LaunchResult.Failed(
+                context.sdkString(R.string.amphora_err_session_already_starting, "Another session is already starting"),
+            )
         }
         return try {
             val plan = planner.plan(target, installed)
@@ -226,7 +235,9 @@ public class SessionController internal constructor(
     private suspend fun prepare(plan: Plan, target: LaunchTarget) {
         val spec = plan.spec
         val game = (target as? LaunchTarget.Play)?.game
-        val installed = runtime.current ?: throw IOException("运行时已被移除")
+        val installed =
+            runtime.current
+                ?: throw IOException(context.sdkString(R.string.amphora_err_runtime_removed, "Runtime was removed"))
         prefixes.prepare(game?.prefixId ?: Game.DEFAULT_PREFIX, installed, game?.directory) {
             step(
                 when (it) {
@@ -240,6 +251,7 @@ public class SessionController internal constructor(
             paths.tmp.mkdirs()
             paths.sessions.mkdirs()
             plan.cacheDir.mkdirs()
+            planner.writeDxvkConfig(plan)
             val log = SessionLog(File(spec.logFile))
             log.start()
             log.header(spec, plan.config, plan.warnings)

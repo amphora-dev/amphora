@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Adb
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowUpward
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.Key
@@ -44,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +54,12 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
+import app.amphora.R
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.library.PeArch
 import app.amphora.shell.FixedScreen
 import app.amphora.shell.adbPath
+import app.amphora.shell.rememberCopier
 import app.amphora.system.StorageAccess
 import app.amphora.ui.components.AmphoraButton
 import app.amphora.ui.components.ButtonKind
@@ -102,11 +107,11 @@ fun AddGameScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
     LaunchedEffect(model) { model.added.collect { added(it) } }
 
     FixedScreen(
-        title = "添加游戏",
+        title = stringResource(R.string.add_game_title),
         overline = "Add game",
-        subtitle = "选一个 .exe。文件留在原处，amphora 只记下路径和指纹。",
+        subtitle = stringResource(R.string.add_game_subtitle),
         onBack = onBack,
-        actions = { IconAction(Icons.Outlined.Refresh, "刷新", model::refresh) },
+        actions = { IconAction(Icons.Outlined.Refresh, stringResource(R.string.btn_refresh), model::refresh) },
     ) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -139,8 +144,16 @@ fun AddGameScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
                     )
                 is Browse.Unreadable ->
                     Panel(Modifier.fillMaxWidth()) {
-                        EmptyState(Icons.Outlined.FolderOff, "读不了这个目录", detail = state.dir.path) {
-                            if (root != null) AmphoraButton("回到${root.label}", { model.open(root.dir) })
+                        EmptyState(
+                            Icons.Outlined.FolderOff,
+                            stringResource(R.string.dir_unreadable),
+                            detail = state.dir.path,
+                        ) {
+                            if (root != null) {
+                                AmphoraButton(stringResource(R.string.dir_back_to, root.label), {
+                                    model.open(root.dir)
+                                })
+                            }
                         }
                     }
                 is Browse.Ready ->
@@ -160,7 +173,7 @@ fun AddGameScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
     }
 }
 
-/** "$ 内部存储 / Games / Foo": every segment but the last is a shortcut back up. */
+/** "$ Internal Storage / Games / Foo": every segment but the last is a shortcut back up. */
 @Composable
 private fun Breadcrumb(crumbs: List<Crumb>, onOpen: (File) -> Unit) {
     val colors = Amphora.colors
@@ -211,9 +224,10 @@ private fun Entries(
 ) {
     val listing = state.listing
     val colors = Amphora.colors
+    val summary = footnote(listing)
     if (listing.isEmpty && parent == null) {
         Panel(Modifier.fillMaxWidth()) {
-            EmptyState(Icons.Outlined.FolderOff, "这里没有文件夹或 .exe", detail = footnote(listing))
+            EmptyState(Icons.Outlined.FolderOff, stringResource(R.string.dir_empty), detail = summary)
         }
         return
     }
@@ -246,7 +260,7 @@ private fun Entries(
             slice("..") {
                 ListRow(
                     title = "..",
-                    detail = "上一级 · ${parent.name.ifEmpty { parent.path }}",
+                    detail = stringResource(R.string.dir_parent, parent.name.ifEmpty { parent.path }),
                     detailMono = true,
                     leading = { IconTile(Icons.Outlined.ArrowUpward) },
                     onClick = { onOpen(parent) },
@@ -281,7 +295,7 @@ private fun Entries(
         }
         slice("footer") {
             Text(
-                footnote(listing),
+                summary,
                 style = Amphora.type.monoSmall,
                 color = colors.textFaint,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
@@ -305,9 +319,9 @@ private fun ExeRow(
     val colors = Amphora.colors
     val detail =
         when {
-            busy -> "正在读取并计算指纹…"
+            busy -> stringResource(R.string.dir_hashing)
             !inspected -> Formats.bytes(exe.bytes)
-            arch == null -> "${Formats.bytes(exe.bytes)} · 不是 Windows 程序"
+            arch == null -> stringResource(R.string.dir_not_windows_exe, Formats.bytes(exe.bytes))
             else -> Formats.bytes(exe.bytes)
         }
     ListRow(
@@ -319,7 +333,7 @@ private fun ExeRow(
             if (arch != null) {
                 val blocked = !arch.native && !canRunX86
                 Tag(
-                    if (blocked) "${arch.label} · 需 FEX" else arch.label,
+                    if (blocked) stringResource(R.string.dir_needs_fex, arch.label) else arch.label,
                     tone = if (blocked) {
                         Tone.Warn
                     } else if (arch.native) {
@@ -331,8 +345,13 @@ private fun ExeRow(
             }
             when {
                 busy -> CircularProgressIndicator(Modifier.size(18.dp), color = colors.accent, strokeWidth = 2.dp)
-                known -> Tag("已在库中", tone = Tone.Ok)
-                else -> Icon(Icons.Outlined.Add, "添加", tint = if (enabled) colors.accent else colors.textFaint)
+                known -> Tag(stringResource(R.string.dir_in_library), tone = Tone.Ok)
+                else ->
+                    Icon(
+                        Icons.Outlined.Add,
+                        stringResource(R.string.btn_add),
+                        tint = if (enabled) colors.accent else colors.textFaint,
+                    )
             }
         },
         onClick = if (enabled && (arch != null || !inspected)) onClick else null,
@@ -371,9 +390,13 @@ private fun AccessPanel(sideload: StorageRoot?, onGrant: () -> Unit, onOpen: (Fi
             IconTile(Icons.Outlined.Key, tint = colors.warn)
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text("需要「所有文件访问」权限", style = MaterialTheme.typography.titleSmall, color = colors.text)
                 Text(
-                    "游戏在哪儿，amphora 就从哪儿启动它，并把它的文件夹映射成 D: 盘；这要能读整个存储。授权后回到这里即可。",
+                    stringResource(R.string.dir_access_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.text,
+                )
+                Text(
+                    stringResource(R.string.dir_access_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
                 )
@@ -381,27 +404,53 @@ private fun AccessPanel(sideload: StorageRoot?, onGrant: () -> Unit, onOpen: (Fi
         }
         Spacer(Modifier.size(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            AmphoraButton("去授权", onGrant, kind = ButtonKind.Primary, icon = Icons.Outlined.Key)
-            if (sideload !=
-                null
-            ) {
-                AmphoraButton("浏览侧载目录", {
-                    onOpen(sideload.dir)
-                }, kind = ButtonKind.Ghost, icon = Icons.Outlined.Adb)
+            AmphoraButton(
+                stringResource(R.string.btn_grant_access),
+                onGrant,
+                kind = ButtonKind.Primary,
+                icon = Icons.Outlined.Key,
+            )
+            if (sideload != null) {
+                AmphoraButton(
+                    stringResource(R.string.dir_browse_sideload),
+                    { onOpen(sideload.dir) },
+                    kind = ButtonKind.Ghost,
+                    icon = Icons.Outlined.Adb,
+                )
             }
         }
         if (sideload != null) {
+            val copy = rememberCopier()
+            val copyLabel = stringResource(R.string.adb_command_copy_label)
+            val cmdLine = stringResource(R.string.dir_sideload_cmd, adbPath(sideload.dir))
+            val rawCmd = cmdLine.removePrefix("$ ").trim()
             Spacer(Modifier.size(14.dp))
-            Text("不想授权？用 adb 把游戏放进侧载目录：", style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            Text(
+                stringResource(R.string.dir_sideload_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+            )
             Spacer(Modifier.size(6.dp))
-            CodeWell(listOf("$ adb push <游戏目录> ${adbPath(sideload.dir)}"))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                CodeWell(listOf(cmdLine), modifier = Modifier.weight(1f))
+                IconAction(
+                    Icons.Outlined.ContentCopy,
+                    stringResource(R.string.btn_copy),
+                    { copy(copyLabel, rawCmd) },
+                )
+            }
         }
     }
 }
 
+@Composable
 private fun footnote(listing: DirListing): String = buildList {
-    add("${listing.folders.size} 个文件夹")
-    add("${listing.exes.size} 个 .exe")
-    if (listing.others > 0) add("${listing.others} 个其他文件")
-    if (listing.hidden > 0) add("${listing.hidden} 个隐藏")
+    add(pluralStringResource(R.plurals.dir_folders, listing.folders.size, listing.folders.size))
+    add(pluralStringResource(R.plurals.dir_exes, listing.exes.size, listing.exes.size))
+    if (listing.others > 0) add(pluralStringResource(R.plurals.dir_others, listing.others, listing.others))
+    if (listing.hidden > 0) add(pluralStringResource(R.plurals.dir_hidden, listing.hidden, listing.hidden))
 }.joinToString("  ·  ")

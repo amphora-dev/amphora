@@ -11,6 +11,7 @@ import android.os.IBinder
 import android.os.Process
 import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraLog
+import app.amphora.sdk.internal.LocaleWrap
 
 /**
  * Foreground service hosted in the `:wine` process for the lifetime of a
@@ -24,6 +25,10 @@ import app.amphora.sdk.internal.AmphoraLog
  * foreground-promotion promise.
  */
 internal class SessionService : Service() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleWrap.wrap(newBase))
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,8 +75,12 @@ internal class SessionService : Service() {
     private fun ensureChannel() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel =
-            NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW).apply {
-                description = CHANNEL_DESC
+            NotificationChannel(
+                CHANNEL_ID,
+                getString(R.string.amphora_notif_channel_name),
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = getString(R.string.amphora_notif_channel_desc)
                 setShowBadge(false)
             }
         manager.createNotificationChannel(channel)
@@ -94,11 +103,15 @@ internal class SessionService : Service() {
                 Intent(this, SessionService::class.java).setAction(ACTION_END),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-        val endAction = Notification.Action.Builder(null, "结束会话", endIntent).build()
+        val endAction = Notification.Action.Builder(
+            null,
+            getString(R.string.amphora_btn_end_session),
+            endIntent,
+        ).build()
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.amphora_ic_session)
             .setContentTitle(title)
-            .setContentText("会话运行中")
+            .setContentText(getString(R.string.amphora_notif_session_running))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_SERVICE)
@@ -115,8 +128,6 @@ internal class SessionService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "amphora.session"
-        private const val CHANNEL_NAME = "运行中的会话"
-        private const val CHANNEL_DESC = "保持游戏会话在切换应用期间不被系统冻结"
         private const val NOTIFICATION_ID = 1001
         private const val REQ_RESUME = 1
         private const val REQ_END = 2

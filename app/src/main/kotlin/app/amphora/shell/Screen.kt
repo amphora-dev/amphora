@@ -28,9 +28,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.amphora.R
 import app.amphora.ui.components.IconAction
 import app.amphora.ui.theme.Amphora
 
@@ -147,11 +149,11 @@ fun ScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) {
-            IconAction(Icons.AutoMirrored.Outlined.ArrowBack, "返回", onBack)
+            IconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.nav_back), onBack)
             Spacer(Modifier.width(16.dp))
         }
         Column(Modifier.weight(1f)) {
-            if (overline != null) {
+            if (overline != null && !overline.equals(title, ignoreCase = true)) {
                 Text(overline.uppercase(), style = Amphora.type.overline, color = colors.textFaint, maxLines = 1)
                 Spacer(Modifier.height(2.dp))
             }

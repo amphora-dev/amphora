@@ -1,14 +1,22 @@
 package app.amphora.sdk.settings
 
 import app.amphora.sdk.engine.Component
+import app.amphora.sdk.engine.InstallPhase
 import app.amphora.sdk.internal.window.ScaleMode
+import app.amphora.sdk.library.BuiltinTool
+import app.amphora.sdk.session.LaunchStep
+import app.amphora.sdk.session.SessionPhase
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 
 class SettingsCatalogTest {
     private val all = SettingsCatalog.all
@@ -72,11 +80,13 @@ class SettingsCatalogTest {
                 SettingsCatalog.RESOLUTION,
                 SettingsCatalog.RESOLUTION_CUSTOM,
                 SettingsCatalog.SCALE,
+                SettingsCatalog.HUD,
                 SettingsCatalog.DPI,
                 SettingsCatalog.STEAM_APP_ID,
                 SettingsCatalog.ARGS,
                 SettingsCatalog.ENV,
                 SettingsCatalog.DLL_OVERRIDES,
+                SettingsCatalog.TOUCH_MODE,
                 SettingsCatalog.WINE_LOG,
                 SettingsCatalog.WINE_LOG_CUSTOM,
             )
@@ -249,5 +259,119 @@ class SettingsCatalogTest {
         val cfgNoAudio =
             EffectiveConfig.build(resolvedNoAudio, emptyMap(), detectedAppId = null, engineDlls = emptyMap())
         assertTrue(cfgNoAudio.env.none { it.name == "WINE_AAUDIO_BUFFER" })
+    }
+
+    @Test
+    fun `all SDK descriptors have clean English fallbacks and valid string resource IDs`() {
+        val cjk = Regex("[\\u4e00-\\u9fff]")
+
+        fun checkText(label: String, text: String, resId: Int? = null) {
+            assertTrue("$label blank", text.isNotBlank())
+            assertFalse("$label contains CJK: $text", cjk.containsMatchIn(text))
+            if (resId != null) assertNotEquals("$label resId", 0, resId)
+        }
+
+        for (group in SettingGroup.entries) {
+            checkText("group.${group.name}.title", group.title, group.titleRes)
+            checkText("group.${group.name}.summary", group.summary, group.summaryRes)
+        }
+        for (level in SettingLevel.entries) {
+            checkText("level.${level.name}", level.label, level.labelRes)
+        }
+        for (scope in SettingScope.entries) {
+            checkText("scope.${scope.name}", scope.label, scope.labelRes)
+        }
+        for (component in Component.entries) {
+            checkText("component.${component.name}", component.label, component.labelRes)
+        }
+        for (phase in InstallPhase.entries) {
+            checkText("installPhase.${phase.name}", phase.label, phase.labelRes)
+        }
+        for (phase in SessionPhase.entries) {
+            checkText("sessionPhase.${phase.name}", phase.label, phase.labelRes)
+        }
+        for (step in LaunchStep.entries) {
+            checkText("launchStep.${step.name}", step.label, step.labelRes)
+        }
+        for (tool in BuiltinTool.entries) {
+            checkText("tool.${tool.name}.title", tool.title, tool.titleRes)
+            checkText("tool.${tool.name}.detail", tool.detail, tool.detailRes)
+        }
+        for (spec in all) {
+            checkText("${spec.id}.title", spec.doc.title, spec.doc.titleRes)
+            checkText("${spec.id}.summary", spec.doc.summary, spec.doc.summaryRes)
+            checkText("${spec.id}.rationale", spec.doc.rationale, spec.doc.rationaleRes)
+            spec.doc.verify?.let { checkText("${spec.id}.verify", it, spec.doc.verifyRes) }
+            spec.planned?.let { checkText("${spec.id}.planned", it, spec.plannedRes) }
+            assertEquals("${spec.id}.targetRes length", spec.targets.size, spec.targetRes.size)
+            spec.targets.forEachIndexed { idx, t -> checkText("${spec.id}.target[$idx]", t, spec.targetRes[idx]) }
+            when (val type = spec.type) {
+                is SettingType.Choice ->
+                    type.options.forEach { opt ->
+                        checkText("${spec.id}.opt.${opt.key}", opt.label, opt.labelRes)
+                        opt.detail?.let { checkText("${spec.id}.opt.${opt.key}.detail", it, opt.detailRes) }
+                    }
+                is SettingType.Text -> checkText("${spec.id}.placeholder", type.placeholder, type.placeholderRes)
+                SettingType.Toggle -> Unit
+            }
+        }
+    }
+
+    @Test
+    fun `sdk string resources have full EN and zh-rCN key parity`() {
+        val cjk = Regex("[\\u4e00-\\u9fff]")
+        val defaultFile = File("src/main/res/values/strings.xml")
+        val zhFile = File("src/main/res/values-zh-rCN/strings.xml")
+        assertTrue(defaultFile.path, defaultFile.isFile)
+        assertTrue(zhFile.path, zhFile.isFile)
+
+        val defaultEntries = parseStringsXml(defaultFile)
+        val zhEntries = parseStringsXml(zhFile)
+
+        val translatableDefault = defaultEntries.filterValues { it.translatable }.keys
+        assertEquals("zh-rCN keys must match translatable EN keys", translatableDefault, zhEntries.keys)
+        for ((key, entry) in defaultEntries) {
+            assertTrue("EN $key blank", entry.text.isNotBlank())
+            if (entry.translatable) assertFalse("EN $key contains CJK: ${entry.text}", cjk.containsMatchIn(entry.text))
+        }
+        for ((key, entry) in zhEntries) {
+            assertTrue("zh-rCN $key blank", entry.text.isNotBlank())
+        }
+
+        val defaultPlurals = parsePluralsXml(defaultFile)
+        val zhPlurals = parsePluralsXml(zhFile)
+        assertEquals("zh-rCN <plurals> keys must match EN keys", defaultPlurals.keys, zhPlurals.keys)
+        defaultPlurals.forEach { (k, items) ->
+            assertTrue("EN plurals $k empty", items.isNotEmpty())
+            items.forEach { assertFalse("EN plurals $k contains CJK: $it", cjk.containsMatchIn(it)) }
+        }
+        zhPlurals.forEach { (k, items) -> assertTrue("zh-rCN plurals $k empty", items.isNotEmpty()) }
+    }
+
+    private fun parsePluralsXml(file: File): Map<String, List<String>> {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = doc.getElementsByTagName("plurals")
+        val map = LinkedHashMap<String, List<String>>()
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as Element
+            val items = el.getElementsByTagName("item")
+            map[el.getAttribute("name")] = (0 until items.length).map { items.item(it).textContent }
+        }
+        return map
+    }
+
+    private data class XmlString(val text: String, val translatable: Boolean)
+
+    private fun parseStringsXml(file: File): Map<String, XmlString> {
+        val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+        val nodes = doc.getElementsByTagName("string")
+        val map = LinkedHashMap<String, XmlString>()
+        for (i in 0 until nodes.length) {
+            val el = nodes.item(i) as Element
+            val name = el.getAttribute("name")
+            val translatable = el.getAttribute("translatable") != "false"
+            map[name] = XmlString(el.textContent, translatable)
+        }
+        return map
     }
 }

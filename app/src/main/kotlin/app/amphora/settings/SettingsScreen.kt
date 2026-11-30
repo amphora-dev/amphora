@@ -33,11 +33,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
+import app.amphora.R
 import app.amphora.sdk.settings.Availability
 import app.amphora.sdk.settings.ResolvedSetting
 import app.amphora.sdk.settings.SettingGroup
@@ -67,40 +71,89 @@ fun SettingsScreen(gameId: String?, onBack: (() -> Unit)?) {
     var confirmReset by rememberSaveable { mutableStateOf<String?>(null) }
 
     when (val state = ui) {
-        SettingsUi.Loading -> Screen(title = if (gameId == null) "设置" else " ", onBack = onBack) {}
+        SettingsUi.Loading -> Screen(
+            title = if (gameId ==
+                null
+            ) {
+                stringResource(R.string.settings_title)
+            } else {
+                " "
+            },
+            onBack = onBack,
+        ) {}
         SettingsUi.GameMissing ->
-            Screen(title = "游戏设置", overline = "Game settings", onBack = onBack) {
+            Screen(
+                title = stringResource(R.string.settings_game_title),
+                overline = stringResource(R.string.settings_overline_game),
+                onBack = onBack,
+            ) {
                 item {
-                    Panel(Modifier.fillMaxWidth()) { EmptyState(Icons.Outlined.ErrorOutline, "这个游戏不在游戏库里了") }
+                    Panel(Modifier.fillMaxWidth()) {
+                        EmptyState(Icons.Outlined.ErrorOutline, stringResource(R.string.game_missing_title))
+                    }
                 }
             }
         is SettingsUi.Ready -> {
             val game = (state.context as? SettingsContext.ForGame)?.game
             Screen(
-                title = game?.title ?: "设置",
-                overline = if (game != null) "Game settings" else "Settings · 全局",
-                subtitle = if (game != null) "只对这个游戏生效；没改的跟随全局设置。" else "所有游戏的默认值，单个游戏可以在它的设置里覆盖。",
+                title = game?.title ?: stringResource(R.string.settings_title),
+                overline = stringResource(
+                    if (game !=
+                        null
+                    ) {
+                        R.string.settings_overline_game
+                    } else {
+                        R.string.settings_overline_global
+                    },
+                ),
+                subtitle = stringResource(
+                    if (game !=
+                        null
+                    ) {
+                        R.string.settings_subtitle_game
+                    } else {
+                        R.string.settings_subtitle_global
+                    },
+                ),
                 onBack = onBack,
                 actions = {
-                    if (state.setHere > 0) IconAction(Icons.Outlined.RestartAlt, "全部恢复", { confirmReset = ALL })
+                    if (state.setHere > 0) {
+                        IconAction(Icons.Outlined.RestartAlt, stringResource(R.string.settings_reset_all_desc), {
+                            confirmReset =
+                                ALL
+                        })
+                    }
                 },
-            ) { _ ->
-                item(key = "level") { LevelBar(state, model::setLevel) }
+            ) { layout ->
+                val panelMod = if (layout.wide) {
+                    Modifier.widthIn(
+                        max = 820.dp,
+                    ).fillMaxWidth()
+                } else {
+                    Modifier.fillMaxWidth()
+                }
+                item(key = "level") {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        LevelBar(state, model::setLevel, panelMod)
+                    }
+                }
                 state.groups.forEach { group ->
                     if (group.items.isEmpty() && group.hidden == 0) return@forEach
                     item(key = "group:${group.group.name}", contentType = "group") {
-                        GroupPanel(
-                            group = group,
-                            context = state.context,
-                            level = state.level,
-                            onOpen = { editing = it },
-                            onToggle = { id, on ->
-                                model.set(id, if (on) SettingType.Toggle.ON else SettingType.Toggle.OFF)
-                            },
-                            onReset = { confirmReset = group.group.name },
-                            onShowMore = { model.setLevel(nextLevel(state.level)) },
-                            modifier = Modifier.animateItem(),
-                        )
+                        Box(Modifier.fillMaxWidth().animateItem(), contentAlignment = Alignment.TopCenter) {
+                            GroupPanel(
+                                group = group,
+                                context = state.context,
+                                level = state.level,
+                                onOpen = { editing = it },
+                                onToggle = { id, on ->
+                                    model.set(id, if (on) SettingType.Toggle.ON else SettingType.Toggle.OFF)
+                                },
+                                onReset = { confirmReset = group.group.name },
+                                onShowMore = { model.setLevel(nextLevel(state.level)) },
+                                modifier = panelMod,
+                            )
+                        }
                     }
                 }
             }
@@ -119,15 +172,22 @@ fun SettingsScreen(gameId: String?, onBack: (() -> Unit)?) {
             confirmReset?.let { which ->
                 val group = SettingGroup.entries.firstOrNull { it.name == which }
                 ConfirmDialog(
-                    title = if (group == null) "全部恢复？" else "恢复「${group.title}」？",
-                    message =
-                    when {
-                        game != null && group == null -> "清掉为这个游戏改过的所有设置，全部跟随全局。"
-                        game != null -> "清掉这一组里为这个游戏改过的设置，跟随全局。"
-                        group == null -> "所有全局设置回到配方默认值。单个游戏的设置不受影响。"
-                        else -> "这一组的全局设置回到配方默认值。"
+                    title =
+                    if (group == null) {
+                        stringResource(R.string.settings_reset_all_title)
+                    } else {
+                        stringResource(R.string.settings_reset_group_title, stringResource(group.titleRes))
                     },
-                    confirmLabel = "恢复",
+                    message =
+                    stringResource(
+                        when {
+                            game != null && group == null -> R.string.settings_reset_game_all
+                            game != null -> R.string.settings_reset_game_group
+                            group == null -> R.string.settings_reset_global_all
+                            else -> R.string.settings_reset_global_group
+                        },
+                    ),
+                    confirmLabel = stringResource(R.string.btn_reset),
                     onConfirm = { model.reset(group) },
                     onDismiss = { confirmReset = null },
                 )
@@ -141,21 +201,30 @@ private const val ALL = "*"
 private fun nextLevel(level: SettingLevel): SettingLevel = SettingLevel.entries.getOrElse(level.ordinal + 1) { level }
 
 @Composable
-private fun LevelBar(state: SettingsUi.Ready, onLevel: (SettingLevel) -> Unit) {
+private fun LevelBar(state: SettingsUi.Ready, onLevel: (SettingLevel) -> Unit, modifier: Modifier = Modifier) {
     val colors = Amphora.colors
+    val levelLabels = SettingLevel.entries.associateWith { stringResource(it.labelRes) }
     FlowRow(
-        Modifier.fillMaxWidth(),
+        modifier,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Segmented(SettingLevel.entries, state.level, onLevel, label = { it.label })
+        Segmented(SettingLevel.entries, state.level, onLevel, label = { levelLabels.getValue(it) })
         Row(Modifier.align(Alignment.CenterVertically), verticalAlignment = Alignment.CenterVertically) {
-            Text("显示 ${state.shown} 项", style = Amphora.type.monoSmall, color = colors.textFaint)
+            Text(
+                stringResource(R.string.settings_showing, state.shown),
+                style = Amphora.type.monoSmall,
+                color = colors.textFaint,
+            )
             if (state.setHere > 0) {
                 Spacer(Modifier.width(10.dp))
                 Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
                 Spacer(Modifier.width(6.dp))
-                Text("已改 ${state.setHere}", style = Amphora.type.monoSmall, color = colors.accent)
+                Text(
+                    stringResource(R.string.settings_modified, state.setHere),
+                    style = Amphora.type.monoSmall,
+                    color = colors.accent,
+                )
             }
         }
     }
@@ -178,18 +247,28 @@ private fun GroupPanel(
         contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 16.dp, bottom = 6.dp),
     ) {
         Column(Modifier.padding(horizontal = 12.dp)) {
-            SectionHeader(group.group.title, tag = group.group.tag) {
+            SectionHeader(stringResource(group.group.titleRes), tag = group.group.tag) {
                 if (group.setHere > 0) {
-                    Tag("已改 ${group.setHere}", tone = Tone.Accent)
-                    IconAction(Icons.Outlined.RestartAlt, "恢复本组", onReset)
+                    Tag(stringResource(R.string.settings_modified, group.setHere), tone = Tone.Accent)
+                    IconAction(Icons.Outlined.RestartAlt, stringResource(R.string.settings_reset_group_desc), onReset)
                 }
             }
-            Text(group.group.summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            Text(
+                stringResource(group.group.summaryRes),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+            )
         }
         Spacer(Modifier.height(8.dp))
         group.items.forEachIndexed { index, item ->
             if (index > 0) Hairline(Modifier.padding(horizontal = 12.dp))
-            SettingRow(item, context, onOpen = { onOpen(item.spec.id) }, onToggle = { onToggle(item.spec.id, it) })
+            SettingRow(
+                item = item,
+                context = context,
+                showId = level != SettingLevel.Basic,
+                onOpen = { onOpen(item.spec.id) },
+                onToggle = { onToggle(item.spec.id, it) },
+            )
         }
         if (group.hidden > 0) {
             Hairline(Modifier.padding(horizontal = 12.dp))
@@ -204,7 +283,12 @@ private fun GroupPanel(
                 Icon(Icons.Outlined.UnfoldMore, null, tint = colors.textFaint, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "另有 ${group.hidden} 项${nextLevel(level).label}设置",
+                    pluralStringResource(
+                        R.plurals.settings_more_hidden,
+                        group.hidden,
+                        group.hidden,
+                        stringResource(nextLevel(level).labelRes),
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.textMuted,
                 )
@@ -217,18 +301,22 @@ private fun GroupPanel(
 private fun SettingRow(
     item: ResolvedSetting,
     context: SettingsContext,
+    showId: Boolean,
     onOpen: () -> Unit,
     onToggle: (Boolean) -> Unit,
 ) {
     val colors = Amphora.colors
+    val androidContext = LocalContext.current
     val spec = item.spec
     val setHere = context.setHere(item)
     val available = item.availability == Availability.Available
+    val title = spec.doc.title(androidContext)
+    val editDesc = stringResource(R.string.settings_edit_desc, title)
     Row(
         Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .clickable(onClickLabel = "编辑${spec.doc.title}", onClick = onOpen)
+            .clickable(onClickLabel = editDesc, onClick = onOpen)
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -239,7 +327,7 @@ private fun SettingRow(
                     Spacer(Modifier.width(8.dp))
                 }
                 Text(
-                    spec.doc.title,
+                    title,
                     style = MaterialTheme.typography.bodyLarge,
                     color = if (available) colors.text else colors.textMuted,
                     maxLines = 1,
@@ -252,32 +340,43 @@ private fun SettingRow(
                 }
             }
             Text(
-                spec.doc.summary,
+                spec.doc.summary(androidContext),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.height(4.dp))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(spec.id, style = Amphora.type.monoSmall, color = colors.textFaint)
-                when (val a = item.availability) {
-                    is Availability.NeedsComponent -> Tag(
-                        "需要 ${a.component.label} · ${a.component.milestone}",
-                        tone = Tone.Warn,
-                    )
-                    is Availability.Planned -> Tag("计划中", tone = Tone.Info)
-                    Availability.Available -> Unit
+            val hasMetaTags = showId || item.availability != Availability.Available || item.invalid.isNotEmpty()
+            if (hasMetaTags) {
+                Spacer(Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (showId) {
+                        Text(spec.id, style = Amphora.type.monoSmall, color = colors.textFaint)
+                    }
+                    when (val a = item.availability) {
+                        is Availability.NeedsComponent -> Tag(
+                            stringResource(
+                                R.string.tag_needs_component,
+                                stringResource(a.component.labelRes),
+                                a.component.milestone,
+                            ),
+                            tone = Tone.Warn,
+                        )
+                        is Availability.Planned -> Tag(stringResource(R.string.tag_planned), tone = Tone.Info)
+                        Availability.Available -> Unit
+                    }
+                    if (item.invalid.isNotEmpty()) {
+                        Tag(stringResource(R.string.settings_tag_invalid), tone = Tone.Danger)
+                    }
                 }
-                if (item.invalid.isNotEmpty()) Tag("有无效值", tone = Tone.Danger)
             }
             if (item.fixOverridesGlobal) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "内置修正覆盖了你的全局值：${item.fix?.reason.orEmpty()}",
+                    stringResource(R.string.settings_fix_overrides_global, item.fix?.reason.orEmpty()),
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.warn,
                 )
@@ -315,8 +414,14 @@ private fun SettingRow(
 private fun SourceTag(item: ResolvedSetting, context: SettingsContext) {
     when (item.source) {
         ValueSource.Default -> Unit
-        ValueSource.Global -> if (context is SettingsContext.ForGame) Tag("全局", tone = Tone.Info)
-        is ValueSource.Fix -> Tag("修正", tone = Tone.Warn)
-        ValueSource.Game -> Tag("本游戏", tone = Tone.Accent)
+        ValueSource.Global ->
+            if (context is SettingsContext.ForGame) {
+                Tag(
+                    stringResource(R.string.settings_source_global),
+                    tone = Tone.Info,
+                )
+            }
+        is ValueSource.Fix -> Tag(stringResource(R.string.settings_source_fix), tone = Tone.Warn)
+        ValueSource.Game -> Tag(stringResource(R.string.settings_source_game), tone = Tone.Accent)
     }
 }

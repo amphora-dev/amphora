@@ -1,8 +1,13 @@
 package app.amphora.ui.format
 
+import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 
 class FormatsTest {
     @Test
@@ -29,9 +34,9 @@ class FormatsTest {
     fun `eta is coarse and unknown without a rate`() {
         assertNull(Formats.eta(1000, 0))
         assertNull(Formats.eta(-1, 10))
-        assertEquals("不到 1 分钟", Formats.eta(30, 1))
-        assertEquals("约 10 分钟", Formats.eta(600, 1))
-        assertEquals("约 2.0 小时", Formats.eta(7200, 1))
+        assertEquals("< 1 min", Formats.eta(30, 1))
+        assertEquals("~10 min", Formats.eta(600, 1))
+        assertEquals("~2.0 hr", Formats.eta(7200, 1))
     }
 
     @Test
@@ -44,11 +49,11 @@ class FormatsTest {
     @Test
     fun `ago picks the largest whole unit`() {
         val now = 1_000_000_000_000L
-        assertEquals("刚刚", Formats.ago(now - 30_000, now))
-        assertEquals("5 分钟前", Formats.ago(now - 5 * 60_000, now))
-        assertEquals("3 小时前", Formats.ago(now - 3 * 3_600_000, now))
-        assertEquals("2 天前", Formats.ago(now - 2 * 86_400_000L, now))
-        assertEquals("2 个月前", Formats.ago(now - 65 * 86_400_000L, now))
+        assertEquals("just now", Formats.ago(now - 30_000, now))
+        assertEquals("5m ago", Formats.ago(now - 5 * 60_000, now))
+        assertEquals("3h ago", Formats.ago(now - 3 * 3_600_000, now))
+        assertEquals("2d ago", Formats.ago(now - 2 * 86_400_000L, now))
+        assertEquals("2mo ago", Formats.ago(now - 65 * 86_400_000L, now))
     }
 
     @Test
@@ -58,5 +63,34 @@ class FormatsTest {
             Formats.shortHash("8ffff4c893607e46be608bc072c055112000eb8018fa84cf6bdadc3d4087a6ff"),
         )
         assertEquals("abc", Formats.shortHash("abc"))
+    }
+
+    @Test
+    fun `ui string resources have full EN and zh-rCN key parity`() {
+        val cjk = Regex("[\\u4e00-\\u9fff]")
+        val defaultFile = File("src/main/res/values/strings.xml")
+        val zhFile = File("src/main/res/values-zh-rCN/strings.xml")
+        assertTrue(defaultFile.path, defaultFile.isFile)
+        assertTrue(zhFile.path, zhFile.isFile)
+
+        fun parse(file: File): Map<String, String> {
+            val doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            val nodes = doc.getElementsByTagName("string")
+            return buildMap {
+                for (i in 0 until nodes.length) {
+                    val el = nodes.item(i) as Element
+                    put(el.getAttribute("name"), el.textContent)
+                }
+            }
+        }
+
+        val en = parse(defaultFile)
+        val zh = parse(zhFile)
+        assertEquals("zh-rCN keys must match EN keys", en.keys, zh.keys)
+        en.forEach { (k, v) ->
+            assertTrue("EN $k blank", v.isNotBlank())
+            assertFalse("EN $k contains CJK: $v", cjk.containsMatchIn(v))
+        }
+        zh.forEach { (k, v) -> assertTrue("zh-rCN $k blank", v.isNotBlank()) }
     }
 }

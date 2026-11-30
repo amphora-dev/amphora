@@ -1,5 +1,7 @@
 package app.amphora.sdk.session
 
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import app.amphora.sdk.library.BuiltinTool
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.settings.EffectiveConfig
@@ -20,27 +22,28 @@ public sealed interface LaunchTarget {
 }
 
 @Serializable
-public enum class SessionPhase(public val label: String) {
+public enum class SessionPhase(public val label: String, @get:StringRes public val labelRes: Int) {
     /** The session process is up; Wine has not shown its desktop yet. */
-    Starting("启动中"),
-    Running("运行中"),
-    Ending("正在结束"),
+    Starting("Starting", R.string.amphora_session_phase_starting),
+    Running("Running", R.string.amphora_session_phase_running),
+    Ending("Ending", R.string.amphora_session_phase_ending),
 }
 
 /** What a launch is doing before the session process takes over. */
 public enum class LaunchStep(
     public val label: String,
+    @get:StringRes public val labelRes: Int,
     /** Takes long enough to be worth explaining. */
     public val slow: Boolean = false,
 ) {
-    Planning("准备启动"),
+    Planning("Preparing launch", R.string.amphora_launch_step_planning),
 
     /** Wine initializes the template prefix: once per installed runtime. */
-    Template("初始化 Windows 环境", slow = true),
+    Template("Initializing Windows environment", R.string.amphora_launch_step_template, slow = true),
 
     /** A prefix is made from the template. */
-    Prefix("建立前缀"),
-    Starting("启动会话"),
+    Prefix("Creating prefix", R.string.amphora_launch_step_prefix),
+    Starting("Starting session", R.string.amphora_launch_step_starting),
 }
 
 /** Where sessions are. There is at most one: Wine's driver binds one socket per device. */

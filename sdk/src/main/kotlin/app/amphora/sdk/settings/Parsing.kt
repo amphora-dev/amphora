@@ -1,5 +1,7 @@
 package app.amphora.sdk.settings
 
+import app.amphora.sdk.R
+
 /** Width and height of a Wine desktop. */
 public data class Resolution(val width: Int, val height: Int) {
     override fun toString(): String = "${width}x$height"
@@ -31,8 +33,15 @@ public data class Resolution(val width: Int, val height: Int) {
     }
 }
 
-internal fun checkResolution(value: String): String? =
-    if (value.isEmpty() || Resolution.parse(value) != null) null else "格式如 1280x800；宽 640–3840 且为 8 的倍数，高 360–2160"
+internal fun checkResolution(value: String): TextValidationError? =
+    if (value.isEmpty() || Resolution.parse(value) != null) {
+        null
+    } else {
+        TextValidationError(
+            R.string.amphora_val_resolution,
+            "Use WxH (e.g. 1280x800); width 640–3840 (multiple of 8), height 360–2160",
+        )
+    }
 
 private val dllName = Regex("""[A-Za-z0-9_.\-*]+""")
 private val dllModes = setOf("", "n", "b", "n,b", "b,n")
@@ -58,12 +67,13 @@ internal fun parseDllOverridesOrNull(text: String): List<Pair<String, String>>? 
 
 internal fun parseDllOverrides(text: String): List<Pair<String, String>> = parseDllOverridesOrNull(text).orEmpty()
 
-internal fun checkDllOverrides(value: String): String? = if (parseDllOverridesOrNull(value) !=
-    null
-) {
+internal fun checkDllOverrides(value: String): TextValidationError? = if (parseDllOverridesOrNull(value) != null) {
     null
 } else {
-    "格式如 d3dx9_43=n,b;xinput1_3=b；模式只能是 n、b、n,b、b,n 或留空"
+    TextValidationError(
+        R.string.amphora_val_dll_overrides,
+        "Use format like d3dx9_43=n,b;xinput1_3=b (modes: n, b, n,b, b,n, or empty)",
+    )
 }
 
 /** Splits a command line: whitespace separates, single or double quotes group. Null on unbalanced quotes. */
@@ -115,10 +125,11 @@ internal fun parseEnvOrNull(text: String): List<Pair<String, String>>? {
 
 internal fun parseEnv(text: String): List<Pair<String, String>> = parseEnvOrNull(text).orEmpty()
 
-internal fun checkEnv(value: String): String? = if (parseEnvOrNull(value) !=
-    null
-) {
+internal fun checkEnv(value: String): TextValidationError? = if (parseEnvOrNull(value) != null) {
     null
 } else {
-    "每行一个 NAME=value，名字只能有字母、数字和下划线"
+    TextValidationError(
+        R.string.amphora_val_env,
+        "One NAME=value per line; names may contain letters, digits, and underscores",
+    )
 }

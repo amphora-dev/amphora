@@ -78,7 +78,7 @@ public fun SectionHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            if (tag != null) {
+            if (tag != null && !tag.equals(title, ignoreCase = true)) {
                 Text(tag.uppercase(), style = Amphora.type.overline, color = colors.textFaint)
                 Spacer(Modifier.height(2.dp))
             }

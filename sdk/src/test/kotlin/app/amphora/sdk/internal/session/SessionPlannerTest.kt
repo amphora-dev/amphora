@@ -26,6 +26,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -43,14 +44,22 @@ class SessionPlannerTest {
     private lateinit var settings: SettingsRepository
     private lateinit var runtime: InstalledRuntime
     private lateinit var gameDir: File
+    private lateinit var savedLocale: Locale
 
     @Before
     fun setUp() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
         paths = AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null)
         store = SettingsStore(paths, EmptyCoroutineContext)
         settings = SettingsRepository(store, recipe())
         runtime = InstalledRuntime(manifest(), paths.runtime(RUNTIME))
         gameDir = temp.newFolder("Games", "Hollow Knight")
+    }
+
+    @After
+    fun tearDown() {
+        Locale.setDefault(savedLocale)
     }
 
     @Test
@@ -192,7 +201,8 @@ class SessionPlannerTest {
         assertEquals("$stamp-hollow-knight-silksong", id(LaunchTarget.Play(punctuated)))
         val long = game(title = "The Elder Scrolls V Skyrim Special Edition")
         assertEquals("at most 24 characters", "$stamp-the-elder-scrolls-v-skyr", id(LaunchTarget.Play(long)))
-        assertEquals("a title without ASCII letters", stamp, id(LaunchTarget.Tool(BuiltinTool.Notepad)))
+        assertEquals("$stamp-notepad", id(LaunchTarget.Tool(BuiltinTool.Notepad)))
+        assertEquals("a title without ASCII letters", stamp, id(LaunchTarget.Play(game(title = "记事本"))))
     }
 
     @Test
@@ -210,7 +220,7 @@ class SessionPlannerTest {
         val missing = game(exe = File(gameDir, "Gone.exe"), arch = PeArch.Arm64)
         val plan = planner().plan(LaunchTarget.Play(missing), runtime, NOW)
         val path = File(gameDir, "Gone.exe").path
-        assertEquals(listOf("找不到 $path（文件被移动，或没有存储权限）"), plan.warnings)
+        assertEquals(listOf("File not found: $path (moved, or missing storage permission)"), plan.warnings)
         assertEquals("""D:\Gone.exe""", plan.spec.command.single())
     }
 
@@ -219,8 +229,8 @@ class SessionPlannerTest {
         suspend fun warnings(arch: PeArch, recipe: Recipe = recipe()) =
             planner(recipe).plan(LaunchTarget.Play(game(arch = arch)), runtime, NOW).warnings
 
-        assertEquals(listOf("x86 程序需要 FEX（M2），当前配方还没有"), warnings(PeArch.X86))
-        assertEquals(listOf("x64 程序需要 FEX（M2），当前配方还没有"), warnings(PeArch.X64))
+        assertEquals(listOf("x86 binaries require FEX (M2), not included in this recipe"), warnings(PeArch.X86))
+        assertEquals(listOf("x64 binaries require FEX (M2), not included in this recipe"), warnings(PeArch.X64))
         assertEquals(emptyList<String>(), warnings(PeArch.Arm64))
         assertEquals(emptyList<String>(), warnings(PeArch.Arm64ec))
         assertEquals(emptyList<String>(), warnings(PeArch.X64, recipe(Component.Wine, Component.Fex)))
@@ -264,6 +274,41 @@ class SessionPlannerTest {
         assertNull(plain["VKD3D_SHADER_CACHE_PATH"])
         assertNull(plain["DXVK_SHADER_CACHE_PATH"])
         assertNull(plain["WINEDLLOVERRIDES"])
+    }
+
+    @Test
+    fun `dxvk conf settings emit DXVK_CONFIG_FILE and write amphora-dxvk conf`() = runTest {
+        val dxvkRecipe = recipe(Component.Wine, Component.Dxvk)
+        val dxvkSettings = SettingsRepository(store, dxvkRecipe)
+        val dxvkPlanner = SessionPlanner(
+            paths,
+            dxvkRecipe,
+            PrefixStore(paths, dxvkRecipe, EmptyCoroutineContext),
+            dxvkSettings,
+        ) { SCREEN }
+        val game = game(prefixId = "g1")
+
+        // Defaults emit nothing
+        val defaultPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
+        assertNull(defaultPlan.spec.env["DXVK_CONFIG_FILE"])
+        assertNull(defaultPlan.dxvkConfigFile)
+
+        // Setting overrides emits DXVK_CONFIG_FILE pointing to prefix amphora-dxvk.conf
+        dxvkSettings.setGame(game, "d3d.anisotropy", "16")
+        dxvkSettings.setGame(game, "d3d.vendor", "amd")
+        val plan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
+        val expectedFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
+        val expectedDos = "Z:" + expectedFile.absolutePath.replace('/', '\\')
+        assertEquals(expectedDos, plan.spec.env["DXVK_CONFIG_FILE"])
+        assertEquals(expectedFile, plan.dxvkConfigFile)
+
+        dxvkPlanner.writeDxvkConfig(plan)
+        assertTrue(expectedFile.isFile)
+        val written = expectedFile.readText()
+        assertTrue(written.contains("d3d9.samplerAnisotropy = 16"))
+        assertTrue(written.contains("d3d11.samplerAnisotropy = 16"))
+        assertTrue(written.contains("dxgi.customVendorId = 1002"))
+        assertTrue(written.contains("d3d9.customVendorId = 1002"))
     }
 
     /** A planner over the same stored settings as [settings], for [recipe]. */

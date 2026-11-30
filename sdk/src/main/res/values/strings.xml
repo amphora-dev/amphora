@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Session Overlay, Host & Foreground Service -->
+    <string name="amphora_session_failed">Session failed</string>
+    <string name="amphora_session_starting">Starting session</string>
+    <string name="amphora_stage_driver">Loading Wine driver</string>
+    <string name="amphora_stage_launch">Starting Wine</string>
+    <string name="amphora_stage_desktop">Waiting for desktop</string>
+    <string name="amphora_stage_running">Running</string>
+    <string name="amphora_stage_ending">Ending</string>
+    <string name="amphora_stage_failed">Launch failed</string>
+    <string name="amphora_btn_close">Close</string>
+    <string name="amphora_btn_cancel">Cancel</string>
+    <string name="amphora_log_tail">Log · tail</string>
+    <string name="amphora_log_waiting">Waiting for output…</string>
+    <string name="amphora_session_ending">Ending session</string>
+    <string name="amphora_session_ending_detail">Closing Wine session…</string>
+    <string name="amphora_session_label">Session</string>
+    <string name="amphora_pill_running">Running</string>
+    <string name="amphora_kv_scaling">Scaling</string>
+    <string name="amphora_menu_hud">Performance HUD</string>
+    <string name="amphora_menu_touch">Touch Mode</string>
+    <string name="amphora_menu_virtual_gamepad">Virtual Controller</string>
+    <string name="amphora_menu_controllers_none">No physical controllers</string>
+    <plurals name="amphora_menu_controllers_connected">
+        <item quantity="one">%1$d physical controller</item>
+        <item quantity="other">%1$d physical controllers</item>
+    </plurals>
+    <string name="amphora_hud_menu_hint">Swipe back for session menu</string>
+    <string name="amphora_touch_direct_short">Direct</string>
+    <string name="amphora_btn_resume">Resume</string>
+    <string name="amphora_btn_keyboard">Keyboard</string>
+    <string name="amphora_btn_end_session">End Session</string>
+    <string name="amphora_menu_back_hint">Use the Back gesture to toggle this menu</string>
+    <string name="amphora_scale_fit">Fit</string>
+    <string name="amphora_scale_stretch">Stretch</string>
+    <string name="amphora_scale_integer">Integer</string>
+    <string name="amphora_err_lock_session">Failed to lock session state: %1$s</string>
+    <string name="amphora_err_load_driver">Failed to load Wine driver: %1$s</string>
+    <string name="amphora_err_start_wine">Failed to start Wine: %1$s</string>
+    <string name="amphora_err_wine_exited_early">Wine exited (code %1$d) before showing a desktop. Check the log for details.</string>
+    <string name="amphora_notif_channel_name">Active session</string>
+    <string name="amphora_notif_channel_desc">Keeps the running game session alive when switching apps</string>
+    <string name="amphora_notif_session_running">Session running</string>
+
+    <!-- Components, Phases, Steps, Tools -->
+    <string name="amphora_component_wine" translatable="false">Wine</string>
+    <string name="amphora_component_fex" translatable="false">FEX</string>
+    <string name="amphora_component_dxvk" translatable="false">DXVK</string>
+    <string name="amphora_component_vkd3d" translatable="false">vkd3d-proton</string>
+    <string name="amphora_component_mesa">Mesa (Turnip / Zink)</string>
+    <string name="amphora_component_audio">Audio</string>
+
+    <string name="amphora_phase_downloading">Downloading</string>
+    <string name="amphora_phase_verifying">Verifying</string>
+    <string name="amphora_phase_extracting">Extracting</string>
+    <string name="amphora_phase_finalizing">Finalizing</string>
+
+    <string name="amphora_session_phase_starting">Starting</string>
+    <string name="amphora_session_phase_running">Running</string>
+    <string name="amphora_session_phase_ending">Ending</string>
+
+    <string name="amphora_launch_step_planning">Preparing launch</string>
+    <string name="amphora_launch_step_template">Initializing Windows environment</string>
+    <string name="amphora_launch_step_prefix">Creating prefix</string>
+    <string name="amphora_launch_step_starting">Starting session</string>
+
+    <string name="amphora_tool_console_title">Command Prompt</string>
+    <string name="amphora_tool_console_detail">cmd in the Wine console</string>
+    <string name="amphora_tool_notepad_title">Notepad</string>
+    <string name="amphora_tool_notepad_detail">Minimal GDI window</string>
+    <string name="amphora_tool_explorer_title">File Explorer</string>
+    <string name="amphora_tool_explorer_detail">Browse prefix and mapped drives</string>
+    <string name="amphora_tool_regedit_title">Registry Editor</string>
+    <string name="amphora_tool_regedit_detail">Inspect and edit prefix registry</string>
+    <string name="amphora_tool_winecfg_title">Wine Configuration</string>
+    <string name="amphora_tool_winecfg_detail" translatable="false">winecfg</string>
+    <string name="amphora_tool_taskmgr_title">Task Manager</string>
+    <string name="amphora_tool_taskmgr_detail">Inspect processes and CPU usage</string>
+    <string name="amphora_tool_control_title">Control Panel</string>
+    <string name="amphora_tool_control_detail">Game controllers and system applets</string>
+    <string name="amphora_tool_minesweeper_title">Minesweeper</string>
+    <string name="amphora_tool_minesweeper_detail">winemine — quick mouse test</string>
+
+    <!-- Device Support & Diagnostics -->
+    <string name="amphora_device_need_arm64">Requires 64-bit ARM (arm64-v8a)</string>
+    <string name="amphora_device_need_adreno">Requires a Qualcomm Adreno GPU</string>
+    <string name="amphora_device_need_adreno_detected">Requires a Qualcomm Adreno GPU (detected: %1$s)</string>
+    <string name="amphora_device_adreno_7xx_untested">Adreno 7xx is supported in principle, but not yet device-verified</string>
+    <string name="amphora_device_adreno_unsupported">Adreno %1$d is unsupported (requires Adreno 7xx or 8xx)</string>
+
+    <!-- Runtime, Prefix, Library & Session Diagnostics -->
+    <string name="amphora_err_runtime_integrity">Checksum mismatch: expected %1$s…, got %2$s…</string>
+    <string name="amphora_err_runtime_storage">Insufficient storage space</string>
+    <string name="amphora_err_runtime_busy_uninstall">Cannot uninstall runtime while a session is running</string>
+    <string name="amphora_verify_not_installed">Runtime is not installed</string>
+    <string name="amphora_verify_file_mismatch">File count mismatch: found %1$d, expected %2$d</string>
+    <string name="amphora_verify_size_mismatch">Total size mismatch: found %1$d B, expected %2$d B</string>
+    <plurals name="amphora_verify_ok">
+        <item quantity="one">%1$d file verified, size matches</item>
+        <item quantity="other">%1$d files verified, size matches</item>
+    </plurals>
+    <string name="amphora_err_http_status">Server returned HTTP %1$d</string>
+    <string name="amphora_err_runtime_mismatch">Runtime package contents do not match recipe</string>
+    <string name="amphora_err_runtime_tar">Malformed runtime archive</string>
+    <string name="amphora_err_prefix_busy_reset">Cannot rebuild prefix while a session is running</string>
+    <string name="amphora_err_prefix_busy_delete">Cannot delete prefix while a session is running</string>
+    <string name="amphora_err_template_space">Failed to initialize Windows environment: insufficient storage (needs ~%1$d MiB temporary space, %2$d MiB available)</string>
+    <string name="amphora_err_template_failed">Failed to initialize Windows environment: %1$s</string>
+    <string name="amphora_err_runtime_missing_dll">Missing %1$s in runtime</string>
+    <string name="amphora_err_wineboot_exit">wineboot exited with code %1$d</string>
+    <string name="amphora_err_wineboot_no_reg">wineboot did not create the registry</string>
+    <string name="amphora_err_process_timeout">%1$s timed out after %2$ds</string>
+    <string name="amphora_err_file_unreadable">File not found or unreadable</string>
+    <string name="amphora_err_root_mismatch">Game root directory does not contain this executable</string>
+    <string name="amphora_err_not_windows_exe">Not a valid Windows executable</string>
+    <string name="amphora_err_io">I/O error: %1$s</string>
+    <string name="amphora_err_library_busy_remove">Cannot remove game while a session is running</string>
+    <string name="amphora_err_file_not_found">File not found: %1$s</string>
+    <string name="amphora_err_session_already_starting">Another session is already starting</string>
+    <string name="amphora_err_runtime_removed">Runtime was removed</string>
+    <string name="amphora_warn_missing_exe">File not found: %1$s (moved, or missing storage permission)</string>
+    <string name="amphora_warn_needs_fex">%1$s binaries require FEX (%2$s), not included in this recipe</string>
+
+    <!-- Settings Metadata: Groups, Levels, Scopes, Sources, Validation -->
+    <string name="amphora_group_display_title">Display &amp; Frame Rate</string>
+    <string name="amphora_group_display_summary">Resolution, scaling, frame pacing, and performance HUD</string>
+    <string name="amphora_group_d3d_title" translatable="false">Direct3D</string>
+    <string name="amphora_group_d3d_summary">DXVK (D3D8–11) and vkd3d-proton (D3D12)</string>
+    <string name="amphora_group_gl_title" translatable="false">OpenGL</string>
+    <string name="amphora_group_gl_summary">Zink running on Turnip</string>
+    <string name="amphora_group_fex_title">x86 Translation</string>
+    <string name="amphora_group_fex_summary">FEX: TSO, Multiblock JIT, and x87 precision</string>
+    <string name="amphora_group_wine_title">Windows Environment</string>
+    <string name="amphora_group_wine_summary">AppID, Windows version, locale, DLL overrides, and escape hatches</string>
+    <string name="amphora_group_io_title">Audio &amp; Input</string>
+    <string name="amphora_group_io_summary">Audio buffering and touch controls</string>
+    <string name="amphora_group_storage_title">Storage &amp; Cache</string>
+    <string name="amphora_group_storage_summary">Shader cache, FEX code cache, and drive mappings</string>
+    <string name="amphora_group_debug_title">Debug</string>
+    <string name="amphora_group_debug_summary">Logging and driver diagnostics</string>
+
+    <string name="amphora_level_basic">Basic</string>
+    <string name="amphora_level_advanced">Advanced</string>
+    <string name="amphora_level_developer">Developer</string>
+
+    <string name="amphora_scope_global">Global</string>
+    <string name="amphora_scope_game">Per-game</string>
+    <string name="amphora_scope_both">Global / Per-game</string>
+
+    <string name="amphora_source_default">Recipe default</string>
+    <string name="amphora_source_global">Global setting</string>
+    <string name="amphora_source_fix">Built-in game fix</string>
+    <string name="amphora_source_game">Per-game override</string>
+
+    <string name="amphora_val_invalid_option">Invalid option: %1$s</string>
+    <string name="amphora_val_unavailable_option">Option not available yet: %1$s</string>
+    <string name="amphora_val_toggle">Must be on or off</string>
+    <string name="amphora_val_resolution">Use WxH (e.g. 1280x800); width 640–3840 (multiple of 8), height 360–2160</string>
+    <string name="amphora_val_dll_overrides" tools:ignore="Typos">Use format like d3dx9_43=n,b;xinput1_3=b (modes: n, b, n,b, b,n, or empty)</string>
+    <string name="amphora_val_env">One NAME=value per line; names may contain letters, digits, and underscores</string>
+    <string name="amphora_val_gl_version">Use format like 4.6</string>
+    <string name="amphora_val_steam_appid">Enter a positive integer, or none</string>
+    <string name="amphora_val_unbalanced_quotes">Unbalanced quotes</string>
+    <string name="amphora_val_no_whitespace">Must not contain whitespace</string>
+    <string name="amphora_err_unknown_setting">Unknown setting: %1$s</string>
+    <string name="amphora_err_setting_game_only">\"%1$s\" can only be set per game</string>
+    <string name="amphora_err_setting_global_only">\"%1$s\" can only be set globally</string>
+
+    <!-- Common Choice Labels -->
+    <string name="amphora_opt_auto">Auto</string>
+    <string name="amphora_opt_off">Off</string>
+    <string name="amphora_opt_custom">Custom</string>
+    <string name="amphora_opt_force">Force</string>
+    <string name="amphora_opt_force_on">Force on</string>
+
+    <!-- Settings Catalog: Display -->
+    <string name="amphora_opt_fps_screen">Follow display</string>
+    <string name="amphora_opt_fps_game">Follow game</string>
+    <string name="amphora_opt_fps_unlimited">Unlimited</string>
+    <string name="amphora_set_fps_title">Frame Rate</string>
+    <string name="amphora_set_fps_summary">Maximum frame rate rendered by the game.</string>
+    <string name="amphora_set_fps_rationale">SurfaceFlinger latches complete frames only, so tearing never occurs regardless of VSync. Following the display avoids rendering unseen frames—saving power, reducing heat, and keeping frame pacing steady. \"Unlimited\" is intended for benchmarking only; excess frames are dropped.</string>
+    <string name="amphora_set_fps_verify">FPS readout on the performance HUD.</string>
+    <string name="amphora_target_fps_swapchain">WINE_ANDROID_FRAME_RATE (swapchain present mode &amp; pacing)</string>
+    <string name="amphora_target_fps_layer">Per-layer setFrameRate</string>
+
+    <string name="amphora_opt_res_screen">Match display aspect</string>
+    <string name="amphora_opt_res_screen_detail">720p height, width matched to display aspect ratio</string>
+    <string name="amphora_set_res_title">Game Resolution</string>
+    <string name="amphora_set_res_summary">Size of the Wine virtual desktop and maximum resolution exposed to games.</string>
+    <string name="amphora_set_res_rationale">Performance varies widely across Adreno 7xx and 8xx devices, making 720p a reliable baseline. Upscaling is handled by the host compositor at zero GPU cost to the game. Raise per game on devices with extra headroom.</string>
+    <string name="amphora_set_res_verify">In-game resolution list; session menu shows the desktop dimensions.</string>
+    <string name="amphora_target_wine_desktop_modes">Wine desktop dimensions (display mode list)</string>
+
+    <string name="amphora_set_res_custom_placeholder">WxH, e.g. 1280x800</string>
+    <string name="amphora_set_res_custom_title">Custom Resolution</string>
+    <string name="amphora_set_res_custom_summary">Used when Game Resolution is set to Custom, in WxH format.</string>
+    <string name="amphora_set_res_custom_rationale">Width must be 640–3840 and a multiple of 8 (to avoid driver alignment issues); height 360–2160.</string>
+    <string name="amphora_target_wine_desktop">Wine desktop dimensions</string>
+
+    <string name="amphora_opt_scale_fit">Fit (letterbox)</string>
+    <string name="amphora_opt_scale_stretch">Stretch</string>
+    <string name="amphora_opt_scale_integer">Integer</string>
+    <string name="amphora_set_scale_title">Scaling</string>
+    <string name="amphora_set_scale_summary">How the game image is fitted to the display.</string>
+    <string name="amphora_set_scale_rationale">Fit preserves aspect ratio without distortion. Integer scaling keeps pixel-art games razor sharp with wider borders. Stretch fills the screen but distorts proportions.</string>
+    <string name="amphora_target_host_geometry">Host surface geometry</string>
+
+    <string name="amphora_opt_hud_fps">FPS</string>
+    <string name="amphora_opt_hud_detail">Detailed</string>
+    <string name="amphora_set_hud_title">Performance HUD</string>
+    <string name="amphora_set_hud_summary">Show frame rate or detailed telemetry overlaid on the game.</string>
+    <string name="amphora_set_hud_rationale">Off by default to keep the screen unobstructed. \"FPS\" counts actual presented frames on the host across all graphics APIs. \"Detailed\" adds resolution, scaling, memory, and thermals, plus DXVK HUD for D3D9–11.</string>
+    <string name="amphora_target_host_hud">Host HUD overlay</string>
+
+    <string name="amphora_set_dpi_title">Windows Scaling (DPI)</string>
+    <string name="amphora_set_dpi_summary">Logical screen DPI reported to Windows programs.</string>
+    <string name="amphora_set_dpi_rationale">Most games ignore DPI, and values other than 96 break layouts in many older apps. Let host scaling handle full-screen magnification.</string>
+    <string name="amphora_set_dpi_verify">Registry value LogPixels under HKCU\\Control Panel\\Desktop.</string>
+    <string name="amphora_target_logpixels">Registry LogPixels (written by driver)</string>
+
+    <!-- Settings Catalog: Direct3D -->
+    <string name="amphora_opt_wined3d_detail">Requires OpenGL (Zink), not built yet</string>
+    <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 Backend</string>
+    <string name="amphora_set_d3d11_summary">How Direct3D 9–11 calls are translated to Vulkan.</string>
+    <string name="amphora_set_d3d11_rationale">Proton\'s default and fastest path on Vulkan. WineD3D goes through two translation layers (OpenGL → Zink) and is kept only as a per-game fallback.</string>
+    <string name="amphora_set_d3d11_verify">DXVK HUD or the DXVK version line in session logs.</string>
+    <string name="amphora_target_dll_d3d11">DLL overrides: d3d9, d3d10core, d3d11, dxgi</string>
+
+    <string name="amphora_set_d3d8_title">D3D8 Backend</string>
+    <string name="amphora_set_d3d8_summary">Implementation used for Direct3D 8.</string>
+    <string name="amphora_set_d3d8_rationale">Under evaluation. Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while DXVK\'s native D3D8 path already passes our test suite.</string>
+    <string name="amphora_target_dll_d3d8">DLL override: d3d8</string>
+
+    <string name="amphora_opt_ddraw_builtin">Wine Built-in</string>
+    <string name="amphora_opt_ddraw_d7vk_detail">Direct to Vulkan, 32-bit only</string>
+    <string name="amphora_opt_ddraw_dxwrapper_detail">Translates to D3D9 → DXVK, 32-bit only</string>
+    <string name="amphora_opt_ddraw_cnc_detail">Classic 2D games, 32-bit only</string>
+    <string name="amphora_set_ddraw_title">DirectDraw / D3D1–7 Backend</string>
+    <string name="amphora_set_ddraw_summary">Implementation used for legacy DirectX 1–7 titles.</string>
+    <string name="amphora_set_ddraw_rationale">Under evaluation (M3). Proton uses Wine\'s built-in implementation; we will benchmark built-in vs. d7vk before finalizing options.</string>
+    <string name="amphora_target_ddraw">ddraw.dll symlink &amp; DLL override</string>
+    <string name="amphora_planned_ddraw">M3: finalized after graphics matrix testing</string>
+
+    <string name="amphora_opt_aniso_app">Application-controlled</string>
+    <string name="amphora_set_aniso_title">Anisotropic Filtering</string>
+    <string name="amphora_set_aniso_summary">Force a minimum anisotropic texture filtering level.</string>
+    <string name="amphora_set_aniso_rationale">Forcing high anisotropy increases memory bandwidth usage on mobile GPUs; enable per game when needed.</string>
+    <string name="amphora_target_dxvk_aniso">dxvk.conf: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy</string>
+
+    <string name="amphora_set_mfl_title">Max Frame Latency</string>
+    <string name="amphora_set_mfl_summary">Maximum number of frames the CPU may queue ahead of the GPU.</string>
+    <string name="amphora_set_mfl_rationale">Managed automatically by DXVK based on the swapchain. Setting 1 lowers input latency but may introduce frame drops.</string>
+    <string name="amphora_target_dxvk_mfl">dxvk.conf: dxgi.maxFrameLatency, d3d9.maxFrameLatency</string>
+
+    <string name="amphora_opt_vendor_real">Actual (Qualcomm Adreno)</string>
+    <string name="amphora_set_vendor_title">Reported GPU Vendor</string>
+    <string name="amphora_set_vendor_summary">GPU vendor identity exposed to the game.</string>
+    <string name="amphora_set_vendor_rationale">Spoofing NVIDIA triggers NVAPI/DLSS code paths and spoofing AMD triggers vendor-specific paths. Only spoof per game for titles that reject unknown vendors.</string>
+    <string name="amphora_target_dxvk_vendor">dxvk.conf: dxgi.customVendorId, d3d9.customVendorId</string>
+
+    <string name="amphora_set_vram_title">Reported VRAM</string>
+    <string name="amphora_set_vram_summary">Video memory capacity exposed to the game.</string>
+    <string name="amphora_set_vram_rationale">Under evaluation. Mobile SoCs share unified RAM; reporting too much VRAM can make games over-allocate and trigger Android\'s low-memory killer.</string>
+    <string name="amphora_target_dxvk_vram">dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory</string>
+
+    <string name="amphora_set_d3d12_fl_title">D3D12 Feature Level</string>
+    <string name="amphora_set_d3d12_fl_summary">Direct3D 12 feature level reported by vkd3d-proton.</string>
+    <string name="amphora_set_d3d12_fl_rationale">\"Auto\" leaves it unset so vkd3d-proton reports actual hardware capabilities. Lower per game only when a title misbehaves at higher levels (same as Proton).</string>
+
+    <string name="amphora_set_d3d12_sm_title">D3D12 Shader Model</string>
+    <string name="amphora_set_d3d12_sm_summary">Maximum Shader Model reported by vkd3d-proton.</string>
+    <string name="amphora_set_d3d12_sm_rationale">Determined by vkd3d-proton from driver capabilities; forcing an unsupported model may prevent games from starting.</string>
+
+    <string name="amphora_set_d3d12_rt_title">D3D12 Ray Tracing</string>
+    <string name="amphora_set_d3d12_rt_summary">Whether DirectX Raytracing (DXR) is exposed to games.</string>
+    <string name="amphora_set_d3d12_rt_rationale">vkd3d-proton checks automatically whether the driver safely supports DXR; Force bypasses that safety check.</string>
+    <string name="amphora_target_vkd3d_dxr">VKD3D_CONFIG (nodxr / dxr)</string>
+
+    <!-- Settings Catalog: OpenGL -->
+    <string name="amphora_set_gl_impl_title">OpenGL Backend</string>
+    <string name="amphora_set_gl_impl_summary">How OpenGL runs on the GPU (read-only).</string>
+    <string name="amphora_set_gl_impl_rationale">Amphora targets Adreno + Turnip exclusively; Zink on Turnip is the sole hardware-accelerated path.</string>
+    <string name="amphora_target_mesa_wgl">Mesa WGL (opengl32)</string>
+    <string name="amphora_planned_gl_zink">Pending OpenGL (Zink) build</string>
+
+    <string name="amphora_set_gl_old_title">Legacy Extension String</string>
+    <string name="amphora_set_gl_old_summary">Truncate the OpenGL extension list to pre-2003 extensions.</string>
+    <string name="amphora_set_gl_old_rationale">Enable only for old games that crash on long OpenGL extension strings (Proton\'s oldglstr).</string>
+
+    <string name="amphora_set_gl_ver_placeholder">Auto; or e.g. 4.6</string>
+    <string name="amphora_set_gl_ver_title">Reported GL Version</string>
+    <string name="amphora_set_gl_ver_summary">Override the OpenGL version reported to the game.</string>
+    <string name="amphora_set_gl_ver_rationale">Use only for games with overly strict GL version checks.</string>
+
+    <!-- Settings Catalog: FEX -->
+    <string name="amphora_set_fex_tso_title">x86 Memory Ordering (TSO)</string>
+    <string name="amphora_set_fex_tso_summary">Emulate x86 Total Store Order memory semantics on ARM.</string>
+    <string name="amphora_set_fex_tso_rationale">Matches Valve\'s default. Disabling improves speed but can cause random crashes or data races in multithreaded games; disable only for games verified safe.</string>
+
+    <string name="amphora_set_fex_mb_title">Multiblock JIT</string>
+    <string name="amphora_set_fex_mb_summary">Translate larger x86 code blocks in a single JIT pass.</string>
+    <string name="amphora_set_fex_mb_rationale">Matches Valve\'s default for higher throughput; disable per game if it causes stutters or glitches.</string>
+
+    <string name="amphora_set_fex_x87_title">x87 Reduced Precision</string>
+    <string name="amphora_set_fex_x87_summary">Evaluate 80-bit x87 floating-point operations in 64-bit precision.</string>
+    <string name="amphora_set_fex_x87_rationale">Matches Valve\'s default and is significantly faster. Installers (setup* / unins* / Inno *.tmp) automatically disable it via FEX AppOverrides; disable manually per game for apps needing exact 80-bit x87.</string>
+
+    <string name="amphora_set_fex_tso_sub_summary">Fine-grained TSO toggle for diagnostics only.</string>
+    <string name="amphora_set_fex_tso_sub_rationale">Matches Valve\'s global default.</string>
+
+    <!-- Settings Catalog: Windows -->
+    <string name="amphora_set_appid_placeholder">Auto (steam_appid.txt)</string>
+    <string name="amphora_set_appid_title">Game Identity (Steam AppID)</string>
+    <string name="amphora_set_appid_summary">Identifies the game for Wine, DXVK, and vkd3d-proton. Leave empty for auto-detection, or enter \"none\" to unset.</string>
+    <string name="amphora_set_appid_rationale">Enables SteamGameId-keyed workarounds in Wine/DXVK/vkd3d-proton and Amphora\'s built-in per-game fixes. Automatically detected when steam_appid.txt exists in the game folder.</string>
+    <string name="amphora_set_appid_verify">SteamGameId in the Effective Config panel.</string>
+
+    <string name="amphora_set_winver_title">Windows Version</string>
+    <string name="amphora_set_winver_summary">Windows version reported to the program.</string>
+    <string name="amphora_set_winver_rationale">Matches Proton\'s default; older titles occasionally require XP or 7.</string>
+    <string name="amphora_target_prefix_reg">Prefix registry</string>
+    <string name="amphora_planned_winver">Write prefix registry before launch</string>
+
+    <string name="amphora_opt_locale_ja">Japanese</string>
+    <string name="amphora_opt_locale_zh_cn">Simplified Chinese</string>
+    <string name="amphora_opt_locale_zh_tw">Traditional Chinese</string>
+    <string name="amphora_opt_locale_en">English</string>
+    <string name="amphora_set_locale_title">Windows Locale</string>
+    <string name="amphora_set_locale_summary">Sets the ANSI codepage and font fallback for legacy Windows games.</string>
+    <string name="amphora_set_locale_rationale">Fixes garbled text (mojibake) in older Japanese and Chinese games. Auto follows the system language and falls back to English. Wine\'s ntdll derives the codepage and region from LC_ALL and updates registry font links automatically.</string>
+
+    <string name="amphora_opt_comp_builtin">All built-in</string>
+    <string name="amphora_set_comp_title">Windows Components</string>
+    <string name="amphora_set_comp_summary">Choose built-in vs. native libraries for D3D helpers, DirectSound, DirectMusic, DirectShow, DirectPlay, XAudio, DirectInput 8, and VC++ 2010.</string>
+    <string name="amphora_set_comp_rationale">Under evaluation. Matches Proton by defaulting to Wine\'s built-in implementations; native runtimes can be installed by game installers.</string>
+    <string name="amphora_target_prefix_dlls">Native DLLs in prefix</string>
+    <string name="amphora_planned_comp">M3: per-component verification</string>
+
+    <string name="amphora_set_sync_title">Sync Primitive</string>
+    <string name="amphora_set_sync_summary">Backend implementing Windows thread synchronization primitives.</string>
+    <string name="amphora_set_sync_rationale">Auto enables Android fsync (native Proton 11 fsync + memfd_create + lock-free bitmap multi-wait table bypassing seccomp-blocked futex_waitv, with zero cross-process mutexes or eventfd overhead). Switch to wineserver to fall back to server-side sync when diagnosing synchronization bugs.</string>
+
+    <string name="amphora_set_laa_title">Large Address Aware</string>
+    <string name="amphora_set_laa_summary">Allow 32-bit executables to access a 4 GB address space.</string>
+    <string name="amphora_set_laa_rationale">Force on only for 32-bit games that crash from running out of address space (Proton\'s forcelgadd).</string>
+
+    <string name="amphora_set_heap_delay_title">Heap: Delay Free</string>
+    <string name="amphora_set_heap_zero_title">Heap: Zero Memory</string>
+    <string name="amphora_set_heap_top_title">Heap: Top-Down</string>
+    <string name="amphora_set_heap_summary">Heap debugging toggle.</string>
+    <string name="amphora_set_heap_delay_rationale">Enable only for games with memory-management bugs (Proton\'s heapdelayfree).</string>
+    <string name="amphora_set_heap_zero_rationale">Enable only for games with memory-management bugs (Proton\'s heapzeromemory).</string>
+    <string name="amphora_set_heap_top_rationale">Enable only for games with memory-management bugs (Proton\'s heaptopdown).</string>
+
+    <string name="amphora_set_hided3d11_title">Hide D3D11</string>
+    <string name="amphora_set_hided3d11_summary">Hide D3D11 so the game falls back to D3D9 / D3D10.</string>
+    <string name="amphora_set_hided3d11_rationale">Matches Proton\'s nod3d11 workaround.</string>
+    <string name="amphora_target_dll_hided3d11">DLL override: d3d11=</string>
+
+    <string name="amphora_set_hided3d10_title">Hide D3D10</string>
+    <string name="amphora_set_hided3d10_summary">Hide D3D10 from the game.</string>
+    <string name="amphora_set_hided3d10_rationale">Matches Proton\'s nod3d10 workaround.</string>
+    <string name="amphora_target_dll_hided3d10">DLL overrides: d3d10=, d3d10_1=, d3d10core=</string>
+
+    <string name="amphora_set_dll_placeholder" tools:ignore="Typos">e.g. d3dx9_43=n,b;xinput1_3=b</string>
+    <string name="amphora_set_dll_title">DLL Overrides</string>
+    <string name="amphora_set_dll_summary">Extra WINEDLLOVERRIDES entries merged with recipe overrides; matching entries here take precedence.</string>
+    <string name="amphora_set_dll_rationale">Escape hatch; customized entries are highlighted in Effective Config.</string>
+
+    <string name="amphora_set_args_placeholder" tools:ignore="Typos">e.g. -windowed -dx11</string>
+    <string name="amphora_set_args_title">Launch Arguments</string>
+    <string name="amphora_set_args_summary">Command-line arguments appended after the executable; quoting supported.</string>
+    <string name="amphora_set_args_rationale">Escape hatch.</string>
+    <string name="amphora_target_cmdline">Command line</string>
+
+    <string name="amphora_set_env_placeholder">One NAME=value per line</string>
+    <string name="amphora_set_env_title">Environment Variables</string>
+    <string name="amphora_set_env_summary">Additional environment variables passed to the session.</string>
+    <string name="amphora_set_env_rationale">Escape hatch. Engine-owned variables cannot be overridden—rejected entries are flagged in Effective Config; use dedicated settings instead.</string>
+    <string name="amphora_target_env">Environment</string>
+
+    <!-- Settings Catalog: Audio & Input -->
+    <string name="amphora_opt_audio_low">Low latency</string>
+    <string name="amphora_opt_audio_stable">Stable</string>
+    <string name="amphora_set_audio_title">Audio Buffer</string>
+    <string name="amphora_set_audio_summary">AAudio output buffer sizing profile.</string>
+    <string name="amphora_set_audio_rationale">Low latency (2 bursts) may crackle under heavy load. Auto (4 bursts, growing on XRuns) balances latency and stability. Stable uses the system default buffer.</string>
+    <string name="amphora_set_audio_verify">WINE_AAUDIO_BUFFER in Effective Config.</string>
+
+    <string name="amphora_opt_touch_direct">Direct touch</string>
+    <string name="amphora_opt_touch_direct_detail">Tap directly where you want the cursor to click</string>
+    <string name="amphora_opt_touch_pad">Trackpad</string>
+    <string name="amphora_opt_touch_pad_detail">Move cursor relatively; tap to left-click, two-finger tap to right-click</string>
+    <string name="amphora_set_touch_title">Touch Input Mode</string>
+    <string name="amphora_set_touch_summary">How touch gestures map to mouse input.</string>
+    <string name="amphora_set_touch_rationale">Direct touch clicks where you tap. Trackpad moves a virtual cursor relatively with tap-to-click, double-tap drag, two-finger right-click, and two-finger scroll.</string>
+    <string name="amphora_target_host_input">Host input</string>
+
+    <!-- Settings Catalog: Storage & Cache -->
+    <string name="amphora_set_shader_size_title">Shader Cache Limit</string>
+    <string name="amphora_set_shader_size_summary">Maximum Mesa shader cache size per game.</string>
+    <string name="amphora_set_shader_size_rationale">Each game gets an isolated shader cache directory (shared by Mesa, DXVK, and vkd3d-proton) so titles never evict each other. Steam allows ~5 GB per game; mobile storage is tighter.</string>
+
+    <string name="amphora_set_fex_cache_title">FEX Code Cache</string>
+    <string name="amphora_set_fex_cache_summary">Persist translated x86 JIT blocks to disk.</string>
+    <string name="amphora_set_fex_cache_rationale">Enabled by default on Proton for aarch64 (FEX_DISKCACHE=1). Reduces translation overhead and stutter on subsequent launches (~100 MB per game).</string>
+
+    <string name="amphora_opt_drives_auto_detail">D: maps to the game\'s root folder</string>
+    <string name="amphora_opt_drives_manual">Manual</string>
+    <string name="amphora_set_drives_title">Drive Mapping</string>
+    <string name="amphora_set_drives_summary">Which host directories map to Windows drive letters.</string>
+    <string name="amphora_set_drives_rationale">Games stay in place without copying into the prefix. C: is the prefix and Z: maps the host root filesystem.</string>
+    <string name="amphora_target_dosdevices">Prefix dosdevices/</string>
+
+    <!-- Settings Catalog: Debug -->
+    <string name="amphora_opt_winelog_err">Errors</string>
+    <string name="amphora_opt_winelog_warn">Errors &amp; warnings</string>
+    <string name="amphora_set_winelog_title">Wine Logging</string>
+    <string name="amphora_set_winelog_summary">Verbosity of Wine output written to the session log.</string>
+    <string name="amphora_set_winelog_rationale">Logging slows execution; enable per game only when diagnosing issues. \"Errors &amp; warnings\" sets err+all,warn+all.</string>
+    <string name="amphora_set_winelog_verify">err: / warn: lines in the session log.</string>
+
+    <string name="amphora_set_winelog_custom_placeholder">e.g. +relay,+seh</string>
+    <string name="amphora_set_winelog_custom_title">WINEDEBUG (Custom)</string>
+    <string name="amphora_set_winelog_custom_summary">Debug channels used when Wine Logging is set to Custom.</string>
+    <string name="amphora_set_winelog_custom_rationale">Passed verbatim to WINEDEBUG.</string>
+
+    <string name="amphora_set_shader_cache_title">Shader Cache</string>
+    <string name="amphora_set_shader_cache_summary">Enable or disable Mesa\'s on-disk shader cache.</string>
+    <string name="amphora_set_shader_cache_rationale">Disable only if you suspect a corrupted cache is causing rendering artifacts.</string>
+
+    <string name="amphora_set_dxvklog_title">DXVK / vkd3d-proton Logging</string>
+    <string name="amphora_set_dxvklog_summary">Log level for both Direct3D translation layers.</string>
+    <string name="amphora_set_dxvklog_rationale">Logging impacts performance; enable per game only when troubleshooting.</string>
+
+    <string name="amphora_set_fexlog_title">FEX Logging</string>
+    <string name="amphora_set_fexlog_summary">Write FEX emulator output into the session log.</string>
+    <string name="amphora_set_fexlog_rationale">Logging impacts performance; enable per game only when troubleshooting.</string>
+
+    <string name="amphora_set_turnip_placeholder">e.g. sysmem,nolrz</string>
+    <string name="amphora_set_turnip_title">Turnip Debug Flags</string>
+    <string name="amphora_set_turnip_summary">Comma-separated TU_DEBUG flags passed to Turnip.</string>
+    <string name="amphora_set_turnip_rationale">For diagnosing GPU driver issues only.</string>
+</resources>

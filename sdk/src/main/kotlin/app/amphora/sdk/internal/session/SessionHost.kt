@@ -9,12 +9,17 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import androidx.annotation.MainThread
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraLog
+import app.amphora.sdk.internal.LocaleWrap
 import app.amphora.sdk.internal.driver.WineDriver
 import app.amphora.sdk.internal.window.DriverPort
 import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.SurfaceHost
 import app.amphora.sdk.internal.window.TopView
+import app.amphora.sdk.internal.window.TouchMode
+import app.amphora.sdk.internal.window.TrackpadCursorState
 import app.amphora.sdk.internal.window.WindowTree
 import app.amphora.sdk.session.SessionPhase
 import app.amphora.sdk.settings.Resolution
@@ -34,16 +39,28 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Where a session is, as the session process sees it. */
-internal enum class Stage(val label: String) {
-    Driver("加载 Wine 驱动"),
-    Launch("启动 Wine"),
-    Desktop("等待桌面"),
-    Running("运行中"),
-    Ending("正在结束"),
-    Failed("启动失败"),
+internal enum class Stage(@get:StringRes val labelRes: Int) {
+    Driver(R.string.amphora_stage_driver),
+    Launch(R.string.amphora_stage_launch),
+    Desktop(R.string.amphora_stage_desktop),
+    Running(R.string.amphora_stage_running),
+    Ending(R.string.amphora_stage_ending),
+    Failed(R.string.amphora_stage_failed),
     ;
 
     val booting: Boolean get() = this == Driver || this == Launch || this == Desktop
+}
+
+/** In-session performance HUD level ("display.hud"). */
+internal enum class HudMode(val key: String) {
+    Off("off"),
+    Fps("fps"),
+    Detail("detail"),
+    ;
+
+    companion object {
+        fun of(key: String): HudMode = entries.firstOrNull { it.key == key } ?: Off
+    }
 }
 
 internal data class SessionUi(
@@ -52,6 +69,10 @@ internal data class SessionUi(
     val startedAt: Long,
     val desktop: Resolution,
     val scale: ScaleMode,
+    val hud: HudMode = HudMode.Off,
+    val touchMode: TouchMode = TouchMode.Direct,
+    val virtualGamepad: Boolean = false,
+    val physicalGamepads: Int = 0,
     val dpi: Int,
     val runtime: String,
     val logFile: File,
@@ -60,6 +81,7 @@ internal data class SessionUi(
     val menuOpen: Boolean = false,
 ) {
     val overlayVisible: Boolean get() = stage != Stage.Running || menuOpen
+    val virtualGamepadVisible: Boolean get() = stage == Stage.Running && !menuOpen && virtualGamepad
 }
 
 /**
@@ -80,6 +102,9 @@ internal object SessionHost : WindowTree.Events {
 
     private val _pointerCapture = MutableStateFlow(false)
     val pointerCapture: StateFlow<Boolean> = _pointerCapture.asStateFlow()
+
+    private val _trackpadCursor = MutableStateFlow(TrackpadCursorState(0f, 0f))
+    val trackpadCursor: StateFlow<TrackpadCursorState> = _trackpadCursor.asStateFlow()
 
     var spec: SessionSpec? = null
         private set
@@ -131,6 +156,7 @@ internal object SessionHost : WindowTree.Events {
         this.surface = surface
         this.onExit = onExit
         surface.mode = _ui.value?.scale ?: ScaleMode.Fit
+        surface.letterboxTouchHandler = { event -> tree?.handleLetterboxTouch(event) ?: false }
         tree?.top?.let(surface::show)
         audio?.onForeground()
     }
@@ -138,6 +164,7 @@ internal object SessionHost : WindowTree.Events {
     @MainThread
     fun detach(surface: SurfaceHost) {
         if (this.surface !== surface) return
+        surface.letterboxTouchHandler = null
         surface.clear()
         this.surface = null
         onExit = null
@@ -148,6 +175,7 @@ internal object SessionHost : WindowTree.Events {
     fun begin(context: Context, spec: SessionSpec, screenWidth: Int, screenHeight: Int) {
         check(this.spec == null) { "session already running in this process" }
         val app = context.applicationContext
+        val strings = LocaleWrap.wrap(app)
         this.appContext = app
         this.spec = spec
         startedAt = System.currentTimeMillis()
@@ -156,6 +184,9 @@ internal object SessionHost : WindowTree.Events {
         audio = SessionAudio(app, log::line).also { it.acquire() }
         val desktop = spec.desktop
         val scale = ScaleMode.of(spec.scale)
+        val hud = HudMode.of(spec.hud)
+        val touchMode = TouchMode.of(spec.touchMode)
+        _trackpadCursor.value = TrackpadCursorState(desktop.width / 2f, desktop.height / 2f)
         _ui.value =
             SessionUi(
                 title = spec.title,
@@ -163,6 +194,8 @@ internal object SessionHost : WindowTree.Events {
                 startedAt = startedAt,
                 desktop = desktop,
                 scale = scale,
+                hud = hud,
+                touchMode = touchMode,
                 dpi = spec.dpi,
                 runtime = spec.runtimeName,
                 logFile = File(spec.logFile),
@@ -175,7 +208,7 @@ internal object SessionHost : WindowTree.Events {
             try {
                 withContext(Dispatchers.IO) { lock.hold() }
             } catch (e: IOException) {
-                return@launch fail("无法锁定会话状态：${e.message}", e)
+                return@launch fail(strings.getString(R.string.amphora_err_lock_session, e.message ?: ""), e)
             }
             sessionLock = lock
             records = SessionRecords(File(spec.recordFile))
@@ -191,9 +224,9 @@ internal object SessionHost : WindowTree.Events {
             try {
                 withContext(Dispatchers.IO) { WineDriver.load(File(spec.unixLibDir)) }
             } catch (e: UnsatisfiedLinkError) {
-                return@launch fail("加载 Wine 驱动失败：${e.message}", e)
+                return@launch fail(strings.getString(R.string.amphora_err_load_driver, e.message ?: ""), e)
             } catch (e: SecurityException) {
-                return@launch fail("加载 Wine 驱动失败：${e.message}", e)
+                return@launch fail(strings.getString(R.string.amphora_err_load_driver, e.message ?: ""), e)
             }
             val tree =
                 WindowTree(
@@ -205,6 +238,7 @@ internal object SessionHost : WindowTree.Events {
                     spec.frameRate.toIntOrNull(),
                 )
             this@SessionHost.tree = tree
+            tree.touchMode = _ui.value?.touchMode ?: touchMode
             val ipcSocket =
                 "amphora-wine-${context.packageName}-${Process.myPid()}".takeIf { name ->
                     try {
@@ -216,14 +250,19 @@ internal object SessionHost : WindowTree.Events {
                     }
                 }
             WineDriver.start(tree)
-            gamepad = SessionGamepad(app, log::line).also { it.start() }
+            gamepad =
+                SessionGamepad(
+                    context = app,
+                    log = log::line,
+                    onPhysicalCountChanged = { count -> _ui.update { it?.copy(physicalGamepads = count) } },
+                ).also { it.start() }
             stage(Stage.Launch)
 
             val process =
                 try {
                     withContext(Dispatchers.IO) { startWine(spec, ipcSocket) }
                 } catch (e: IOException) {
-                    return@launch fail("无法启动 Wine：${e.message}", e)
+                    return@launch fail(strings.getString(R.string.amphora_err_start_wine, e.message ?: ""), e)
                 }
             wine = process
             log.line("wine started")
@@ -246,7 +285,10 @@ internal object SessionHost : WindowTree.Events {
         log?.line("wine exited with code $code")
         val stage = _ui.value?.stage
         if (stage != null && stage.booting) {
-            fail("Wine 退出了（代码 $code），桌面没有出现。日志里有原因。", null)
+            val message =
+                appContext?.let { LocaleWrap.wrap(it).getString(R.string.amphora_err_wine_exited_early, code) }
+                    ?: "Wine exited (code $code) before showing a desktop. Check the log for details."
+            fail(message, null)
             return
         }
         // The driver exits the process when the desktop disconnects; this is the fallback.
@@ -285,6 +327,14 @@ internal object SessionHost : WindowTree.Events {
         gamepad?.onRumble(id, lowFreq, highFreq, durationMs)
     }
 
+    override fun onFramePresented() {
+        surface?.recordPresent()
+    }
+
+    override fun onTrackpadCursor(state: TrackpadCursorState) {
+        _trackpadCursor.value = state
+    }
+
     // Physical gamepad forwarding from SessionActivity
 
     fun dispatchGamepadKey(event: KeyEvent): Boolean = gamepad?.dispatchKeyEvent(event) ?: false
@@ -319,7 +369,53 @@ internal object SessionHost : WindowTree.Events {
         return tree?.relativeMotion(targetHwnd, action, dx, dy, buttons, vscroll) ?: false
     }
 
-    // Menu
+    // Menu & Live Controls
+
+    @MainThread
+    fun setScale(mode: ScaleMode) {
+        surface?.mode = mode
+        _ui.update { it?.copy(scale = mode) }
+    }
+
+    @MainThread
+    fun setHud(mode: HudMode) {
+        _ui.update { it?.copy(hud = mode) }
+    }
+
+    @MainThread
+    fun setTouchMode(mode: TouchMode) {
+        tree?.touchMode = mode
+        _ui.update { it?.copy(touchMode = mode) }
+    }
+
+    @MainThread
+    fun setVirtualGamepad(enabled: Boolean) {
+        val current = _ui.value?.virtualGamepad ?: false
+        if (enabled == current) return
+        if (enabled) {
+            if (connectVirtualGamepad(OVERLAY_GAMEPAD_ID, OVERLAY_GAMEPAD_NAME, hasRumble = false)) {
+                _ui.update { it?.copy(virtualGamepad = true) }
+            }
+        } else {
+            disconnectVirtualGamepad(OVERLAY_GAMEPAD_ID)
+            _ui.update { it?.copy(virtualGamepad = false) }
+        }
+    }
+
+    @Suppress("LongParameterList")
+    fun updateOverlayGamepad(
+        buttons: Int,
+        lx: Int,
+        ly: Int,
+        rx: Int,
+        ry: Int,
+        lt: Int,
+        rt: Int,
+        hatX: Int,
+        hatY: Int,
+    ) {
+        updateVirtualGamepad(OVERLAY_GAMEPAD_ID, buttons, lx, ly, rx, ry, lt, rt, hatX, hatY)
+    }
 
     fun toggleMenu() {
         _ui.update { ui ->
@@ -341,6 +437,10 @@ internal object SessionHost : WindowTree.Events {
         val current = _ui.value ?: return exit()
         if (current.stage == Stage.Ending) return
         if (current.stage == Stage.Failed && wine == null) return exit()
+        if (current.virtualGamepad) {
+            disconnectVirtualGamepad(OVERLAY_GAMEPAD_ID)
+            _ui.update { it?.copy(virtualGamepad = false) }
+        }
         stage(Stage.Ending)
         phase = SessionPhase.Ending
         writeRecord()
@@ -398,4 +498,6 @@ internal object SessionHost : WindowTree.Events {
     private const val IPC_SOCKET_ENV = "WINE_ANDROID_SOCKET"
     private const val HEARTBEAT_MS = 5_000L
     private const val EXIT_GRACE_MS = 4_000L
+    private const val OVERLAY_GAMEPAD_ID = -100
+    private const val OVERLAY_GAMEPAD_NAME = "Amphora Virtual Controller"
 }

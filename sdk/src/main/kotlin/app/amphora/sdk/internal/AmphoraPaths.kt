@@ -39,6 +39,7 @@ internal class AmphoraPaths(
     )
 
     val root: File = File(files, "amphora")
+    val covers: File = File(files, "covers")
     val runtimes: File = File(root, "runtimes")
     val templates: File = File(root, "templates")
     val prefixes: File = File(root, "prefixes")
@@ -72,4 +73,6 @@ internal class AmphoraPaths(
     fun log(sessionId: String): File = File(logs, "$sessionId.log")
 
     fun gameCache(id: String): File = File(gamesCache, id)
+
+    fun cover(gameId: String): File = File(covers, "$gameId.png")
 }

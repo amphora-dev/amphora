@@ -1,15 +1,18 @@
 package app.amphora.game
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.RuntimeState
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchPreview
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.session.SessionState
+import app.amphora.sdk.settings.ResolvedSettings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,12 +69,32 @@ class GameViewModel(private val graph: AppGraph, private val id: String) : ViewM
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), sdk.runtime.current != null)
 
+    private val previewEpoch = MutableStateFlow(0)
+
+    /** Live resolved settings for this game, used for the profile summary and override badge. */
+    val resolvedSettings: StateFlow<ResolvedSettings?> =
+        game
+            .flatMapLatest { lookup ->
+                val found = (lookup as? GameLookup.Found)?.game ?: return@flatMapLatest flowOf(null)
+                sdk.settings.game(found)
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Number of active per-game overrides explicitly set on this title. */
+    val overrideCount: StateFlow<Int> =
+        resolvedSettings
+            .map { resolved ->
+                resolved?.items?.count { it.spec.scope.game && resolved.visible(it.spec) && it.gameValue != null } ?: 0
+            }.distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
     /** Recomputed whenever the game, the runtime or any setting that reaches it changes. */
     val preview: StateFlow<PreviewState> =
         game
             .flatMapLatest { lookup ->
                 val found = (lookup as? GameLookup.Found)?.game ?: return@flatMapLatest flowOf(null)
-                combine(runtimeReady, sdk.settings.game(found)) { ready, _ -> if (ready) found else null }
+                combine(runtimeReady, resolvedSettings, previewEpoch) { ready, _, _ ->
+                    if (ready) found else null
+                }
             }.mapLatest { found ->
                 if (found == null) return@mapLatest PreviewState.NoRuntime
                 try {
@@ -83,6 +106,10 @@ class GameViewModel(private val graph: AppGraph, private val id: String) : ViewM
                     PreviewState.Failed(e.message ?: e.javaClass.simpleName)
                 }
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PreviewState.Computing)
+
+    fun refreshPreview() {
+        previewEpoch.value++
+    }
 
     private val prefixChanged = MutableStateFlow(0)
 
@@ -107,21 +134,24 @@ class GameViewModel(private val graph: AppGraph, private val id: String) : ViewM
             }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Deletes the prefix; the next launch makes a fresh one. `C:\\users` stays. */
-    fun resetPrefix() = prefixAction("前缀已删除，下次启动时重建") { sdk.prefixes.reset(it) }
+    fun resetPrefix() = prefixAction(R.string.msg_prefix_reset) { sdk.prefixes.reset(it) }
 
     /** Deletes the prefix and `C:\\users` with it. */
-    fun deletePrefixData() = prefixAction("前缀和 C:\\users 已删除") { sdk.prefixes.delete(it) }
+    fun deletePrefixData() = prefixAction(R.string.msg_prefix_deleted) { sdk.prefixes.delete(it) }
 
-    private fun prefixAction(done: String, block: suspend (String) -> Unit) {
+    private fun prefixAction(@StringRes doneRes: Int, block: suspend (String) -> Unit) {
         val prefixId = (game.value as? GameLookup.Found)?.game?.prefixId ?: return
         graph.scope.launch {
             try {
                 block(prefixId)
-                graph.messages.show(done, Message.Tone.Ok)
+                graph.messages.show(graph.string(doneRes), Message.Tone.Ok)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                graph.messages.show("失败：${e.message ?: e.javaClass.simpleName}", Message.Tone.Error)
+                graph.messages.show(
+                    graph.string(R.string.msg_action_failed, e.message ?: e.javaClass.simpleName),
+                    Message.Tone.Error,
+                )
             } finally {
                 prefixChanged.value++
             }
@@ -130,15 +160,17 @@ class GameViewModel(private val graph: AppGraph, private val id: String) : ViewM
 
     fun rename(title: String) {
         viewModelScope.launch {
-            sdk.library.rename(id, title)?.let { graph.messages.show("改名失败：$it", Message.Tone.Error) }
+            sdk.library.rename(id, title)?.let {
+                graph.messages.show(graph.string(R.string.msg_rename_failed, it), Message.Tone.Error)
+            }
         }
     }
 
     fun refresh() {
         viewModelScope.launch {
             when (val error = sdk.library.refresh(id)) {
-                null -> graph.messages.show("已重新读取可执行文件", Message.Tone.Ok)
-                else -> graph.messages.show("重新读取失败：$error", Message.Tone.Error)
+                null -> graph.messages.show(graph.string(R.string.msg_exe_reloaded), Message.Tone.Ok)
+                else -> graph.messages.show(graph.string(R.string.msg_exe_reload_failed, error), Message.Tone.Error)
             }
         }
     }
@@ -148,8 +180,8 @@ class GameViewModel(private val graph: AppGraph, private val id: String) : ViewM
         val title = (game.value as? GameLookup.Found)?.game?.title
         graph.scope.launch {
             when (val error = sdk.library.remove(id)) {
-                null -> graph.messages.show("已移除「${title.orEmpty()}」，游戏文件没动", Message.Tone.Ok)
-                else -> graph.messages.show("移除失败：$error", Message.Tone.Error)
+                null -> graph.messages.show(graph.string(R.string.msg_game_removed, title.orEmpty()), Message.Tone.Ok)
+                else -> graph.messages.show(graph.string(R.string.msg_game_remove_failed, error), Message.Tone.Error)
             }
         }
     }

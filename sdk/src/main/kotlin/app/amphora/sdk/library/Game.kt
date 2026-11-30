@@ -1,5 +1,7 @@
 package app.amphora.sdk.library
 
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import java.io.File
 import kotlinx.serialization.Serializable
 
@@ -111,16 +113,66 @@ public enum class PeArch(
  */
 public enum class BuiltinTool(
     public val title: String,
+    @get:StringRes public val titleRes: Int,
     public val detail: String,
+    @get:StringRes public val detailRes: Int,
     /** Command line given to explorer /desktop. */
     public val command: List<String>,
 ) {
-    Console("命令提示符", "cmd，在 Wine 控制台里", listOf("wineconsole.exe")),
-    Notepad("记事本", "最简单的 GDI 窗口", listOf("notepad.exe")),
-    Explorer("文件管理器", "浏览前缀和盘符", listOf("winefile.exe")),
-    Regedit("注册表编辑器", "查看和修改前缀注册表", listOf("regedit.exe")),
-    Winecfg("Wine 设置", "winecfg", listOf("winecfg.exe")),
-    TaskManager("任务管理器", "看进程和 CPU", listOf("taskmgr.exe")),
-    Control("控制面板", "游戏控制器等", listOf("control.exe")),
-    Minesweeper("扫雷", "winemine，试试鼠标", listOf("winemine.exe")),
+    Console(
+        "Command Prompt",
+        R.string.amphora_tool_console_title,
+        "cmd in the Wine console",
+        R.string.amphora_tool_console_detail,
+        listOf("wineconsole.exe"),
+    ),
+    Notepad(
+        "Notepad",
+        R.string.amphora_tool_notepad_title,
+        "Minimal GDI window",
+        R.string.amphora_tool_notepad_detail,
+        listOf("notepad.exe"),
+    ),
+    Explorer(
+        "File Explorer",
+        R.string.amphora_tool_explorer_title,
+        "Browse prefix and mapped drives",
+        R.string.amphora_tool_explorer_detail,
+        listOf("winefile.exe"),
+    ),
+    Regedit(
+        "Registry Editor",
+        R.string.amphora_tool_regedit_title,
+        "Inspect and edit prefix registry",
+        R.string.amphora_tool_regedit_detail,
+        listOf("regedit.exe"),
+    ),
+    Winecfg(
+        "Wine Configuration",
+        R.string.amphora_tool_winecfg_title,
+        "winecfg",
+        R.string.amphora_tool_winecfg_detail,
+        listOf("winecfg.exe"),
+    ),
+    TaskManager(
+        "Task Manager",
+        R.string.amphora_tool_taskmgr_title,
+        "Inspect processes and CPU usage",
+        R.string.amphora_tool_taskmgr_detail,
+        listOf("taskmgr.exe"),
+    ),
+    Control(
+        "Control Panel",
+        R.string.amphora_tool_control_title,
+        "Game controllers and system applets",
+        R.string.amphora_tool_control_detail,
+        listOf("control.exe"),
+    ),
+    Minesweeper(
+        "Minesweeper",
+        R.string.amphora_tool_minesweeper_title,
+        "winemine — quick mouse test",
+        R.string.amphora_tool_minesweeper_detail,
+        listOf("winemine.exe"),
+    ),
 }

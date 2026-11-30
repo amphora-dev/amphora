@@ -3,6 +3,7 @@ package app.amphora.logs
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -37,11 +38,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.shell.FixedScreen
 import app.amphora.shell.rememberCopier
 import app.amphora.ui.components.Chip
@@ -54,11 +58,11 @@ import app.amphora.ui.theme.Amphora
 import java.time.format.DateTimeFormatter
 
 /** Which lines the viewer shows. */
-private enum class Filter(val label: String, val accepts: (LineKind) -> Boolean) {
-    All("全部", { true }),
-    Errors("错误", { it == LineKind.Error }),
-    Warnings("警告+", { it == LineKind.Error || it == LineKind.Warning }),
-    Amphora("amphora", { it == LineKind.Amphora }),
+private enum class Filter(@get:StringRes val labelRes: Int, val accepts: (LineKind) -> Boolean) {
+    All(R.string.log_filter_all, { true }),
+    Errors(R.string.log_filter_errors, { it == LineKind.Error }),
+    Warnings(R.string.log_filter_warnings, { it == LineKind.Error || it == LineKind.Warning }),
+    Amphora(R.string.log_filter_amphora, { it == LineKind.Amphora }),
 }
 
 @Composable
@@ -80,38 +84,53 @@ fun LogScreen(id: String, onBack: () -> Unit) {
         if (shown.isNotEmpty() && (follow || list.firstVisibleItemIndex == 0)) list.scrollToItem(shown.lastIndex)
     }
 
+    val copyLabel = stringResource(R.string.log_copy_label)
+    val linesCount =
+        text?.let {
+            val base = pluralStringResource(R.plurals.log_lines_count, it.lines.size, it.lines.size)
+            if (it.truncated) stringResource(R.string.log_lines_tail, base) else base
+        }
+
     FixedScreen(
         title = name.name,
-        overline = "Log",
+        overline = stringResource(R.string.log_overline),
         subtitle =
         listOfNotNull(
             name.startedAt?.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")),
             text?.let { Formats.bytes(it.bytes.coerceAtLeast(0)) },
-            text?.let { "${it.lines.size} 行" + if (it.truncated) "（末尾）" else "" },
+            linesCount,
         ).joinToString("  ·  "),
         onBack = onBack,
         actions = {
             if (live) {
                 IconAction(
                     Icons.Outlined.VerticalAlignBottom,
-                    if (follow) "停止跟随" else "跟随输出",
+                    stringResource(if (follow) R.string.log_follow_stop else R.string.log_follow_start),
                     { model.follow.value = !follow },
                     tint = if (follow) Amphora.colors.ok else Amphora.colors.textMuted,
                 )
             }
-            IconAction(Icons.Outlined.Refresh, "重新读取", model::reload)
-            IconAction(Icons.Outlined.ContentCopy, "复制", { copy("日志", shown.joinToString("\n") { it.value }) })
-            IconAction(Icons.Outlined.Share, "分享", {
+            IconAction(Icons.Outlined.Refresh, stringResource(R.string.btn_reload), model::reload)
+            IconAction(Icons.Outlined.ContentCopy, stringResource(R.string.btn_copy), {
+                copy(copyLabel, shown.joinToString("\n") { it.value })
+            })
+            IconAction(Icons.Outlined.Share, stringResource(R.string.btn_share), {
                 share(context, graph.sdk.logs.shareUri(id), name.name) { graph.messages.show(it, Message.Tone.Error) }
             })
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Filter.entries.forEach { option ->
-                Chip(option.label, selected = option == filter, onClick = { filter = option })
+                Chip(stringResource(option.labelRes), selected = option == filter, onClick = { filter = option })
             }
             Spacer(Modifier.weight(1f))
-            if (live) StatusPill(if (follow) "following" else "live", Tone.Ok, pulse = follow)
+            if (live) {
+                StatusPill(
+                    stringResource(if (follow) R.string.pill_following else R.string.pill_live),
+                    Tone.Ok,
+                    pulse = follow,
+                )
+            }
         }
         Terminal(
             shown,
@@ -145,7 +164,7 @@ private fun Terminal(
             loading -> ProgressTrack(null, ticks = false, height = 3.dp, modifier = Modifier.align(Alignment.TopCenter))
             lines.isEmpty() ->
                 Text(
-                    "（没有匹配的行）",
+                    stringResource(R.string.log_no_matching_lines),
                     style = Amphora.type.monoSmall,
                     color = colors.textFaint,
                     modifier = Modifier.padding(16.dp),
@@ -160,7 +179,7 @@ private fun Terminal(
                         if (truncated) {
                             item(key = "truncated") {
                                 Text(
-                                    "… 只读了文件末尾；完整日志请分享出去看",
+                                    stringResource(R.string.log_truncated_banner),
                                     style = Amphora.type.monoSmall,
                                     color = colors.textFaint,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -209,8 +228,8 @@ private fun share(context: Context, uri: android.net.Uri, title: String, onError
             .putExtra(Intent.EXTRA_SUBJECT, "amphora log: $title")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     try {
-        context.startActivity(Intent.createChooser(send, "分享日志"))
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.log_share_chooser)))
     } catch (_: ActivityNotFoundException) {
-        onError("没有能接收文件的应用")
+        onError(context.getString(R.string.log_share_no_app))
     }
 }

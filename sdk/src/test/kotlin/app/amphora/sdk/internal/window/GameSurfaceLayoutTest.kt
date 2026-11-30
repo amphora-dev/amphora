@@ -66,6 +66,28 @@ class GameSurfaceLayoutTest {
         }
     }
 
+    @Test
+    fun `present tracker computes rolling FPS and resets cleanly when idle`() {
+        val tracker = PresentTracker(windowNs = 1_000_000_000L, idleTimeoutNs = 1_500_000_000L)
+        assertEquals(PresentMetrics.Idle, tracker.snapshot(nowNs = 0L))
+
+        // 60 FPS steady cadence over 600ms (37 presents, 36 intervals of 16.6667ms)
+        val stepNs = 16_666_667L
+        val startNs = 10_000_000_000L
+        for (i in 0..36) {
+            tracker.recordPresent(startNs + i * stepNs)
+        }
+        val metrics = tracker.snapshot(nowNs = startNs + 36 * stepNs + 5_000_000L)
+        assertEquals(60f, metrics.fps, 0.25f)
+        assertEquals(16.67f, metrics.frameTimeMs, 0.1f)
+
+        // Idle timeout (> 1.5s without frames) resets cleanly to Idle
+        assertEquals(PresentMetrics.Idle, tracker.snapshot(nowNs = startNs + 36 * stepNs + 1_600_000_000L))
+
+        tracker.reset()
+        assertEquals(PresentMetrics.Idle, tracker.snapshot(nowNs = startNs + 36 * stepNs))
+    }
+
     private fun transform(w: Int, h: Int, containerW: Int, containerH: Int, mode: ScaleMode) =
         GameSurfaceLayout.transform(w, h, containerW, containerH, mode)
 

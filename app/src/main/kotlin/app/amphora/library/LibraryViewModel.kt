@@ -41,7 +41,12 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
                 dismissedId,
             ->
             val ended = (session as? SessionState.Idle)?.last?.takeIf { it.id != dismissedId }
-            LibraryUi(games, runtime, session, ended)
+            val sorted = games?.sortedWith(
+                compareByDescending<Game> { it.lastPlayedAt ?: 0L }
+                    .thenBy { it.title.lowercase() }
+                    .thenByDescending { it.addedAt },
+            )
+            LibraryUi(sorted, runtime, session, ended)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),

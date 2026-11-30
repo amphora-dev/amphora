@@ -1,5 +1,8 @@
 package app.amphora.sdk.settings
 
+import android.content.Context
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.Component
 
 /**
@@ -15,54 +18,134 @@ public class SettingSpec internal constructor(
     public val default: String,
     public val scope: SettingScope,
     public val doc: SettingDoc,
-    /** Where the value lands, for the docs ("落到"). */
+    /** Canonical English descriptions of where the value lands. */
     public val targets: List<String>,
+    /** Optional string resource IDs matching [targets]; null entries use the literal target string. */
+    public val targetRes: List<Int?> = List(targets.size) { null },
     /** A component the runtime must contain for the setting to do anything. */
     public val requires: Component? = null,
-    /** Non-null while the SDK side is not built yet. */
+    /** Non-null while the SDK side is not built yet (canonical English fallback). */
     public val planned: String? = null,
+    @get:StringRes public val plannedRes: Int? = null,
     /** Only meaningful while another setting has a given value ("custom" fields). */
     public val visibleWhen: Pair<String, String>? = null,
     /** What the value does to the launch configuration. */
     internal val effect: ConfigBuilder.(String) -> Unit = {},
 ) {
+    /** Localized [targets] for display in Android UI. */
+    public fun targets(context: Context): List<String> = targets.mapIndexed { index, fallback ->
+        targetRes.getOrNull(index)?.let(context::getString) ?: fallback
+    }
+
+    /** Localized [planned] note for display in Android UI. */
+    public fun planned(context: Context): String? = plannedRes?.let(context::getString) ?: planned
+
     override fun toString(): String = "SettingSpec($id)"
 }
 
-public enum class SettingGroup(public val title: String, public val tag: String, public val summary: String) {
-    Display("显示与帧率", "DISPLAY", "分辨率、缩放、帧率与性能浮层"),
-    Direct3D("Direct3D", "D3D", "DXVK（D3D8–11）与 vkd3d-proton（D3D12）"),
-    OpenGL("OpenGL", "GL", "Zink 跑在 Turnip 上"),
-    Translation("x86 翻译", "FEX", "FEX：TSO、多块编译、x87 精度"),
-    Windows("Windows 环境", "WINE", "游戏身份、版本、语言、DLL 与逃生口"),
-    AudioInput("音频与输入", "I/O", "音频缓冲与触控方式"),
-    Storage("存储与缓存", "STORAGE", "着色器缓存、FEX 代码缓存、盘符"),
-    Debug("调试", "DEBUG", "日志与驱动调试"),
+public enum class SettingGroup(
+    public val title: String,
+    @get:StringRes public val titleRes: Int,
+    public val tag: String,
+    public val summary: String,
+    @get:StringRes public val summaryRes: Int,
+) {
+    Display(
+        "Display & Frame Rate",
+        R.string.amphora_group_display_title,
+        "DISPLAY",
+        "Resolution, scaling, frame pacing, and performance HUD",
+        R.string.amphora_group_display_summary,
+    ),
+    Direct3D(
+        "Direct3D",
+        R.string.amphora_group_d3d_title,
+        "D3D",
+        "DXVK (D3D8–11) and vkd3d-proton (D3D12)",
+        R.string.amphora_group_d3d_summary,
+    ),
+    OpenGL(
+        "OpenGL",
+        R.string.amphora_group_gl_title,
+        "GL",
+        "Zink running on Turnip",
+        R.string.amphora_group_gl_summary,
+    ),
+    Translation(
+        "x86 Translation",
+        R.string.amphora_group_fex_title,
+        "FEX",
+        "FEX: TSO, Multiblock JIT, and x87 precision",
+        R.string.amphora_group_fex_summary,
+    ),
+    Windows(
+        "Windows Environment",
+        R.string.amphora_group_wine_title,
+        "WINE",
+        "AppID, Windows version, locale, DLL overrides, and escape hatches",
+        R.string.amphora_group_wine_summary,
+    ),
+    AudioInput(
+        "Audio & Input",
+        R.string.amphora_group_io_title,
+        "I/O",
+        "Audio buffering and touch controls",
+        R.string.amphora_group_io_summary,
+    ),
+    Storage(
+        "Storage & Cache",
+        R.string.amphora_group_storage_title,
+        "STORAGE",
+        "Shader cache, FEX code cache, and drive mappings",
+        R.string.amphora_group_storage_summary,
+    ),
+    Debug(
+        "Debug",
+        R.string.amphora_group_debug_title,
+        "DEBUG",
+        "Logging and driver diagnostics",
+        R.string.amphora_group_debug_summary,
+    ),
 }
 
 /** Basic is shown, advanced is folded, developer needs developer mode (13 §1). */
-public enum class SettingLevel(public val label: String) {
-    Basic("基础"),
-    Advanced("高级"),
-    Developer("开发者"),
+public enum class SettingLevel(public val label: String, @get:StringRes public val labelRes: Int) {
+    Basic("Basic", R.string.amphora_level_basic),
+    Advanced("Advanced", R.string.amphora_level_advanced),
+    Developer("Developer", R.string.amphora_level_developer),
 }
 
-public enum class SettingScope(public val global: Boolean, public val game: Boolean, public val label: String) {
-    Global(true, false, "全局"),
-    Game(false, true, "按游戏"),
-    Both(true, true, "全局 / 按游戏"),
+public enum class SettingScope(
+    public val global: Boolean,
+    public val game: Boolean,
+    public val label: String,
+    @get:StringRes public val labelRes: Int,
+) {
+    Global(true, false, "Global", R.string.amphora_scope_global),
+    Game(false, true, "Per-game", R.string.amphora_scope_game),
+    Both(true, true, "Global / Per-game", R.string.amphora_scope_both),
 }
 
 public sealed interface SettingType {
-    /** Null when [value] is acceptable, else why not. */
+    /** Null when [value] is acceptable, else a canonical English reason. */
     public fun validate(value: String): String?
+
+    /** Null when [value] is acceptable, else a localized reason. */
+    public fun validate(context: Context, value: String): String?
 
     public data class Choice(val options: List<ChoiceOption>) : SettingType {
         override fun validate(value: String): String? = when (options.firstOrNull { it.key == value }?.available) {
-            null -> "不是可选值：$value"
-            false -> "该选项尚未提供：$value"
+            null -> "Invalid option: $value"
+            false -> "Option not available yet: $value"
             true -> null
         }
+
+        override fun validate(context: Context, value: String): String? =
+            when (options.firstOrNull { it.key == value }?.available) {
+                null -> context.getString(R.string.amphora_val_invalid_option, value)
+                false -> context.getString(R.string.amphora_val_unavailable_option, value)
+                true -> null
+            }
 
         public fun option(key: String): ChoiceOption? = options.firstOrNull { it.key == key }
     }
@@ -71,31 +154,59 @@ public sealed interface SettingType {
         public const val ON: String = "on"
         public const val OFF: String = "off"
 
-        override fun validate(value: String): String? = if (value == ON || value == OFF) null else "应为 on 或 off"
+        override fun validate(value: String): String? = if (value == ON || value == OFF) null else "Must be on or off"
+
+        override fun validate(context: Context, value: String): String? =
+            if (value == ON || value == OFF) null else context.getString(R.string.amphora_val_toggle)
     }
 
     public class Text internal constructor(
         public val placeholder: String,
+        @get:StringRes public val placeholderRes: Int,
         public val multiline: Boolean = false,
-        private val check: (String) -> String? = { null },
+        private val check: (String) -> TextValidationError? = { null },
     ) : SettingType {
-        override fun validate(value: String): String? = check(value)
+        override fun validate(value: String): String? = check(value)?.fallback
+
+        override fun validate(context: Context, value: String): String? = check(value)?.let {
+            context.getString(it.resId)
+        }
     }
 }
+
+internal data class TextValidationError(@get:StringRes val resId: Int, val fallback: String)
 
 public data class ChoiceOption(
     val key: String,
     val label: String,
+    @get:StringRes val labelRes: Int? = null,
     val detail: String? = null,
+    @get:StringRes val detailRes: Int? = null,
     /** False for options the SDK does not provide yet; shown, not selectable. */
     val available: Boolean = true,
-)
+) {
+    public fun label(context: Context): String = labelRes?.let(context::getString) ?: label
+
+    public fun detail(context: Context): String? = detailRes?.let(context::getString) ?: detail
+}
 
 /** The words that go with a setting: what it does, and why the default is the default. */
 public data class SettingDoc(
     val title: String,
+    @get:StringRes val titleRes: Int?,
     val summary: String,
+    @get:StringRes val summaryRes: Int,
     val rationale: String,
+    @get:StringRes val rationaleRes: Int,
     /** How to confirm it took effect (HUD, log line, …). */
     val verify: String? = null,
-)
+    @get:StringRes val verifyRes: Int? = null,
+) {
+    public fun title(context: Context): String = titleRes?.let(context::getString) ?: title
+
+    public fun summary(context: Context): String = context.getString(summaryRes)
+
+    public fun rationale(context: Context): String = context.getString(rationaleRes)
+
+    public fun verify(context: Context): String? = verifyRes?.let(context::getString) ?: verify
+}

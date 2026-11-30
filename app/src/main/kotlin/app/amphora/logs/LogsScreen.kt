@@ -16,11 +16,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
+import app.amphora.R
 import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
 import app.amphora.ui.components.EmptyState
@@ -50,19 +52,27 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     }
 
     Screen(
-        title = "日志",
+        title = stringResource(R.string.logs_title),
         overline = "Logs",
-        subtitle = "每个会话一份：Wine 的输出和 amphora: 开头的 SDK 记录。保留最近 20 份。",
+        subtitle = stringResource(R.string.logs_subtitle),
         onBack = onBack,
         actions = {
-            if (!logs.isNullOrEmpty()) IconAction(Icons.Outlined.DeleteSweep, "清空日志", { confirmClear = true })
+            if (!logs.isNullOrEmpty()) {
+                IconAction(Icons.Outlined.DeleteSweep, stringResource(R.string.logs_clear_desc), {
+                    confirmClear = true
+                })
+            }
         },
     ) {
         val list = logs ?: return@Screen
         item(key = "list") {
             Panel(Modifier.fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(6.dp)) {
                 if (list.isEmpty()) {
-                    EmptyState(Icons.AutoMirrored.Outlined.Article, "还没有日志", detail = "启动一个程序后，这里会出现它的会话日志。")
+                    EmptyState(
+                        Icons.AutoMirrored.Outlined.Article,
+                        stringResource(R.string.logs_empty_title),
+                        detail = stringResource(R.string.logs_empty_detail),
+                    )
                 }
                 list.forEachIndexed { index, log ->
                     if (index > 0) Hairline()
@@ -76,7 +86,7 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                         detailMono = true,
                         leading = { IconTile(Icons.AutoMirrored.Outlined.Article) },
                         trailing = {
-                            if (log.id == liveId) StatusPill("live", Tone.Ok, pulse = true)
+                            if (log.id == liveId) StatusPill(stringResource(R.string.pill_live), Tone.Ok, pulse = true)
                             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Amphora.colors.textFaint)
                         },
                         onClick = { onOpen(log.id) },
@@ -88,7 +98,7 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
             Column {
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "日志在应用私有目录里；分享时只授权对方读那一份。",
+                    stringResource(R.string.logs_privacy_note),
                     style = Amphora.type.monoSmall,
                     color = Amphora.colors.textFaint,
                 )
@@ -98,9 +108,9 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
 
     if (confirmClear) {
         ConfirmDialog(
-            title = "清空日志？",
-            message = "删除所有会话日志。正在运行的会话会继续写它自己的日志。",
-            confirmLabel = "清空",
+            title = stringResource(R.string.logs_clear_dialog_title),
+            message = stringResource(R.string.logs_clear_dialog_body),
+            confirmLabel = stringResource(R.string.btn_clear),
             danger = true,
             onConfirm = model::clear,
             onDismiss = { confirmClear = false },

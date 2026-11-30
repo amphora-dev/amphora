@@ -1,6 +1,10 @@
 package app.amphora.sdk.settings
 
+import android.content.Context
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.Recipe
+import app.amphora.sdk.internal.LocaleWrap
+import app.amphora.sdk.internal.sdkString
 import app.amphora.sdk.library.Game
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -11,7 +15,11 @@ import kotlinx.coroutines.flow.map
  * [global] or [game]; launching uses the same resolution, so what the screen
  * says is what the game gets.
  */
-public class SettingsRepository internal constructor(private val store: SettingsStore, private val recipe: Recipe) {
+public class SettingsRepository internal constructor(
+    private val store: SettingsStore,
+    private val recipe: Recipe,
+    private val context: Context? = null,
+) {
     public val specs: List<SettingSpec> get() = SettingsCatalog.all
 
     /** Global context: recipe default < user global. */
@@ -37,9 +45,18 @@ public class SettingsRepository internal constructor(private val store: Settings
      * "modified" keeps meaning "differs from the recipe".
      */
     public suspend fun setGlobal(id: String, value: String?): String? {
-        val spec = SettingsCatalog[id] ?: return "未知设置 $id"
-        if (!spec.scope.global) return "「${spec.doc.title}」只能按游戏设置"
-        if (value != null) spec.type.validate(value)?.let { return it }
+        val spec =
+            SettingsCatalog[id]
+                ?: return context.sdkString(R.string.amphora_err_unknown_setting, "Unknown setting: $id", id)
+        if (!spec.scope.global) {
+            val title = context?.let { spec.doc.title(LocaleWrap.wrap(it)) } ?: spec.doc.title
+            return context.sdkString(
+                R.string.amphora_err_setting_game_only,
+                "\"$title\" can only be set per game",
+                title,
+            )
+        }
+        if (value != null) validate(spec, value)?.let { return it }
         store.updateGlobal { values ->
             if (value == null || value == spec.default) values - id else values + (id to value)
         }
@@ -48,9 +65,18 @@ public class SettingsRepository internal constructor(private val store: Settings
 
     /** Per-game counterpart of [setGlobal]; choosing what the game would get anyway clears the entry. */
     public suspend fun setGame(game: Game, id: String, value: String?): String? {
-        val spec = SettingsCatalog[id] ?: return "未知设置 $id"
-        if (!spec.scope.game) return "「${spec.doc.title}」只能全局设置"
-        if (value != null) spec.type.validate(value)?.let { return it }
+        val spec =
+            SettingsCatalog[id]
+                ?: return context.sdkString(R.string.amphora_err_unknown_setting, "Unknown setting: $id", id)
+        if (!spec.scope.game) {
+            val title = context?.let { spec.doc.title(LocaleWrap.wrap(it)) } ?: spec.doc.title
+            return context.sdkString(
+                R.string.amphora_err_setting_global_only,
+                "\"$title\" can only be set globally",
+                title,
+            )
+        }
+        if (value != null) validate(spec, value)?.let { return it }
         // The game's other values count: its AppID setting decides which fixes apply.
         val others = store.gameNow(game.id) - id
         val inherited =
@@ -75,6 +101,9 @@ public class SettingsRepository internal constructor(private val store: Settings
     internal suspend fun forget(gameId: String) {
         store.deleteGame(gameId)
     }
+
+    private fun validate(spec: SettingSpec, value: String): String? =
+        context?.let { spec.type.validate(LocaleWrap.wrap(it), value) } ?: spec.type.validate(value)
 
     private fun layer(game: Game, values: Map<String, String>): GameLayer {
         val appId = effectiveAppId(values[SettingsCatalog.STEAM_APP_ID].orEmpty(), game.detectedAppId)

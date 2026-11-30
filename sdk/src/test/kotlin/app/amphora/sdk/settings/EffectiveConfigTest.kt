@@ -149,14 +149,44 @@ class EffectiveConfigTest {
 
     @Test
     fun `settings the recipe cannot apply are listed as inactive when changed`() {
-        val withoutVkd3d = build(global = mapOf("display.hud" to "fps"), game = mapOf("d3d12.featureLevel" to "12_0"))
-        assertEquals(listOf("display.hud", "d3d12.featureLevel"), withoutVkd3d.inactive.map { it.spec.id })
+        val withoutVkd3d =
+            build(game = mapOf("wine.windowsVersion" to "win7", "d3d12.featureLevel" to "12_0"))
+        assertEquals(listOf("d3d12.featureLevel", "wine.windowsVersion"), withoutVkd3d.inactive.map { it.spec.id })
         assertNull(withoutVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
 
         val withVkd3d =
             build(game = mapOf("d3d12.featureLevel" to "12_0"), components = setOf(Component.Wine, Component.Vkd3d))
         assertEquals(emptyList<ResolvedSetting>(), withVkd3d.inactive)
         assertEquals("12_0", withVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
+    }
+
+    @Test
+    fun `performance HUD and touch mode flow into config and DXVK_HUD when DXVK is active`() {
+        val withDxvk = setOf(Component.Wine, Component.Dxvk)
+        val defaults = build(components = withDxvk)
+        assertEquals("off", defaults.hud)
+        assertEquals("direct", defaults.touchMode)
+        assertNull(defaults.envMap()["DXVK_HUD"])
+
+        val fps = build(global = mapOf(SettingsCatalog.HUD to "fps"), components = withDxvk)
+        assertEquals("fps", fps.hud)
+        assertEquals(
+            ConfigEntry("DXVK_HUD", "fps", SettingsCatalog.HUD),
+            fps.env.single { it.name == "DXVK_HUD" },
+        )
+
+        val detail =
+            build(
+                global = mapOf(SettingsCatalog.HUD to "detail", SettingsCatalog.TOUCH_MODE to "trackpad"),
+                components = withDxvk,
+            )
+        assertEquals("detail", detail.hud)
+        assertEquals("trackpad", detail.touchMode)
+        assertEquals("fps,frametimes,devinfo,memory", detail.envMap()["DXVK_HUD"])
+
+        val noDxvk = build(global = mapOf(SettingsCatalog.HUD to "fps"), components = setOf(Component.Wine))
+        assertEquals("fps", noDxvk.hud)
+        assertNull(noDxvk.envMap()["DXVK_HUD"])
     }
 
     @Test
@@ -338,6 +368,41 @@ class EffectiveConfigTest {
             )
         assertEquals("0", overridden.envMap()["FEX_X87REDUCEDPRECISION"])
         assertEquals("0", overridden.envMap()["FEX_TSOENABLED"])
+    }
+
+    @Test
+    fun `dxvk conf settings stay empty at defaults and emit keys when customized`() {
+        val withDxvk = setOf(Component.Wine, Component.Dxvk)
+        val defaults = build(components = withDxvk)
+        assertEquals(emptyList<ConfigEntry>(), defaults.dxvkConfig)
+        assertEquals("", defaults.dxvkConfText())
+
+        val customized = build(
+            global = mapOf("d3d.anisotropy" to "8"),
+            game = mapOf(
+                "d3d.maxFrameLatency" to "1",
+                "d3d.vendor" to "nvidia",
+                "d3d.vram" to "4",
+            ),
+            components = withDxvk,
+        )
+        assertEquals(
+            listOf(
+                ConfigEntry("d3d9.samplerAnisotropy", "8", "d3d.anisotropy"),
+                ConfigEntry("d3d11.samplerAnisotropy", "8", "d3d.anisotropy"),
+                ConfigEntry("dxgi.maxFrameLatency", "1", "d3d.maxFrameLatency"),
+                ConfigEntry("d3d9.maxFrameLatency", "1", "d3d.maxFrameLatency"),
+                ConfigEntry("dxgi.customVendorId", "10de", "d3d.vendor"),
+                ConfigEntry("d3d9.customVendorId", "10de", "d3d.vendor"),
+                ConfigEntry("dxgi.maxDeviceMemory", "4096", "d3d.vram"),
+                ConfigEntry("dxgi.maxSharedMemory", "4096", "d3d.vram"),
+            ),
+            customized.dxvkConfig,
+        )
+        assertTrue(customized.dxvkConfText().contains("d3d11.samplerAnisotropy = 8"))
+        assertTrue(customized.dxvkConfText().contains("dxgi.customVendorId = 10de"))
+        assertTrue(customized.dxvkConfText().contains("dxgi.maxDeviceMemory = 4096"))
+        assertTrue("# dxvk.conf" in customized.describe().lines())
     }
 
     private fun build(

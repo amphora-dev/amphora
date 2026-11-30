@@ -56,14 +56,16 @@ public class AmphoraSdk private constructor(context: Context) {
             downloader = Downloader(userAgent(app), io),
             installer = RuntimeInstaller(paths.runtimes),
             sessionBusy = { sessions.isBusy() },
+            context = app,
         )
 
-    public val settings: SettingsRepository = SettingsRepository(SettingsStore(paths, io), recipe)
+    public val settings: SettingsRepository = SettingsRepository(SettingsStore(paths, io), recipe, context = app)
 
-    public val prefixes: PrefixStore = PrefixStore(paths, recipe, io, sessionBusy = { sessions.isBusy() })
+    public val prefixes: PrefixStore =
+        PrefixStore(paths, recipe, io, context = app, sessionBusy = { sessions.isBusy() })
 
     public val library: GameLibrary =
-        GameLibrary(paths, io, scope, sessionBusy = { sessions.isBusy() }) { game, remaining ->
+        GameLibrary(paths, io, scope, sessionBusy = { sessions.isBusy() }, context = app) { game, remaining ->
             settings.forget(game.id)
             val shared = game.prefixId == Game.DEFAULT_PREFIX || remaining.any { it.prefixId == game.prefixId }
             if (!shared) prefixes.delete(game.prefixId)
@@ -80,7 +82,7 @@ public class AmphoraSdk private constructor(context: Context) {
             context = app,
             paths = paths,
             runtime = runtime,
-            planner = SessionPlanner(paths, recipe, prefixes, settings) { screenSize(app) },
+            planner = SessionPlanner(paths, recipe, prefixes, settings, context = app) { screenSize(app) },
             prefixes = prefixes,
             library = library,
             logs = logs,

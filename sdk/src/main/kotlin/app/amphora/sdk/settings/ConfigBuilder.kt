@@ -5,14 +5,17 @@ package app.amphora.sdk.settings
  * host-side configuration. Every entry remembers which setting produced it,
  * for the effective-configuration page.
  */
-internal class ConfigBuilder {
+internal class ConfigBuilder(internal val hasDxvk: Boolean = false) {
     internal val env = LinkedHashMap<String, ConfigEntry>()
     internal val dlls = LinkedHashMap<String, ConfigEntry>()
+    internal val dxvk = LinkedHashMap<String, ConfigEntry>()
     internal val args = ArrayList<String>()
     internal val userEnv = ArrayList<Pair<String, String>>()
     internal var resolution: String = "1280x720"
     internal var customResolution: String = ""
     internal var scale: String = "fit"
+    internal var hud: String = "off"
+    internal var touchMode: String = "direct"
     internal var dpi: Int = 96
     internal var frameRate: String = "screen"
     internal var wineDebugCustom: String = ""
@@ -27,6 +30,10 @@ internal class ConfigBuilder {
 
     internal fun dll(name: String, mode: String) {
         dlls[name] = ConfigEntry(name, mode, origin)
+    }
+
+    internal fun dxvk(name: String, value: String) {
+        dxvk[name] = ConfigEntry(name, value, origin)
     }
 }
 

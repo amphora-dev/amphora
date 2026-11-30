@@ -2,6 +2,7 @@ package app.amphora
 
 import android.app.Application
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.edit
 import app.amphora.sdk.AmphoraSdk
@@ -9,6 +10,7 @@ import app.amphora.sdk.engine.Component
 import app.amphora.sdk.session.LaunchResult
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.settings.SettingLevel
+import app.amphora.shell.AppLocale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,7 +32,10 @@ class AppGraph(val app: Application) {
     val sdk: AmphoraSdk = AmphoraSdk.get(app)
     val messages = Messages()
     val prefs = UiPrefs(app)
-    val launcher = Launcher(sdk, messages, scope)
+    val launcher = Launcher(sdk, messages, scope, ::string)
+
+    /** Resolves a string resource using the currently active in-app language. */
+    fun string(@StringRes id: Int, vararg args: Any): String = AppLocale.context(app).getString(id, *args)
 }
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> { error("no AppGraph") }
@@ -80,7 +85,12 @@ class UiPrefs(context: Context) {
  * Launches run in the app scope: leaving the screen must not cancel one
  * halfway through handing over to the session process.
  */
-class Launcher(private val sdk: AmphoraSdk, private val messages: Messages, private val scope: CoroutineScope) {
+class Launcher(
+    private val sdk: AmphoraSdk,
+    private val messages: Messages,
+    private val scope: CoroutineScope,
+    private val string: (Int, Array<out Any>) -> String,
+) {
     /** The component [target] needs that this recipe lacks (x86 without FEX), if any. */
     fun missingComponent(target: LaunchTarget): Component? {
         val game = (target as? LaunchTarget.Play)?.game ?: return null
@@ -91,21 +101,26 @@ class Launcher(private val sdk: AmphoraSdk, private val messages: Messages, priv
         scope.launch {
             when (val result = sdk.sessions.launch(target)) {
                 is LaunchResult.Started -> result.warnings.forEach { messages.show(it, Message.Tone.Warn) }
-                is LaunchResult.Busy -> messages.show("「${result.session.title}」还在运行，先结束它", Message.Tone.Warn)
-                LaunchResult.RuntimeNotReady -> messages.show("运行时还没装好", Message.Tone.Warn)
-                is LaunchResult.Failed -> messages.show("启动失败：${result.message}", Message.Tone.Error)
+                is LaunchResult.Busy ->
+                    messages.show(string(R.string.msg_session_busy, arrayOf(result.session.title)), Message.Tone.Warn)
+                LaunchResult.RuntimeNotReady ->
+                    messages.show(string(R.string.msg_runtime_not_ready, emptyArray()), Message.Tone.Warn)
+                is LaunchResult.Failed ->
+                    messages.show(string(R.string.msg_launch_failed, arrayOf(result.message)), Message.Tone.Error)
             }
         }
     }
 
     fun resume() {
-        if (!sdk.sessions.resume()) messages.show("会话已经结束", Message.Tone.Info)
+        if (!sdk.sessions.resume()) {
+            messages.show(string(R.string.msg_session_already_ended, emptyArray()), Message.Tone.Info)
+        }
     }
 
     fun end() {
         scope.launch {
             sdk.sessions.end()
-            messages.show("会话已结束", Message.Tone.Ok)
+            messages.show(string(R.string.msg_session_ended, emptyArray()), Message.Tone.Ok)
         }
     }
 }

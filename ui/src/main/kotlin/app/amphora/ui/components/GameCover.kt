@@ -1,12 +1,16 @@
 package app.amphora.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,8 +22,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,16 +35,22 @@ import app.amphora.ui.theme.MonoFamily
 import kotlin.random.Random
 
 /**
- * Cover art for a game we have no artwork for: a pattern and palette derived
- * from [seed] (stable per game), with the title's monogram. Two games never
- * look alike by accident, and the same game always looks the same.
+ * Cover art for a game: a procedural pattern and palette derived from [seed]
+ * (stable per game), displaying the extracted PE [icon] inside a frosted dark
+ * medallion when available, or falling back to the title's monogram.
  */
 @Composable
-public fun GameCover(seed: String, title: String, modifier: Modifier = Modifier, label: String? = null) {
+public fun GameCover(
+    seed: String,
+    title: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    icon: ImageBitmap? = null,
+) {
     val colors = Amphora.colors
     val art = remember(seed) { CoverArt.from(seed) }
     val shape = MaterialTheme.shapes.medium
-    Box(
+    BoxWithConstraints(
         modifier =
         modifier
             .aspectRatio(3f / 4f)
@@ -46,15 +59,51 @@ public fun GameCover(seed: String, title: String, modifier: Modifier = Modifier,
             .border(1.dp, colors.hairline, shape),
     ) {
         Canvas(Modifier.fillMaxSize()) { drawArt(art) }
-        Text(
-            text = monogram(title),
-            color = Color.White.copy(alpha = 0.92f),
-            fontFamily = MonoFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 30.sp,
-            letterSpacing = (-1).sp,
-            modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-        )
+        if (icon != null) {
+            val medallionSize = (maxWidth * 0.54f).coerceIn(54.dp, 96.dp)
+            val medallionRadius = (medallionSize * 0.24f).coerceIn(12.dp, 20.dp)
+            val medallionShape = RoundedCornerShape(medallionRadius)
+            val glowSize = medallionSize * 1.55f
+            Box(
+                Modifier
+                    .size(glowSize)
+                    .align(Alignment.Center)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(art.from.copy(alpha = 0.45f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(
+                modifier =
+                Modifier
+                    .size(medallionSize)
+                    .align(Alignment.Center)
+                    .clip(medallionShape)
+                    .background(colors.surfaceRaised.copy(alpha = 0.88f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), medallionShape)
+                    .padding(medallionSize * 0.16f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = icon,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        } else {
+            Text(
+                text = monogram(title),
+                color = Color.White.copy(alpha = 0.92f),
+                fontFamily = MonoFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 30.sp,
+                letterSpacing = (-1).sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+            )
+        }
         if (label != null) {
             Text(
                 label.uppercase(),

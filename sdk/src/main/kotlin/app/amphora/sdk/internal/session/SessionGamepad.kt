@@ -82,6 +82,7 @@ internal class SessionGamepad(
     context: Context,
     private val log: (String) -> Unit,
     private val port: GamepadPort = GamepadPort.Native,
+    private val onPhysicalCountChanged: (Int) -> Unit = {},
 ) : InputManager.InputDeviceListener {
     private data class TrackedDevice(
         val id: Int,
@@ -122,6 +123,7 @@ internal class SessionGamepad(
             port.disconnect(id)
         }
         devices.clear()
+        notifyPhysicalCount()
     }
 
     // InputManager.InputDeviceListener
@@ -139,6 +141,7 @@ internal class SessionGamepad(
         pendingRumble.remove(deviceId)?.let(handler::removeCallbacks)
         port.disconnect(deviceId)
         log("amphora: gamepad removed id=$deviceId")
+        notifyPhysicalCount()
     }
 
     override fun onInputDeviceChanged(deviceId: Int) {
@@ -320,6 +323,11 @@ internal class SessionGamepad(
                 hasAnalogTriggers = leftTrig >= 0 || rightTrig >= 0,
             )
         log("amphora: gamepad connected id=${device.id} vid=${vid.toString(16)} pid=${pid.toString(16)} name=$name")
+        notifyPhysicalCount()
+    }
+
+    private fun notifyPhysicalCount() {
+        onPhysicalCountChanged(devices.values.count { !it.virtual })
     }
 
     private fun pushState(tracked: TrackedDevice) {

@@ -1,5 +1,7 @@
 package app.amphora.shell
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,6 +71,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import app.amphora.LocalAppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.files.AddGameScreen
 import app.amphora.game.GameScreen
 import app.amphora.library.LibraryScreen
@@ -94,10 +98,10 @@ import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.Tone
 import app.amphora.ui.theme.Amphora
 
-private enum class Tab(val label: String, val icon: ImageVector, val graph: Any) {
-    Library("游戏库", Icons.Outlined.SportsEsports, LibraryGraph),
-    Settings("设置", Icons.Outlined.Tune, SettingsGraph),
-    System("系统", Icons.Outlined.Memory, SystemGraph),
+private enum class Tab(@get:StringRes val labelRes: Int, val icon: ImageVector, val graph: Any) {
+    Library(R.string.tab_library, Icons.Outlined.SportsEsports, LibraryGraph),
+    Settings(R.string.tab_settings, Icons.Outlined.Tune, SettingsGraph),
+    System(R.string.tab_system, Icons.Outlined.Memory, SystemGraph),
 }
 
 /** The tab a destination belongs to; null for screens outside the tabs (logs). */
@@ -253,7 +257,7 @@ private fun Rail(selected: Tab, onSelect: (Tab) -> Unit) {
             Tab.entries.forEach { tab -> RailItem(tab, tab == selected) { onSelect(tab) } }
         }
         Spacer(Modifier.weight(1f))
-        StatusLights()
+        StatusLights(onOpenSystem = { onSelect(Tab.System) })
     }
     Box(
         Modifier
@@ -266,6 +270,18 @@ private fun Rail(selected: Tab, onSelect: (Tab) -> Unit) {
 @Composable
 private fun RailItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
     val colors = Amphora.colors
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) colors.accentSoft else colors.canvas.copy(alpha = 0f),
+        label = "railPillBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.textMuted,
+        label = "railIconTint",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) colors.text else colors.textMuted,
+        label = "railLabelColor",
+    )
     Column(
         Modifier
             .width(76.dp)
@@ -278,21 +294,21 @@ private fun RailItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
             Modifier
                 .size(width = 52.dp, height = 30.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (selected) colors.accentSoft else colors.canvas.copy(alpha = 0f)),
+                .background(pillBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 tab.icon,
                 contentDescription = null,
-                tint = if (selected) colors.accent else colors.textMuted,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp),
             )
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            tab.label,
+            stringResource(tab.labelRes),
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) colors.text else colors.textMuted,
+            color = labelColor,
         )
     }
 }
@@ -318,7 +334,7 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
 
 /** Runtime and session at a glance, at the foot of the rail. */
 @Composable
-private fun StatusLights() {
+private fun StatusLights(onOpenSystem: () -> Unit) {
     val graph = LocalAppGraph.current
     val runtime by graph.sdk.runtime.state.collectAsStateWithLifecycle()
     val session by graph.sdk.sessions.state.collectAsStateWithLifecycle()
@@ -326,27 +342,35 @@ private fun StatusLights() {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val live = session as? SessionState.Live
         if (live != null || session is SessionState.Launching) {
+            val resumeDesc = stringResource(R.string.status_resume_session)
             Column(
                 Modifier
                     .clip(MaterialTheme.shapes.small)
-                    .clickable(enabled = live != null, onClickLabel = "回到会话") { graph.launcher.resume() }
+                    .clickable(enabled = live != null, onClickLabel = resumeDesc) { graph.launcher.resume() }
                     .border(1.dp, colors.ok.copy(alpha = 0.25f), MaterialTheme.shapes.small)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 StatusDot(Tone.Ok, pulse = true, size = 6.dp)
-                Text("会话", style = Amphora.type.monoSmall, color = colors.ok)
+                Text(stringResource(R.string.status_session), style = Amphora.type.monoSmall, color = colors.ok)
             }
         }
         val (tone, label) =
             when (runtime) {
-                is RuntimeState.Ready -> Tone.Ok to "WINE"
-                is RuntimeState.Working -> Tone.Accent to "安装"
-                is RuntimeState.Failed -> Tone.Danger to "错误"
-                is RuntimeState.Missing -> Tone.Warn to "未装"
+                is RuntimeState.Ready -> Tone.Ok to stringResource(R.string.status_runtime_ready)
+                is RuntimeState.Working -> Tone.Accent to stringResource(R.string.status_runtime_installing)
+                is RuntimeState.Failed -> Tone.Danger to stringResource(R.string.status_runtime_error)
+                is RuntimeState.Missing -> Tone.Warn to stringResource(R.string.status_runtime_missing)
                 RuntimeState.Checking -> Tone.Neutral to "…"
             }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val systemLabel = stringResource(R.string.tab_system)
+        Column(
+            Modifier
+                .clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button, onClickLabel = systemLabel, onClick = onOpenSystem)
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             StatusDot(tone, pulse = runtime is RuntimeState.Working, size = 6.dp)
             Text(label, style = Amphora.type.overline, color = colors.textFaint)
         }

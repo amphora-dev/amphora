@@ -1,10 +1,12 @@
 package app.amphora.system
 
 import android.os.Environment
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.container.TemplateInfo
 import app.amphora.sdk.engine.DeviceInfo
@@ -84,12 +86,12 @@ class SystemViewModel(private val graph: AppGraph) : ViewModel() {
         viewModelScope.launch { _ui.update { it.copy(verify = load { sdk.runtime.verify() }) } }
     }
 
-    fun uninstall() = busy("运行时已删除") {
+    fun uninstall() = busy(R.string.msg_runtime_uninstalled) {
         sdk.runtime.uninstall()
         _ui.update { it.copy(verify = null) }
     }
 
-    fun resetPrefix() = busy("前缀已删除，下次启动时重建") {
+    fun resetPrefix() = busy(R.string.msg_prefix_reset) {
         sdk.prefixes.reset(Game.DEFAULT_PREFIX)
         _ui.update { it.copy(prefixes = loadPrefixes()) }
     }
@@ -97,23 +99,26 @@ class SystemViewModel(private val graph: AppGraph) : ViewModel() {
     private suspend fun loadPrefixes(): Load<PrefixOverview> =
         load { PrefixOverview(sdk.prefixes.template(), sdk.prefixes.list()) }
 
-    fun clearLogs() = busy("日志已清空") {
+    fun clearLogs() = busy(R.string.msg_logs_cleared) {
         sdk.logs.clear()
         _ui.update { it.copy(logs = load { sdk.logs.list() }) }
     }
 
     /** Destructive work runs in the app scope: leaving the screen must not stop it halfway. */
-    private fun busy(done: String, block: suspend () -> Unit) {
+    private fun busy(@StringRes doneRes: Int, block: suspend () -> Unit) {
         if (_ui.value.busy) return
         _ui.update { it.copy(busy = true) }
         graph.scope.launch {
             try {
                 block()
-                graph.messages.show(done, Message.Tone.Ok)
+                graph.messages.show(graph.string(doneRes), Message.Tone.Ok)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                graph.messages.show("失败：${e.message ?: e.javaClass.simpleName}", Message.Tone.Error)
+                graph.messages.show(
+                    graph.string(R.string.msg_action_failed, e.message ?: e.javaClass.simpleName),
+                    Message.Tone.Error,
+                )
             } finally {
                 _ui.update { it.copy(busy = false) }
             }

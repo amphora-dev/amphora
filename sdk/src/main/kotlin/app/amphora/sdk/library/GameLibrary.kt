@@ -1,13 +1,18 @@
 package app.amphora.sdk.library
 
+import android.content.Context
+import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.io.sha256
+import app.amphora.sdk.internal.io.writeAtomically
 import app.amphora.sdk.internal.io.writeTextAtomically
+import app.amphora.sdk.internal.sdkString
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,11 +42,13 @@ public class GameLibrary internal constructor(
     private val io: CoroutineContext,
     scope: CoroutineScope,
     private val sessionBusy: suspend () -> Boolean = { false },
+    private val context: Context? = null,
     /** Called with the removed game and the games that remain. */
     private val onRemoved: suspend (Game, List<Game>) -> Unit,
 ) {
     private val mutex = Mutex()
     private val _games = MutableStateFlow<List<Game>?>(null)
+    private val noIconCache = ConcurrentHashMap.newKeySet<String>()
 
     /** Null until loaded; then sorted by last played, then title. */
     public val games: StateFlow<List<Game>?> = _games.asStateFlow()
@@ -51,6 +58,23 @@ public class GameLibrary internal constructor(
     }
 
     public fun find(id: String): Game? = _games.value?.firstOrNull { it.id == id }
+
+    /** Expected cache location for [game]'s extracted cover icon. */
+    public fun iconFile(game: Game): File = paths.cover(game.id)
+
+    /**
+     * Returns the cached PNG icon for [game], extracting it lazily from the PE
+     * executable's `.rsrc` section when not cached yet, or null if unavailable.
+     */
+    public suspend fun ensureIcon(game: Game): File? = withContext(io) {
+        val target = paths.cover(game.id)
+        if (target.isFile && target.length() > 0L) return@withContext target
+        val missKey = "${game.id}:${game.exeSha256}"
+        if (missKey in noIconCache) return@withContext null
+        extractIconNow(game, target).also { extracted ->
+            if (extracted == null) noIconCache.add(missKey)
+        }
+    }
 
     /** The machine type of [exe], or null when it is not a Windows executable. Reads only the header. */
     public suspend fun inspect(exe: File): PeArch? = withContext(io) { PeInfo.arch(exe) }
@@ -64,16 +88,29 @@ public class GameLibrary internal constructor(
         load()
         val path = withContext(io) { canonicalPath(exe) }
         _games.value?.firstOrNull { it.exePath == path }?.let { return AddResult.AlreadyAdded(it) }
-        if (!exe.isFile) return AddResult.Rejected("找不到文件，或没有读取权限")
+        if (!exe.isFile) {
+            return AddResult.Rejected(
+                context.sdkString(R.string.amphora_err_file_unreadable, "File not found or unreadable"),
+            )
+        }
         val resolvedRoot =
             rootDir?.let { dir ->
                 val canon = withContext(io) { canonicalPath(dir) }
                 if (!File(path).toPath().startsWith(File(canon).toPath())) {
-                    return AddResult.Rejected("游戏根目录不包含该可执行文件")
+                    return AddResult.Rejected(
+                        context.sdkString(
+                            R.string.amphora_err_root_mismatch,
+                            "Game root directory does not contain this executable",
+                        ),
+                    )
                 }
                 canon
             }
-        val arch = withContext(io) { PeInfo.arch(exe) } ?: return AddResult.Rejected("不是 Windows 可执行文件")
+        val arch =
+            withContext(io) { PeInfo.arch(exe) }
+                ?: return AddResult.Rejected(
+                    context.sdkString(R.string.amphora_err_not_windows_exe, "Not a valid Windows executable"),
+                )
         return try {
             val game =
                 withContext(io) {
@@ -93,11 +130,13 @@ public class GameLibrary internal constructor(
                         rootPath = resolvedRoot,
                     )
                 }
+            withContext(io) { extractIconNow(game, paths.cover(game.id)) }
             mutate { it + game }
             AddResult.Added(game)
         } catch (e: IOException) {
             AmphoraLog.e("could not add $path", e)
-            AddResult.Rejected("读写失败：${e.message ?: e.javaClass.simpleName}")
+            val detail = e.message ?: e.javaClass.simpleName
+            AddResult.Rejected(context.sdkString(R.string.amphora_err_io, "I/O error: $detail", detail))
         }
     }
 
@@ -128,9 +167,18 @@ public class GameLibrary internal constructor(
     public suspend fun remove(id: String): String? {
         load()
         val game = find(id) ?: return null
-        if (sessionBusy()) return "会话运行中，无法移除游戏"
+        if (sessionBusy()) {
+            return context.sdkString(
+                R.string.amphora_err_library_busy_remove,
+                "Cannot remove game while a session is running",
+            )
+        }
         return guarded("remove $id") {
             mutate { games -> games.filterNot { it.id == id } }
+            withContext(io) {
+                runCatching { paths.cover(game.id).delete() }
+                noIconCache.removeIf { it.startsWith("${game.id}:") }
+            }
             onRemoved(game, _games.value.orEmpty())
         }
     }
@@ -143,23 +191,31 @@ public class GameLibrary internal constructor(
         load()
         val game = find(id) ?: return null
         val exe = File(game.exePath)
-        if (!exe.isFile) return "找不到 ${exe.path}"
+        if (!exe.isFile) {
+            return context.sdkString(R.string.amphora_err_file_not_found, "File not found: ${exe.path}", exe.path)
+        }
         return guarded("refresh $id") {
             val hash = withContext(io) { sha256(exe) }
             val appId = withContext(io) { detectAppId(exe.parentFile, game.directory) }
             val size = withContext(io) { exe.length() }
+            val updated = game.copy(exeSha256 = hash, exeSize = size, detectedAppId = appId)
+            withContext(io) {
+                noIconCache.removeIf { it.startsWith("${game.id}:") }
+                extractIconNow(updated, paths.cover(game.id))
+            }
             mutate { games ->
-                games.map {
-                    if (it.id ==
-                        id
-                    ) {
-                        it.copy(exeSha256 = hash, exeSize = size, detectedAppId = appId)
-                    } else {
-                        it
-                    }
-                }
+                games.map { if (it.id == id) updated else it }
             }
         }
+    }
+
+    private fun extractIconNow(game: Game, target: File): File? = try {
+        val icon = PeInfo.extractBestIcon(File(game.exePath)) ?: return null
+        writeAtomically(target, icon.toPngBytes())
+        target
+    } catch (e: IOException) {
+        AmphoraLog.w("could not cache icon for ${game.id}", e)
+        null
     }
 
     private fun canonicalPath(file: File): String = try {

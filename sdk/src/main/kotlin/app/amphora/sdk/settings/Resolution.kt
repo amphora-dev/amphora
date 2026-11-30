@@ -1,5 +1,7 @@
 package app.amphora.sdk.settings
 
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.GameFix
 
@@ -7,20 +9,27 @@ import app.amphora.sdk.engine.GameFix
 public sealed interface ValueSource {
     public val label: String
 
+    @get:StringRes
+    public val labelRes: Int
+
     public data object Default : ValueSource {
-        override val label: String get() = "配方默认"
+        override val label: String = "Recipe default"
+        override val labelRes: Int = R.string.amphora_source_default
     }
 
     public data object Global : ValueSource {
-        override val label: String get() = "你的全局设置"
+        override val label: String = "Global setting"
+        override val labelRes: Int = R.string.amphora_source_global
     }
 
     public data class Fix(val fix: GameFix) : ValueSource {
-        override val label: String get() = "本游戏内置修正"
+        override val label: String = "Built-in game fix"
+        override val labelRes: Int = R.string.amphora_source_fix
     }
 
     public data object Game : ValueSource {
-        override val label: String get() = "你为本游戏设置"
+        override val label: String = "Per-game override"
+        override val labelRes: Int = R.string.amphora_source_game
     }
 }
 

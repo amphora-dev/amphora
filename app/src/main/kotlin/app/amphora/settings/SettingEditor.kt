@@ -34,10 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import app.amphora.R
 import app.amphora.sdk.settings.Availability
 import app.amphora.sdk.settings.ResolvedSetting
 import app.amphora.sdk.settings.SettingType
@@ -103,18 +106,19 @@ private fun EditorBody(
     onDismiss: () -> Unit,
 ) {
     val colors = Amphora.colors
+    val androidContext = LocalContext.current
     val spec = item.spec
     val setHere = context.setHere(item)
 
     Text("${spec.group.tag} · ${spec.id}".uppercase(), style = Amphora.type.overline, color = colors.textFaint)
     Spacer(Modifier.height(4.dp))
-    Text(spec.doc.title, style = MaterialTheme.typography.titleLarge, color = colors.text)
+    Text(spec.doc.title(androidContext), style = MaterialTheme.typography.titleLarge, color = colors.text)
     Spacer(Modifier.height(4.dp))
-    Text(spec.doc.summary, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+    Text(spec.doc.summary(androidContext), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
     AvailabilityNote(item)
     item.fix?.takeIf { item.source is ValueSource.Fix }?.let { fix ->
         Spacer(Modifier.height(10.dp))
-        Note("本游戏有内置修正：${fix.reason}（来源：${fix.source}）", Tone.Warn)
+        Note(stringResource(R.string.editor_fix_note, fix.reason, fix.source), Tone.Warn)
     }
 
     Spacer(Modifier.height(18.dp))
@@ -123,16 +127,21 @@ private fun EditorBody(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 type.options.forEach { option ->
                     OptionRow(
-                        label = option.label,
-                        detail = option.detail,
+                        label = option.label(androidContext),
+                        detail = option.detail(androidContext),
                         selected = option.key == item.value,
                         enabled = option.available,
                         marker =
                         when {
-                            !option.available -> "尚未提供"
-                            option.key == context.inherited(
-                                item,
-                            ) -> if (context is SettingsContext.ForGame) "继承" else "默认"
+                            !option.available -> stringResource(R.string.editor_marker_unavailable)
+                            option.key == context.inherited(item) ->
+                                stringResource(
+                                    if (context is SettingsContext.ForGame) {
+                                        R.string.editor_marker_inherited
+                                    } else {
+                                        R.string.editor_marker_default
+                                    },
+                                )
                             else -> null
                         },
                         onClick = { onSet(option.key) },
@@ -141,16 +150,24 @@ private fun EditorBody(
             }
         SettingType.Toggle ->
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(SettingType.Toggle.ON to "开启", SettingType.Toggle.OFF to "关闭").forEach { (key, label) ->
+                listOf(
+                    SettingType.Toggle.ON to stringResource(R.string.toggle_on),
+                    SettingType.Toggle.OFF to stringResource(R.string.toggle_off),
+                ).forEach { (key, label) ->
                     OptionRow(
                         label = label,
                         detail = null,
                         selected = key == item.value,
                         enabled = true,
-                        marker = if (key ==
-                            context.inherited(item)
-                        ) {
-                            (if (context is SettingsContext.ForGame) "继承" else "默认")
+                        marker =
+                        if (key == context.inherited(item)) {
+                            stringResource(
+                                if (context is SettingsContext.ForGame) {
+                                    R.string.editor_marker_inherited
+                                } else {
+                                    R.string.editor_marker_default
+                                },
+                            )
                         } else {
                             null
                         },
@@ -167,24 +184,25 @@ private fun EditorBody(
     Spacer(Modifier.height(20.dp))
     Hairline()
     Spacer(Modifier.height(16.dp))
-    Doc("为什么默认是这样", spec.doc.rationale)
-    if (spec.targets.isNotEmpty()) {
+    Doc(stringResource(R.string.editor_rationale_label), spec.doc.rationale(androidContext))
+    val targets = spec.targets(androidContext)
+    if (targets.isNotEmpty()) {
         Spacer(Modifier.height(14.dp))
-        SectionLabel("落到")
+        SectionLabel(stringResource(R.string.editor_targets_label))
         Spacer(Modifier.height(6.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            spec.targets.forEach { Tag(it) }
+            targets.forEach { Tag(it) }
         }
     }
-    spec.doc.verify?.let {
+    spec.doc.verify(androidContext)?.let {
         Spacer(Modifier.height(14.dp))
-        Doc("怎么确认生效", it)
+        Doc(stringResource(R.string.editor_verify_label), it)
     }
     Spacer(Modifier.height(14.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Tag(spec.scope.label)
+        Tag(stringResource(spec.scope.labelRes))
         Tag(
-            spec.level.label,
+            stringResource(spec.level.labelRes),
             tone = if (spec.level ==
                 app.amphora.sdk.settings.SettingLevel.Developer
             ) {
@@ -202,13 +220,19 @@ private fun EditorBody(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AmphoraButton(
-            if (context is SettingsContext.ForGame) "跟随全局" else "恢复默认",
+            stringResource(
+                if (context is SettingsContext.ForGame) {
+                    R.string.editor_btn_follow_global
+                } else {
+                    R.string.editor_btn_restore_default
+                },
+            ),
             { onSet(null) },
             kind = ButtonKind.Secondary,
             enabled = setHere,
         )
         Spacer(Modifier.weight(1f))
-        AmphoraButton("完成", onDismiss, kind = ButtonKind.Primary)
+        AmphoraButton(stringResource(R.string.btn_done), onDismiss, kind = ButtonKind.Primary)
     }
 }
 
@@ -265,23 +289,34 @@ private fun TextEditor(
     context: SettingsContext,
     onSet: (String?) -> Unit,
 ) {
+    val androidContext = LocalContext.current
     var text by rememberSaveable(item.spec.id, item.value) { mutableStateOf(item.value) }
-    val error = type.validate(text)
+    val error = type.validate(androidContext, text)
     val changed = text != item.value
     TextInput(
         value = text,
         onValueChange = { text = it },
-        placeholder = type.placeholder,
+        placeholder = stringResource(type.placeholderRes),
         mono = true,
         singleLine = !type.multiline,
         error = error,
-        hint = if (context is SettingsContext.ForGame && context.setHere(item).not()) "现在跟随全局" else null,
+        hint =
+        if (context is SettingsContext.ForGame && context.setHere(item).not()) {
+            stringResource(R.string.editor_following_global_hint)
+        } else {
+            null
+        },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
     )
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AmphoraButton("保存", { onSet(text) }, kind = ButtonKind.Primary, enabled = changed && error == null)
-        if (changed) AmphoraButton("还原", { text = item.value }, kind = ButtonKind.Ghost)
+        AmphoraButton(
+            stringResource(R.string.btn_save),
+            { onSet(text) },
+            kind = ButtonKind.Primary,
+            enabled = changed && error == null,
+        )
+        if (changed) AmphoraButton(stringResource(R.string.btn_restore), { text = item.value }, kind = ButtonKind.Ghost)
     }
 }
 
@@ -289,15 +324,33 @@ private fun TextEditor(
 @Composable
 private fun Layers(item: ResolvedSetting, context: SettingsContext) {
     val colors = Amphora.colors
-    SectionLabel("取值来源 · 低 → 高")
+    SectionLabel(stringResource(R.string.editor_layers_label))
     Spacer(Modifier.height(8.dp))
     val rows =
         buildList {
-            add(Triple("配方默认", item.spec.default, item.source == ValueSource.Default))
-            add(Triple("你的全局", item.globalValue, item.source == ValueSource.Global))
+            add(
+                Triple(
+                    stringResource(R.string.editor_layer_default),
+                    item.spec.default,
+                    item.source == ValueSource.Default,
+                ),
+            )
+            add(
+                Triple(
+                    stringResource(R.string.editor_layer_global),
+                    item.globalValue,
+                    item.source == ValueSource.Global,
+                ),
+            )
             if (context is SettingsContext.ForGame) {
-                add(Triple("内置修正", item.fix?.values?.get(item.spec.id), item.source is ValueSource.Fix))
-                add(Triple("本游戏", item.gameValue, item.source == ValueSource.Game))
+                add(
+                    Triple(
+                        stringResource(R.string.editor_layer_fix),
+                        item.fix?.values?.get(item.spec.id),
+                        item.source is ValueSource.Fix,
+                    ),
+                )
+                add(Triple(stringResource(R.string.editor_layer_game), item.gameValue, item.source == ValueSource.Game))
             }
         }
     val shape = RoundedCornerShape(9.dp)
@@ -330,27 +383,45 @@ private fun Layers(item: ResolvedSetting, context: SettingsContext) {
                     modifier = Modifier.weight(1f),
                     maxLines = 2,
                 )
-                if (wins) Text("◀ 生效", style = Amphora.type.monoSmall, color = colors.accent)
+                if (wins) {
+                    Text(
+                        stringResource(R.string.editor_layer_active),
+                        style = Amphora.type.monoSmall,
+                        color = colors.accent,
+                    )
+                }
             }
         }
     }
     if (item.invalid.isNotEmpty()) {
         Spacer(Modifier.height(8.dp))
-        Note("存储的值不合法，已忽略：${item.invalid.joinToString { it.label }}", Tone.Danger)
+        val invalidLabels = item.invalid.map { stringResource(it.labelRes) }.joinToString()
+        Note(stringResource(R.string.editor_invalid_note, invalidLabels), Tone.Danger)
     }
 }
 
 @Composable
 private fun AvailabilityNote(item: ResolvedSetting) {
+    val androidContext = LocalContext.current
     when (val a = item.availability) {
         Availability.Available -> Unit
         is Availability.NeedsComponent -> {
             Spacer(Modifier.height(10.dp))
-            Note("需要 ${a.component.label}（${a.component.milestone}）：当前配方没有它，值会保存，但现在不起作用。", Tone.Warn)
+            Note(
+                stringResource(
+                    R.string.editor_needs_component_note,
+                    stringResource(a.component.labelRes),
+                    a.component.milestone,
+                ),
+                Tone.Warn,
+            )
         }
         is Availability.Planned -> {
             Spacer(Modifier.height(10.dp))
-            Note("还没实现：${a.note}。值会保存，实现后生效。", Tone.Info)
+            Note(
+                stringResource(R.string.editor_planned_note, item.spec.planned(androidContext) ?: a.note),
+                Tone.Info,
+            )
         }
     }
 }
@@ -387,9 +458,21 @@ private fun Doc(label: String, text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = Amphora.colors.textMuted)
 }
 
-/** A value as the user reads it: the option's label, 开/关, or the raw text. */
-fun display(item: ResolvedSetting, value: String): String = when (val type = item.spec.type) {
-    is SettingType.Choice -> type.option(value)?.label ?: value
-    SettingType.Toggle -> if (value == SettingType.Toggle.ON) "开" else "关"
-    is SettingType.Text -> value.ifEmpty { "（空）" }
+/** A value as the user reads it: the option's label, On/Off, or the raw text. */
+@Composable
+fun display(item: ResolvedSetting, value: String): String {
+    val context = LocalContext.current
+    return when (val type = item.spec.type) {
+        is SettingType.Choice -> type.option(value)?.label(context) ?: value
+        SettingType.Toggle -> stringResource(
+            if (value ==
+                SettingType.Toggle.ON
+            ) {
+                R.string.toggle_on
+            } else {
+                R.string.toggle_off
+            },
+        )
+        is SettingType.Text -> value.ifEmpty { stringResource(R.string.value_empty) }
+    }
 }

@@ -32,6 +32,10 @@ internal data class SessionSpec(
     val dpi: Int,
     /** The frame rate setting (`screen`, `game`, `unlimited` or a number), for the host's refresh rate vote. */
     val frameRate: String,
+    /** Performance HUD mode: `off`, `fps`, or `detail`. */
+    val hud: String = "off",
+    /** Touch input mode: `direct` or `trackpad`. */
+    val touchMode: String = "direct",
     val logFile: String,
     val recordFile: String,
     val lockFile: String,

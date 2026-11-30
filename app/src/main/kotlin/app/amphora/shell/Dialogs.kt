@@ -23,9 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import app.amphora.R
 import app.amphora.ui.components.AmphoraButton
 import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.Panel
@@ -83,7 +85,7 @@ fun ConfirmDialog(
         onDismiss = onDismiss,
         overline = overline,
         actions = {
-            AmphoraButton("取消", onDismiss, kind = ButtonKind.Ghost)
+            AmphoraButton(stringResource(R.string.btn_cancel), onDismiss, kind = ButtonKind.Ghost)
             AmphoraButton(
                 confirmLabel,
                 onClick = {
@@ -123,7 +125,7 @@ fun TextPromptDialog(
         title = title,
         onDismiss = onDismiss,
         actions = {
-            AmphoraButton("取消", onDismiss, kind = ButtonKind.Ghost)
+            AmphoraButton(stringResource(R.string.btn_cancel), onDismiss, kind = ButtonKind.Ghost)
             AmphoraButton(confirmLabel, onClick = submit, kind = ButtonKind.Primary, enabled = error == null)
         },
     ) {

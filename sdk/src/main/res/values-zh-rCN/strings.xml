@@ -1,0 +1,437 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Session Overlay, Host & Foreground Service -->
+    <string name="amphora_session_failed">会话失败</string>
+    <string name="amphora_session_starting">启动会话</string>
+    <string name="amphora_stage_driver">加载 Wine 驱动</string>
+    <string name="amphora_stage_launch">启动 Wine</string>
+    <string name="amphora_stage_desktop">等待桌面</string>
+    <string name="amphora_stage_running">运行中</string>
+    <string name="amphora_stage_ending">正在结束</string>
+    <string name="amphora_stage_failed">启动失败</string>
+    <string name="amphora_btn_close">关闭</string>
+    <string name="amphora_btn_cancel">取消</string>
+    <string name="amphora_log_tail">日志 · 末尾</string>
+    <string name="amphora_log_waiting">等待输出…</string>
+    <string name="amphora_session_ending">正在结束会话</string>
+    <string name="amphora_session_ending_detail">正在关闭 Wine 会话…</string>
+    <string name="amphora_session_label">会话</string>
+    <string name="amphora_pill_running">运行中</string>
+    <string name="amphora_kv_scaling">缩放</string>
+    <string name="amphora_menu_hud">性能浮层</string>
+    <string name="amphora_menu_touch">触控方式</string>
+    <string name="amphora_menu_virtual_gamepad">虚拟手柄</string>
+    <string name="amphora_menu_controllers_none">未连接物理手柄</string>
+    <plurals name="amphora_menu_controllers_connected">
+        <item quantity="other">%1$d 个物理手柄</item>
+    </plurals>
+    <string name="amphora_hud_menu_hint">侧滑返回打开会话菜单</string>
+    <string name="amphora_touch_direct_short">直接</string>
+    <string name="amphora_btn_resume">继续</string>
+    <string name="amphora_btn_keyboard">键盘</string>
+    <string name="amphora_btn_end_session">结束会话</string>
+    <string name="amphora_menu_back_hint">返回手势打开或收起此菜单</string>
+    <string name="amphora_scale_fit">等比</string>
+    <string name="amphora_scale_stretch">拉伸</string>
+    <string name="amphora_scale_integer">整数倍</string>
+    <string name="amphora_err_lock_session">无法锁定会话状态：%1$s</string>
+    <string name="amphora_err_load_driver">加载 Wine 驱动失败：%1$s</string>
+    <string name="amphora_err_start_wine">无法启动 Wine：%1$s</string>
+    <string name="amphora_err_wine_exited_early">Wine 退出了（代码 %1$d），桌面没有出现。日志里有原因。</string>
+    <string name="amphora_notif_channel_name">运行中的会话</string>
+    <string name="amphora_notif_channel_desc">保持游戏会话在切换应用期间不被系统冻结</string>
+    <string name="amphora_notif_session_running">会话运行中</string>
+
+    <!-- Components, Phases, Steps, Tools -->
+    <string name="amphora_component_mesa">Mesa（Turnip / Zink）</string>
+    <string name="amphora_component_audio">音频</string>
+
+    <string name="amphora_phase_downloading">下载</string>
+    <string name="amphora_phase_verifying">校验</string>
+    <string name="amphora_phase_extracting">解包</string>
+    <string name="amphora_phase_finalizing">收尾</string>
+
+    <string name="amphora_session_phase_starting">启动中</string>
+    <string name="amphora_session_phase_running">运行中</string>
+    <string name="amphora_session_phase_ending">正在结束</string>
+
+    <string name="amphora_launch_step_planning">准备启动</string>
+    <string name="amphora_launch_step_template">初始化 Windows 环境</string>
+    <string name="amphora_launch_step_prefix">建立前缀</string>
+    <string name="amphora_launch_step_starting">启动会话</string>
+
+    <string name="amphora_tool_console_title">命令提示符</string>
+    <string name="amphora_tool_console_detail">cmd，在 Wine 控制台里</string>
+    <string name="amphora_tool_notepad_title">记事本</string>
+    <string name="amphora_tool_notepad_detail">最简单的 GDI 窗口</string>
+    <string name="amphora_tool_explorer_title">文件管理器</string>
+    <string name="amphora_tool_explorer_detail">浏览前缀和盘符</string>
+    <string name="amphora_tool_regedit_title">注册表编辑器</string>
+    <string name="amphora_tool_regedit_detail">查看和修改前缀注册表</string>
+    <string name="amphora_tool_winecfg_title">Wine 设置</string>
+    <string name="amphora_tool_taskmgr_title">任务管理器</string>
+    <string name="amphora_tool_taskmgr_detail">看进程和 CPU</string>
+    <string name="amphora_tool_control_title">控制面板</string>
+    <string name="amphora_tool_control_detail">游戏控制器等</string>
+    <string name="amphora_tool_minesweeper_title">扫雷</string>
+    <string name="amphora_tool_minesweeper_detail">winemine，试试鼠标</string>
+
+    <!-- Device Support & Diagnostics -->
+    <string name="amphora_device_need_arm64">需要 64 位 ARM（arm64-v8a）</string>
+    <string name="amphora_device_need_adreno">只支持高通 Adreno GPU</string>
+    <string name="amphora_device_need_adreno_detected">只支持高通 Adreno GPU，这台设备是 %1$s</string>
+    <string name="amphora_device_adreno_7xx_untested">Adreno 7xx 在支持范围内，但还没有设备验证</string>
+    <string name="amphora_device_adreno_unsupported">Adreno %1$d 不在支持范围（只支持 7xx / 8xx）</string>
+
+    <!-- Runtime, Prefix, Library & Session Diagnostics -->
+    <string name="amphora_err_runtime_integrity">校验失败：期望 %1$s…，实际 %2$s…</string>
+    <string name="amphora_err_runtime_storage">存储空间不足</string>
+    <string name="amphora_err_runtime_busy_uninstall">会话运行中，无法卸载运行时</string>
+    <string name="amphora_verify_not_installed">运行时未安装</string>
+    <string name="amphora_verify_file_mismatch">文件数 %1$d，应为 %2$d</string>
+    <string name="amphora_verify_size_mismatch">总大小 %1$d，应为 %2$d</string>
+    <plurals name="amphora_verify_ok">
+        <item quantity="other">%1$d 个文件，大小一致</item>
+    </plurals>
+    <string name="amphora_err_http_status">服务器返回 HTTP %1$d</string>
+    <string name="amphora_err_runtime_mismatch">运行时包内容不符</string>
+    <string name="amphora_err_runtime_tar">运行时包格式错误</string>
+    <string name="amphora_err_prefix_busy_reset">会话运行中，无法重建前缀</string>
+    <string name="amphora_err_prefix_busy_delete">会话运行中，无法删除前缀</string>
+    <string name="amphora_err_template_space">初始化 Windows 环境失败：存储空间不足，要临时占用约 %1$d MiB，现在只有 %2$d MiB</string>
+    <string name="amphora_err_template_failed">初始化 Windows 环境失败：%1$s</string>
+    <string name="amphora_err_runtime_missing_dll">runtime 里没有 %1$s</string>
+    <string name="amphora_err_wineboot_exit">wineboot 退出码 %1$d</string>
+    <string name="amphora_err_wineboot_no_reg">wineboot 没有写出注册表</string>
+    <string name="amphora_err_process_timeout">%1$s 在 %2$d 秒内没有结束</string>
+    <string name="amphora_err_file_unreadable">找不到文件，或没有读取权限</string>
+    <string name="amphora_err_root_mismatch">游戏根目录不包含该可执行文件</string>
+    <string name="amphora_err_not_windows_exe">不是 Windows 可执行文件</string>
+    <string name="amphora_err_io">读写失败：%1$s</string>
+    <string name="amphora_err_library_busy_remove">会话运行中，无法移除游戏</string>
+    <string name="amphora_err_file_not_found">找不到 %1$s</string>
+    <string name="amphora_err_session_already_starting">另一个会话正在启动</string>
+    <string name="amphora_err_runtime_removed">运行时已被移除</string>
+    <string name="amphora_warn_missing_exe">找不到 %1$s（文件被移动，或没有存储权限）</string>
+    <string name="amphora_warn_needs_fex">%1$s 程序需要 FEX（%2$s），当前配方还没有</string>
+
+    <!-- Settings Metadata: Groups, Levels, Scopes, Sources, Validation -->
+    <string name="amphora_group_display_title">显示与帧率</string>
+    <string name="amphora_group_display_summary">分辨率、缩放、帧率与性能浮层</string>
+    <string name="amphora_group_d3d_summary">DXVK（D3D8–11）与 vkd3d-proton（D3D12）</string>
+    <string name="amphora_group_gl_summary">Zink 跑在 Turnip 上</string>
+    <string name="amphora_group_fex_title">x86 翻译</string>
+    <string name="amphora_group_fex_summary">FEX：TSO、多块编译、x87 精度</string>
+    <string name="amphora_group_wine_title">Windows 环境</string>
+    <string name="amphora_group_wine_summary">游戏身份、版本、语言、DLL 与逃生口</string>
+    <string name="amphora_group_io_title">音频与输入</string>
+    <string name="amphora_group_io_summary">音频缓冲与触控方式</string>
+    <string name="amphora_group_storage_title">存储与缓存</string>
+    <string name="amphora_group_storage_summary">着色器缓存、FEX 代码缓存、盘符</string>
+    <string name="amphora_group_debug_title">调试</string>
+    <string name="amphora_group_debug_summary">日志与驱动调试</string>
+
+    <string name="amphora_level_basic">基础</string>
+    <string name="amphora_level_advanced">高级</string>
+    <string name="amphora_level_developer">开发者</string>
+
+    <string name="amphora_scope_global">全局</string>
+    <string name="amphora_scope_game">按游戏</string>
+    <string name="amphora_scope_both">全局 / 按游戏</string>
+
+    <string name="amphora_source_default">配方默认</string>
+    <string name="amphora_source_global">你的全局设置</string>
+    <string name="amphora_source_fix">本游戏内置修正</string>
+    <string name="amphora_source_game">你为本游戏设置</string>
+
+    <string name="amphora_val_invalid_option">不是可选值：%1$s</string>
+    <string name="amphora_val_unavailable_option">该选项尚未提供：%1$s</string>
+    <string name="amphora_val_toggle">应为 on 或 off</string>
+    <string name="amphora_val_resolution">格式如 1280x800；宽 640–3840 且为 8 的倍数，高 360–2160</string>
+    <string name="amphora_val_dll_overrides">格式如 d3dx9_43=n,b;xinput1_3=b；模式只能是 n、b、n,b、b,n 或留空</string>
+    <string name="amphora_val_env">每行一个 NAME=value，名字只能有字母、数字和下划线</string>
+    <string name="amphora_val_gl_version">格式如 4.6</string>
+    <string name="amphora_val_steam_appid">填正整数，或 none</string>
+    <string name="amphora_val_unbalanced_quotes">引号不成对</string>
+    <string name="amphora_val_no_whitespace">不能有空白</string>
+    <string name="amphora_err_unknown_setting">未知设置 %1$s</string>
+    <string name="amphora_err_setting_game_only">「%1$s」只能按游戏设置</string>
+    <string name="amphora_err_setting_global_only">「%1$s」只能全局设置</string>
+
+    <!-- Common Choice Labels -->
+    <string name="amphora_opt_auto">自动</string>
+    <string name="amphora_opt_off">关</string>
+    <string name="amphora_opt_custom">自定义</string>
+    <string name="amphora_opt_force">强制</string>
+    <string name="amphora_opt_force_on">强制开</string>
+
+    <!-- Settings Catalog: Display -->
+    <string name="amphora_opt_fps_screen">跟随屏幕</string>
+    <string name="amphora_opt_fps_game">跟随游戏</string>
+    <string name="amphora_opt_fps_unlimited">不限</string>
+    <string name="amphora_set_fps_title">帧率</string>
+    <string name="amphora_set_fps_summary">游戏最多渲染多少帧。</string>
+    <string name="amphora_set_fps_rationale">SurfaceFlinger 只锁存整帧，开不开垂直同步都不撕裂；跟随屏幕不会渲染看不到的帧，省电、少发热、节奏稳。「不限」只用于跑分，多出的帧会被丢掉。</string>
+    <string name="amphora_set_fps_verify">性能浮层的帧率读数。</string>
+    <string name="amphora_target_fps_swapchain">WINE_ANDROID_FRAME_RATE（交换链呈现方式与节奏）</string>
+    <string name="amphora_target_fps_layer">按层 setFrameRate</string>
+
+    <string name="amphora_opt_res_screen">按屏幕比例</string>
+    <string name="amphora_opt_res_screen_detail">高 720，宽度按屏幕比例</string>
+    <string name="amphora_set_res_title">游戏看到的分辨率</string>
+    <string name="amphora_set_res_summary">Wine 桌面的大小，也就是游戏能选的最大分辨率。</string>
+    <string name="amphora_set_res_rationale">7xx 到 8xx 性能跨度大，720p 是稳妥的起点；放大由宿主缩放完成，不花游戏的 GPU 时间。性能有余的机器按游戏调高。M3 用实测帧率复核。</string>
+    <string name="amphora_set_res_verify">游戏内的分辨率列表；会话菜单显示桌面尺寸。</string>
+    <string name="amphora_target_wine_desktop_modes">Wine 桌面尺寸（显示模式列表）</string>
+
+    <string name="amphora_set_res_custom_placeholder">宽x高，如 1280x800</string>
+    <string name="amphora_set_res_custom_title">自定义分辨率</string>
+    <string name="amphora_set_res_custom_summary">分辨率选「自定义」时使用，格式为 宽x高。</string>
+    <string name="amphora_set_res_custom_rationale">宽 640–3840 且为 8 的倍数（避免驱动对齐出问题），高 360–2160。</string>
+    <string name="amphora_target_wine_desktop">Wine 桌面尺寸</string>
+
+    <string name="amphora_opt_scale_fit">等比（留黑边）</string>
+    <string name="amphora_opt_scale_stretch">拉伸</string>
+    <string name="amphora_opt_scale_integer">整数倍</string>
+    <string name="amphora_set_scale_title">缩放</string>
+    <string name="amphora_set_scale_summary">游戏画面怎样铺到屏幕上。</string>
+    <string name="amphora_set_scale_rationale">等比不变形；整数倍适合像素风游戏，画面最锐利但可能留更宽的边；拉伸会变形。</string>
+    <string name="amphora_target_host_geometry">宿主层几何</string>
+
+    <string name="amphora_opt_hud_fps">帧率</string>
+    <string name="amphora_opt_hud_detail">详细</string>
+    <string name="amphora_set_hud_title">性能浮层</string>
+    <string name="amphora_set_hud_summary">在画面上显示帧率或更详细的负载信息。</string>
+    <string name="amphora_set_hud_rationale">默认不遮挡画面。「帧率」由宿主按真实上屏帧计数，所有图形 API 都有；「详细」再加分辨率、缩放、内存与温度，D3D9–11 另开 DXVK HUD。</string>
+    <string name="amphora_target_host_hud">宿主浮层</string>
+
+    <string name="amphora_set_dpi_title">Windows 缩放（DPI）</string>
+    <string name="amphora_set_dpi_summary">Windows 程序看到的屏幕 DPI。</string>
+    <string name="amphora_set_dpi_rationale">游戏基本不看 DPI；非 96 时不少老程序界面错位。整体放大交给宿主缩放。</string>
+    <string name="amphora_set_dpi_verify">注册表 HKCU\\Control Panel\\Desktop 的 LogPixels。</string>
+    <string name="amphora_target_logpixels">注册表 LogPixels（驱动写入）</string>
+
+    <!-- Settings Catalog: Direct3D -->
+    <string name="amphora_opt_wined3d_detail">需要 OpenGL（Zink），暂未构建</string>
+    <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 实现</string>
+    <string name="amphora_set_d3d11_summary">Direct3D 9–11 翻译到 Vulkan 的方式。</string>
+    <string name="amphora_set_d3d11_rationale">Proton 的默认，Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路。</string>
+    <string name="amphora_set_d3d11_verify">DXVK HUD 或日志里的 DXVK 版本行。</string>
+    <string name="amphora_target_dll_d3d11">DLL 覆盖 d3d9、d3d10core、d3d11、dxgi</string>
+
+    <string name="amphora_set_d3d8_title">D3D8 实现</string>
+    <string name="amphora_set_d3d8_summary">Direct3D 8 的实现。</string>
+    <string name="amphora_set_d3d8_rationale">待验证。Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，旧仓库 AIO dx8 在 DXVK 上通过。M3 用矩阵比两条路后定。</string>
+    <string name="amphora_target_dll_d3d8">DLL 覆盖 d3d8</string>
+
+    <string name="amphora_opt_ddraw_builtin">Wine 内置</string>
+    <string name="amphora_opt_ddraw_d7vk_detail">直接转 Vulkan，仅 32 位</string>
+    <string name="amphora_opt_ddraw_dxwrapper_detail">转 D3D9 → DXVK，仅 32 位</string>
+    <string name="amphora_opt_ddraw_cnc_detail">2D 老游戏，仅 32 位</string>
+    <string name="amphora_set_ddraw_title">DirectDraw / D3D1–7 实现</string>
+    <string name="amphora_set_ddraw_summary">最老一代 DirectX 的实现。</string>
+    <string name="amphora_set_ddraw_rationale">待验证（M3）。Proton 用 Wine 内置；M3 用矩阵比较 Wine 内置和 d7vk，再定默认值和保留哪几个。</string>
+    <string name="amphora_target_ddraw">ddraw.dll 链接与 DLL 覆盖</string>
+    <string name="amphora_planned_ddraw">M3：图形矩阵后定</string>
+
+    <string name="amphora_opt_aniso_app">游戏决定</string>
+    <string name="amphora_set_aniso_title">各向异性过滤</string>
+    <string name="amphora_set_aniso_summary">强制纹理的各向异性过滤倍数。</string>
+    <string name="amphora_set_aniso_rationale">强制高倍数在移动 GPU 上吃带宽；需要时按游戏开。</string>
+    <string name="amphora_target_dxvk_aniso">dxvk.conf：d3d9.samplerAnisotropy、d3d11.samplerAnisotropy</string>
+
+    <string name="amphora_set_mfl_title">最大帧延迟</string>
+    <string name="amphora_set_mfl_summary">CPU 最多领先 GPU 几帧。</string>
+    <string name="amphora_set_mfl_rationale">由 DXVK 按交换链决定；1 降低输入延迟，但可能掉帧。</string>
+    <string name="amphora_target_dxvk_mfl">dxvk.conf：dxgi.maxFrameLatency、d3d9.maxFrameLatency</string>
+
+    <string name="amphora_opt_vendor_real">真实（Qualcomm Adreno）</string>
+    <string name="amphora_set_vendor_title">向游戏报告的显卡</string>
+    <string name="amphora_set_vendor_summary">游戏看到的显卡厂商。</string>
+    <string name="amphora_set_vendor_rationale">伪装成 NVIDIA 会让游戏走 NVAPI / DLSS 路径，伪装成 AMD 会走厂商专用路径；只给拒绝未知厂商的游戏按游戏伪装。</string>
+    <string name="amphora_target_dxvk_vendor">dxvk.conf：dxgi.customVendorId、d3d9.customVendorId</string>
+
+    <string name="amphora_set_vram_title">报告的显存</string>
+    <string name="amphora_set_vram_summary">游戏看到的显存大小。</string>
+    <string name="amphora_set_vram_rationale">待验证。统一内存，显存就是系统内存；报太大，游戏按高画质分配，可能被 Android 杀进程。M3 先看 Turnip 在 Y700 上报多少再定。</string>
+    <string name="amphora_target_dxvk_vram">dxvk.conf：dxgi.maxDeviceMemory、dxgi.maxSharedMemory</string>
+
+    <string name="amphora_set_d3d12_fl_title">D3D12 特性级别</string>
+    <string name="amphora_set_d3d12_fl_summary">vkd3d-proton 向游戏报告的特性级别。</string>
+    <string name="amphora_set_d3d12_fl_rationale">「自动」真的不设，由 vkd3d-proton 按设备能力报告；个别游戏在高级别下出错时按游戏降（Proton 也这样做）。</string>
+
+    <string name="amphora_set_d3d12_sm_title">D3D12 着色器模型</string>
+    <string name="amphora_set_d3d12_sm_summary">vkd3d-proton 报告的最高着色器模型。</string>
+    <string name="amphora_set_d3d12_sm_rationale">由 vkd3d-proton 按驱动能力决定；强制驱动不支持的版本，游戏可能起不来。</string>
+
+    <string name="amphora_set_d3d12_rt_title">D3D12 光线追踪</string>
+    <string name="amphora_set_d3d12_rt_summary">是否向游戏提供 DXR。</string>
+    <string name="amphora_set_d3d12_rt_rationale">vkd3d-proton 自己判断驱动是否安全支持 DXR；强制会跳过它的检查。</string>
+    <string name="amphora_target_vkd3d_dxr">VKD3D_CONFIG（nodxr / dxr）</string>
+
+    <!-- Settings Catalog: OpenGL -->
+    <string name="amphora_set_gl_impl_title">OpenGL 实现</string>
+    <string name="amphora_set_gl_impl_summary">OpenGL 怎样跑到 GPU 上。只读。</string>
+    <string name="amphora_set_gl_impl_rationale">只支持 Adreno + Turnip，Zink 跑在 Turnip 上是唯一的硬件路径。</string>
+    <string name="amphora_target_mesa_wgl">Mesa WGL（opengl32）</string>
+    <string name="amphora_planned_gl_zink">待构建 OpenGL（Zink）</string>
+
+    <string name="amphora_set_gl_old_title">旧版扩展字符串</string>
+    <string name="amphora_set_gl_old_summary">把扩展列表截到 2003 年以前。</string>
+    <string name="amphora_set_gl_old_rationale">只给扩展字符串过长就崩溃的老游戏开（Proton 的 oldglstr）。</string>
+
+    <string name="amphora_set_gl_ver_placeholder">自动；或如 4.6</string>
+    <string name="amphora_set_gl_ver_title">报告的 GL 版本</string>
+    <string name="amphora_set_gl_ver_summary">改写游戏看到的 OpenGL 版本号。</string>
+    <string name="amphora_set_gl_ver_rationale">只给检查版本号过严的游戏改。</string>
+
+    <!-- Settings Catalog: FEX -->
+    <string name="amphora_set_fex_tso_title">x86 内存序模拟（TSO）</string>
+    <string name="amphora_set_fex_tso_summary">在 ARM 上模拟 x86 的强内存序。</string>
+    <string name="amphora_set_fex_tso_rationale">和 Valve 一致。关掉更快，但多线程游戏可能随机崩溃或数据错乱；只对确认没问题的游戏关。</string>
+
+    <string name="amphora_set_fex_mb_title">多块编译（Multiblock）</string>
+    <string name="amphora_set_fex_mb_summary">一次翻译更大的代码块。</string>
+    <string name="amphora_set_fex_mb_rationale">和 Valve 一致，运行更快；个别游戏卡顿或出错时关。</string>
+
+    <string name="amphora_set_fex_x87_title">x87 降精度</string>
+    <string name="amphora_set_fex_x87_summary">80 位浮点改用 64 位计算。</string>
+    <string name="amphora_set_fex_x87_rationale">和 Valve 一致，快很多；安装程序（setup* / unins* / Inno *.tmp）由 FEX AppOverrides 自动关闭，其余依赖精确 x87 的程序可按游戏手动关。</string>
+
+    <string name="amphora_set_fex_tso_sub_summary">TSO 细项，只用于排查。</string>
+    <string name="amphora_set_fex_tso_sub_rationale">照 Valve 的全局默认。</string>
+
+    <!-- Settings Catalog: Windows -->
+    <string name="amphora_set_appid_placeholder">自动（steam_appid.txt）</string>
+    <string name="amphora_set_appid_title">游戏身份（Steam AppID）</string>
+    <string name="amphora_set_appid_summary">告诉 Wine、DXVK、vkd3d-proton 这是哪个游戏。留空自动识别，none 表示不设。</string>
+    <string name="amphora_set_appid_rationale">打开组件里按 SteamGameId 的修正，以及我们的按游戏修正。游戏目录有 steam_appid.txt 时自动使用。</string>
+    <string name="amphora_set_appid_verify">生效配置里的 SteamGameId。</string>
+
+    <string name="amphora_set_winver_title">Windows 版本</string>
+    <string name="amphora_set_winver_summary">程序看到的 Windows 版本。</string>
+    <string name="amphora_set_winver_rationale">和 Proton 一致；老游戏个别需要 XP / 7。</string>
+    <string name="amphora_target_prefix_reg">前缀注册表</string>
+    <string name="amphora_planned_winver">启动前写前缀注册表（M1 收尾）</string>
+
+    <string name="amphora_opt_locale_ja">日语</string>
+    <string name="amphora_opt_locale_zh_cn">简体中文</string>
+    <string name="amphora_opt_locale_zh_tw">繁体中文</string>
+    <string name="amphora_opt_locale_en">英语</string>
+    <string name="amphora_set_locale_title">Windows 语言（区域）</string>
+    <string name="amphora_set_locale_summary">决定老游戏 ANSI 文本的代码页和字体替换。</string>
+    <string name="amphora_set_locale_rationale">日文、中文老游戏乱码多半是它。自动：跟随系统语言，不在列表里的用英语。Wine 的 ntdll 会按 LC_ALL 算出代码页与区域，并自动更新前缀注册表与字体链接。</string>
+
+    <string name="amphora_opt_comp_builtin">全部内置</string>
+    <string name="amphora_set_comp_title">Windows 组件</string>
+    <string name="amphora_set_comp_summary">Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、DirectInput 8、VC++ 2010 用内置还是原生。</string>
+    <string name="amphora_set_comp_rationale">待验证。和 Proton 一致用 Wine 自己的实现，游戏需要原生运行库时由它的安装程序装。M3 用游戏验证后定。</string>
+    <string name="amphora_target_prefix_dlls">前缀里的原生 DLL</string>
+    <string name="amphora_planned_comp">M3：按组件逐个验证</string>
+
+    <string name="amphora_set_sync_title">同步方式</string>
+    <string name="amphora_set_sync_summary">线程同步原语由谁实现。</string>
+    <string name="amphora_set_sync_rationale">自动开启 Android fsync（原生 Proton 11 fsync + memfd_create + 无锁位图多路等待表，绕过被 seccomp 拦截的 futex_waitv，零跨进程互斥锁、零 eventfd 消耗）。切到 wineserver 可回退服务端同步，用于定位同步相关兼容问题。</string>
+
+    <string name="amphora_set_laa_title">大地址感知</string>
+    <string name="amphora_set_laa_summary">让 32 位程序使用 4 GB 地址空间。</string>
+    <string name="amphora_set_laa_rationale">只给 32 位、内存吃紧会崩的游戏强制开（Proton 的 forcelgadd）。</string>
+
+    <string name="amphora_set_heap_delay_title">堆：延迟释放</string>
+    <string name="amphora_set_heap_zero_title">堆：清零分配</string>
+    <string name="amphora_set_heap_top_title">堆：自顶向下</string>
+    <string name="amphora_set_heap_summary">堆调试开关。</string>
+    <string name="amphora_set_heap_delay_rationale">只给有内存使用错误的游戏开（Proton 的 heapdelayfree）。</string>
+    <string name="amphora_set_heap_zero_rationale">只给有内存使用错误的游戏开（Proton 的 heapzeromemory）。</string>
+    <string name="amphora_set_heap_top_rationale">只给有内存使用错误的游戏开（Proton 的 heaptopdown）。</string>
+
+    <string name="amphora_set_hided3d11_title">隐藏 D3D11</string>
+    <string name="amphora_set_hided3d11_summary">让游戏以为没有 D3D11，退回 D3D9 / 10 路径。</string>
+    <string name="amphora_set_hided3d11_rationale">Proton 的 nod3d11。</string>
+    <string name="amphora_target_dll_hided3d11">DLL 覆盖 d3d11=</string>
+
+    <string name="amphora_set_hided3d10_title">隐藏 D3D10</string>
+    <string name="amphora_set_hided3d10_summary">让游戏以为没有 D3D10。</string>
+    <string name="amphora_set_hided3d10_rationale">Proton 的 nod3d10。</string>
+    <string name="amphora_target_dll_hided3d10">DLL 覆盖 d3d10=、d3d10_1=、d3d10core=</string>
+
+    <string name="amphora_set_dll_placeholder">如 d3dx9_43=n,b;xinput1_3=b</string>
+    <string name="amphora_set_dll_title">DLL 覆盖</string>
+    <string name="amphora_set_dll_summary">额外的 WINEDLLOVERRIDES 条目，和配方生成的合并，同名以这里为准。</string>
+    <string name="amphora_set_dll_rationale">逃生口；改了会在生效配置页标出。</string>
+
+    <string name="amphora_set_args_placeholder">如 -windowed -dx11</string>
+    <string name="amphora_set_args_title">启动参数</string>
+    <string name="amphora_set_args_summary">追加在程序后面的命令行参数，支持引号。</string>
+    <string name="amphora_set_args_rationale">逃生口。</string>
+    <string name="amphora_target_cmdline">命令行</string>
+
+    <string name="amphora_set_env_placeholder">每行一个 NAME=value</string>
+    <string name="amphora_set_env_title">环境变量</string>
+    <string name="amphora_set_env_summary">额外的环境变量。</string>
+    <string name="amphora_set_env_rationale">逃生口。不能覆盖引擎生成的变量：被拦下的会在生效配置页标红，要改请用对应的设置。</string>
+    <string name="amphora_target_env">环境</string>
+
+    <!-- Settings Catalog: Audio & Input -->
+    <string name="amphora_opt_audio_low">低延迟</string>
+    <string name="amphora_opt_audio_stable">稳定</string>
+    <string name="amphora_set_audio_title">音频缓冲</string>
+    <string name="amphora_set_audio_summary">AAudio 输出缓冲的大小。</string>
+    <string name="amphora_set_audio_rationale">低延迟（2 burst）在负载高时容易爆音；自动（4 burst，出现 XRun 时调大）兼顾延迟与稳定；稳定走系统默认缓冲。</string>
+    <string name="amphora_set_audio_verify">生效配置里的 WINE_AAUDIO_BUFFER。</string>
+
+    <string name="amphora_opt_touch_direct">直接点击</string>
+    <string name="amphora_opt_touch_direct_detail">手指在哪，鼠标就点哪</string>
+    <string name="amphora_opt_touch_pad">触控板</string>
+    <string name="amphora_opt_touch_pad_detail">相对移动光标，轻触左键，双指轻触右键</string>
+    <string name="amphora_set_touch_title">触控方式</string>
+    <string name="amphora_set_touch_summary">触摸怎样变成鼠标操作。</string>
+    <string name="amphora_set_touch_rationale">直接点击手指落点；触控板相对移动虚拟光标，支持轻触左键、双击拖拽、双指轻触右键与双指滚动。</string>
+    <string name="amphora_target_host_input">宿主输入</string>
+
+    <!-- Settings Catalog: Storage & Cache -->
+    <string name="amphora_set_shader_size_title">着色器缓存上限</string>
+    <string name="amphora_set_shader_size_summary">每游戏着色器缓存目录中 Mesa 缓存的上限。</string>
+    <string name="amphora_set_shader_size_rationale">每个游戏单独缓存目录（Mesa、DXVK、vkd3d-proton 共用，由引擎设置），互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧。</string>
+
+    <string name="amphora_set_fex_cache_title">FEX 代码缓存</string>
+    <string name="amphora_set_fex_cache_summary">把翻译好的 x86 代码存到磁盘。</string>
+    <string name="amphora_set_fex_cache_rationale">Proton 在 aarch64 上默认开（FEX_DISKCACHE=1）；第二次启动少翻译、少卡顿。代价每游戏约 100 MB。</string>
+
+    <string name="amphora_opt_drives_auto_detail">D: 是游戏所在目录</string>
+    <string name="amphora_opt_drives_manual">手动</string>
+    <string name="amphora_set_drives_title">盘符映射</string>
+    <string name="amphora_set_drives_summary">Windows 盘符对应到哪些目录。</string>
+    <string name="amphora_set_drives_rationale">游戏和存档放哪由你决定，不复制进前缀。C: 是前缀，Z: 是整个文件系统。</string>
+    <string name="amphora_target_dosdevices">前缀 dosdevices/</string>
+
+    <!-- Settings Catalog: Debug -->
+    <string name="amphora_opt_winelog_err">错误</string>
+    <string name="amphora_opt_winelog_warn">错误和警告</string>
+    <string name="amphora_set_winelog_title">Wine 日志</string>
+    <string name="amphora_set_winelog_summary">Wine 往会话日志里写多少。</string>
+    <string name="amphora_set_winelog_rationale">日志拖慢运行；排查时按游戏开。「错误和警告」是 err+all,warn+all（旧仓库误写成 +err,+warn）。</string>
+    <string name="amphora_set_winelog_verify">会话日志里的 err: / warn: 行。</string>
+
+    <string name="amphora_set_winelog_custom_placeholder">如 +relay,+seh</string>
+    <string name="amphora_set_winelog_custom_title">WINEDEBUG（自定义）</string>
+    <string name="amphora_set_winelog_custom_summary">Wine 日志选「自定义」时的通道。</string>
+    <string name="amphora_set_winelog_custom_rationale">原样写进 WINEDEBUG。</string>
+
+    <string name="amphora_set_shader_cache_title">着色器缓存</string>
+    <string name="amphora_set_shader_cache_summary">关掉 Mesa 的着色器缓存。</string>
+    <string name="amphora_set_shader_cache_rationale">只在怀疑缓存损坏导致画面错误时关。</string>
+
+    <string name="amphora_set_dxvklog_title">DXVK / vkd3d-proton 日志</string>
+    <string name="amphora_set_dxvklog_summary">两个翻译层的日志级别。</string>
+    <string name="amphora_set_dxvklog_rationale">日志拖慢运行；排查时按游戏开。</string>
+
+    <string name="amphora_set_fexlog_title">FEX 日志</string>
+    <string name="amphora_set_fexlog_summary">FEX 往会话日志里写。</string>
+    <string name="amphora_set_fexlog_rationale">日志拖慢运行；排查时按游戏开。</string>
+
+    <string name="amphora_set_turnip_placeholder">如 sysmem,nolrz</string>
+    <string name="amphora_set_turnip_title">Turnip 调试标志</string>
+    <string name="amphora_set_turnip_summary">传给 Turnip 的 TU_DEBUG。</string>
+    <string name="amphora_set_turnip_rationale">只用于排查驱动问题。</string>
+</resources>

@@ -1,6 +1,8 @@
 package app.amphora.sdk.engine
 
+import android.content.Context
 import android.os.StatFs
+import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.engine.Downloader
@@ -11,6 +13,8 @@ import app.amphora.sdk.internal.engine.TarFormatException
 import app.amphora.sdk.internal.io.deleteTree
 import app.amphora.sdk.internal.io.measureTree
 import app.amphora.sdk.internal.io.sha256
+import app.amphora.sdk.internal.sdkQuantityString
+import app.amphora.sdk.internal.sdkString
 import java.io.File
 import java.io.IOException
 import kotlin.coroutines.CoroutineContext
@@ -40,6 +44,7 @@ public class RuntimeManager internal constructor(
     private val installer: RuntimeInstaller,
     private val sessionBusy: suspend () -> Boolean = { false },
     private val freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
+    private val context: Context? = null,
 ) {
     public val artifact: RuntimeArtifact get() = recipe.runtime
 
@@ -90,7 +95,12 @@ public class RuntimeManager internal constructor(
 
     /** Deletes the installed runtime and any downloads. Prefixes stay. */
     public suspend fun uninstall() {
-        check(!sessionBusy()) { "会话运行中，无法卸载运行时" }
+        check(!sessionBusy()) {
+            context.sdkString(
+                R.string.amphora_err_runtime_busy_uninstall,
+                "Cannot uninstall runtime while a session is running",
+            )
+        }
         val active =
             synchronized(lock) {
                 job?.cancel()
@@ -106,15 +116,46 @@ public class RuntimeManager internal constructor(
 
     /** Deep check of the installed tree: every file present, totals as the manifest says. */
     public suspend fun verify(): VerifyResult = withContext(io) {
-        val runtime = current ?: return@withContext VerifyResult(false, "运行时未安装")
+        val runtime =
+            current ?: return@withContext VerifyResult(
+                false,
+                context.sdkString(R.string.amphora_verify_not_installed, "Runtime is not installed"),
+            )
         val tree = measureTree(runtime.dir)
         val manifestSize = File(runtime.dir, RuntimeManifest.FILE_NAME).length()
         val files = tree.files - 1
         val bytes = tree.bytes - manifestSize
         when {
-            files != runtime.manifest.files -> VerifyResult(false, "文件数 $files，应为 ${runtime.manifest.files}")
-            bytes != runtime.manifest.bytes -> VerifyResult(false, "总大小 $bytes，应为 ${runtime.manifest.bytes}")
-            else -> VerifyResult(true, "${runtime.manifest.files} 个文件，大小一致")
+            files != runtime.manifest.files ->
+                VerifyResult(
+                    false,
+                    context.sdkString(
+                        R.string.amphora_verify_file_mismatch,
+                        "File count mismatch: found $files, expected ${runtime.manifest.files}",
+                        files,
+                        runtime.manifest.files,
+                    ),
+                )
+            bytes != runtime.manifest.bytes ->
+                VerifyResult(
+                    false,
+                    context.sdkString(
+                        R.string.amphora_verify_size_mismatch,
+                        "Total size mismatch: found $bytes B, expected ${runtime.manifest.bytes} B",
+                        bytes,
+                        runtime.manifest.bytes,
+                    ),
+                )
+            else ->
+                VerifyResult(
+                    true,
+                    context.sdkQuantityString(
+                        R.plurals.amphora_verify_ok,
+                        runtime.manifest.files,
+                        "${runtime.manifest.files} files verified, size matches",
+                        runtime.manifest.files,
+                    ),
+                )
         }
     }
 
@@ -168,11 +209,29 @@ public class RuntimeManager internal constructor(
             _state.value = inspect()
             throw e
         } catch (e: HttpStatusException) {
-            RuntimeState.Failed(artifact, RuntimeError.Network("服务器返回 HTTP ${e.status}"))
+            RuntimeState.Failed(
+                artifact,
+                RuntimeError.Network(
+                    context.sdkString(R.string.amphora_err_http_status, "Server returned HTTP ${e.status}", e.status),
+                ),
+            )
         } catch (e: RuntimeMismatchException) {
-            RuntimeState.Failed(artifact, RuntimeError.Corrupt(e.message ?: "运行时包内容不符"))
+            RuntimeState.Failed(
+                artifact,
+                RuntimeError.Corrupt(
+                    e.message ?: context.sdkString(
+                        R.string.amphora_err_runtime_mismatch,
+                        "Runtime package contents do not match recipe",
+                    ),
+                ),
+            )
         } catch (e: TarFormatException) {
-            RuntimeState.Failed(artifact, RuntimeError.Corrupt(e.message ?: "运行时包格式错误"))
+            RuntimeState.Failed(
+                artifact,
+                RuntimeError.Corrupt(
+                    e.message ?: context.sdkString(R.string.amphora_err_runtime_tar, "Malformed runtime archive"),
+                ),
+            )
         } catch (e: IOException) {
             AmphoraLog.w("runtime install failed in ${meter.phase}", e)
             val error =

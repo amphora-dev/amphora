@@ -1,5 +1,6 @@
 package app.amphora.sdk.engine
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.opengl.EGL14
@@ -9,6 +10,8 @@ import android.os.Build
 import android.os.StatFs
 import android.system.Os
 import android.system.OsConstants
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import java.io.File
 
 /** What the SDK knows about the device, for the support check and bug reports. */
@@ -34,20 +37,61 @@ public data class DeviceInfo(
     val support: Support
         get() =
             when {
-                "arm64-v8a" !in abis -> Support.Unsupported("需要 64 位 ARM（arm64-v8a）")
-                adreno == null -> Support.Unsupported("只支持高通 Adreno GPU" + (gpu?.let { "，这台设备是 $it" } ?: ""))
+                "arm64-v8a" !in abis ->
+                    Support.Unsupported(
+                        reason = "Requires 64-bit ARM (arm64-v8a)",
+                        reasonRes = R.string.amphora_device_need_arm64,
+                    )
+                adreno == null ->
+                    if (gpu != null) {
+                        Support.Unsupported(
+                            reason = "Requires a Qualcomm Adreno GPU (detected: $gpu)",
+                            reasonRes = R.string.amphora_device_need_adreno_detected,
+                            reasonArgs = listOf(gpu),
+                        )
+                    } else {
+                        Support.Unsupported(
+                            reason = "Requires a Qualcomm Adreno GPU",
+                            reasonRes = R.string.amphora_device_need_adreno,
+                        )
+                    }
                 adreno in 800..899 -> Support.Supported
-                adreno in 700..799 -> Support.Untested("Adreno 7xx 在支持范围内，但还没有设备验证")
-                else -> Support.Unsupported("Adreno $adreno 不在支持范围（只支持 7xx / 8xx）")
+                adreno in 700..799 ->
+                    Support.Untested(
+                        reason = "Adreno 7xx is supported in principle, but not yet device-verified",
+                        reasonRes = R.string.amphora_device_adreno_7xx_untested,
+                    )
+                else ->
+                    Support.Unsupported(
+                        reason = "Adreno $adreno is unsupported (requires Adreno 7xx or 8xx)",
+                        reasonRes = R.string.amphora_device_adreno_unsupported,
+                        reasonArgs = listOf(adreno),
+                    )
             }
 }
 
 public sealed interface Support {
     public data object Supported : Support
 
-    public data class Untested(val reason: String) : Support
+    public data class Untested(
+        val reason: String,
+        @get:StringRes val reasonRes: Int = R.string.amphora_device_adreno_7xx_untested,
+    ) : Support {
+        public fun reason(context: Context): String = context.getString(reasonRes)
+    }
 
-    public data class Unsupported(val reason: String) : Support
+    public data class Unsupported(
+        val reason: String,
+        @get:StringRes val reasonRes: Int,
+        val reasonArgs: List<Any> = emptyList(),
+    ) : Support {
+        @SuppressLint("StringFormatInvalid")
+        public fun reason(context: Context): String = if (reasonArgs.isEmpty()) {
+            context.getString(reasonRes)
+        } else {
+            context.getString(reasonRes, *reasonArgs.toTypedArray())
+        }
+    }
 }
 
 /** Collects [DeviceInfo]. Creates a throwaway EGL context; call off the main thread. */

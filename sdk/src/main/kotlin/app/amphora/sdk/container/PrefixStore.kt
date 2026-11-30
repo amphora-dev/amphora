@@ -1,6 +1,8 @@
 package app.amphora.sdk.container
 
+import android.content.Context
 import android.os.StatFs
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraJson
@@ -14,6 +16,7 @@ import app.amphora.sdk.internal.container.WineBoot
 import app.amphora.sdk.internal.io.measureTree
 import app.amphora.sdk.internal.io.moveToTrashAndDelete
 import app.amphora.sdk.internal.io.readTextOrNull
+import app.amphora.sdk.internal.sdkString
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -93,11 +96,12 @@ public class PrefixStore internal constructor(
     private val paths: AmphoraPaths,
     private val recipe: Recipe,
     private val io: CoroutineContext,
-    initializer: PrefixInitializer = WineBoot(paths),
+    initializer: PrefixInitializer? = null,
     freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
+    private val context: Context? = null,
     private val sessionBusy: suspend () -> Boolean = { false },
 ) {
-    private val templates = PrefixTemplates(paths, recipe, initializer, freeSpace)
+    private val templates = PrefixTemplates(paths, recipe, initializer ?: WineBoot(paths, context), freeSpace, context)
     private val builder = PrefixBuilder(paths)
 
     /** One change to prefixes or the template at a time. */
@@ -128,7 +132,12 @@ public class PrefixStore internal constructor(
     public suspend fun reset(id: String) {
         check(id)
         lock.withLock {
-            check(!sessionBusy()) { "会话运行中，无法重建前缀" }
+            check(!sessionBusy()) {
+                context.sdkString(
+                    R.string.amphora_err_prefix_busy_reset,
+                    "Cannot rebuild prefix while a session is running",
+                )
+            }
             withContext(io) { moveToTrashAndDelete(paths.prefix(id), paths.trash) }
         }
     }
@@ -137,7 +146,12 @@ public class PrefixStore internal constructor(
     public suspend fun delete(id: String) {
         check(id)
         lock.withLock {
-            check(!sessionBusy()) { "会话运行中，无法删除前缀" }
+            check(!sessionBusy()) {
+                context.sdkString(
+                    R.string.amphora_err_prefix_busy_delete,
+                    "Cannot delete prefix while a session is running",
+                )
+            }
             withContext(io) {
                 moveToTrashAndDelete(paths.prefix(id), paths.trash)
                 moveToTrashAndDelete(paths.userdata(id), paths.trash)

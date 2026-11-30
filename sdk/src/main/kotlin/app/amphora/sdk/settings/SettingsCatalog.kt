@@ -1,5 +1,7 @@
 package app.amphora.sdk.settings
 
+import androidx.annotation.StringRes
+import app.amphora.sdk.R
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.settings.SettingType.Toggle.OFF
 import app.amphora.sdk.settings.SettingType.Toggle.ON
@@ -22,12 +24,14 @@ public object SettingsCatalog {
     public const val RESOLUTION: String = "display.resolution"
     public const val RESOLUTION_CUSTOM: String = "display.resolution.custom"
     public const val SCALE: String = "display.scale"
+    public const val HUD: String = "display.hud"
     public const val DPI: String = "display.dpi"
     public const val STEAM_APP_ID: String = "wine.steamAppId"
     public const val ARGS: String = "wine.args"
     public const val ENV: String = "wine.env"
     public const val DLL_OVERRIDES: String = "wine.dllOverrides"
     public const val AUDIO_BUFFER: String = "audio.buffer"
+    public const val TOUCH_MODE: String = "input.touch"
     public const val WINE_LOG: String = "debug.wineLog"
     public const val WINE_LOG_CUSTOM: String = "debug.wineLog.custom"
 
@@ -50,34 +54,48 @@ public object SettingsCatalog {
                 group = g,
                 level = SettingLevel.Basic,
                 type =
-                choice(
-                    "screen" to "跟随屏幕",
-                    "game" to "跟随游戏",
-                    "unlimited" to "不限",
-                    "30" to "30",
-                    "45" to "45",
-                    "60" to "60",
-                    "90" to "90",
-                    "120" to "120",
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("screen", "Follow display", R.string.amphora_opt_fps_screen),
+                        ChoiceOption("game", "Follow game", R.string.amphora_opt_fps_game),
+                        ChoiceOption("unlimited", "Unlimited", R.string.amphora_opt_fps_unlimited),
+                        ChoiceOption("30", "30"),
+                        ChoiceOption("45", "45"),
+                        ChoiceOption("60", "60"),
+                        ChoiceOption("90", "90"),
+                        ChoiceOption("120", "120"),
+                    ),
                 ),
                 default = "screen",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "帧率",
-                    summary = "游戏最多渲染多少帧。",
+                    title = "Frame Rate",
+                    titleRes = R.string.amphora_set_fps_title,
+                    summary = "Maximum frame rate rendered by the game.",
+                    summaryRes = R.string.amphora_set_fps_summary,
                     rationale =
-                    "SurfaceFlinger 只锁存整帧，开不开垂直同步都不撕裂；跟随屏幕不会渲染看不到的帧，省电、少发热、节奏稳。" +
-                        "「不限」只用于跑分，多出的帧会被丢掉。",
-                    verify = "性能浮层的帧率读数。",
+                    "SurfaceFlinger latches complete frames only, so tearing never occurs regardless of VSync. " +
+                        "Following the display avoids rendering unseen frames—saving power, reducing heat, and " +
+                        "keeping frame pacing steady. \"Unlimited\" is intended for benchmarking only; excess " +
+                        "frames are dropped.",
+                    rationaleRes = R.string.amphora_set_fps_rationale,
+                    verify = "FPS readout on the performance HUD.",
+                    verifyRes = R.string.amphora_set_fps_verify,
                 ),
-                targets = listOf("WINE_ANDROID_FRAME_RATE（交换链呈现方式与节奏）", "DXVK_FRAME_RATE", "按层 setFrameRate"),
+                targets =
+                listOf(
+                    "WINE_ANDROID_FRAME_RATE (swapchain present mode & pacing)",
+                    "DXVK_FRAME_RATE",
+                    "Per-layer setFrameRate",
+                ),
+                targetRes = listOf(R.string.amphora_target_fps_swapchain, null, R.string.amphora_target_fps_layer),
                 effect = {
                     frameRate = it
                     // The driver's swapchain: every frame shown, only the newest, or spaced by the limit;
                     // "game" leaves it to the present mode the program asks for.
                     env("WINE_ANDROID_FRAME_RATE", it)
-                    // DXVK's and vkd3d-proton's own limiter, so they do not render frames the swapchain would hold back.
+                    // DXVK's and vkd3d-proton's own limiter, so they do not render frames held back by swapchain.
                     if (it.toIntOrNull() != null) env("DXVK_FRAME_RATE", it)
                 },
             ),
@@ -93,22 +111,34 @@ public object SettingsCatalog {
                         ChoiceOption("1280x720", "1280 × 720"),
                         ChoiceOption("1600x900", "1600 × 900"),
                         ChoiceOption("1920x1080", "1920 × 1080"),
-                        ChoiceOption("screen", "按屏幕比例", "高 720，宽度按屏幕比例"),
-                        ChoiceOption("custom", "自定义"),
+                        ChoiceOption(
+                            key = "screen",
+                            label = "Match display aspect",
+                            labelRes = R.string.amphora_opt_res_screen,
+                            detail = "720p height, width matched to display aspect ratio",
+                            detailRes = R.string.amphora_opt_res_screen_detail,
+                        ),
+                        ChoiceOption("custom", "Custom", R.string.amphora_opt_custom),
                     ),
                 ),
                 default = "1280x720",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "游戏看到的分辨率",
-                    summary = "Wine 桌面的大小，也就是游戏能选的最大分辨率。",
+                    title = "Game Resolution",
+                    titleRes = R.string.amphora_set_res_title,
+                    summary = "Size of the Wine virtual desktop and maximum resolution exposed to games.",
+                    summaryRes = R.string.amphora_set_res_summary,
                     rationale =
-                    "7xx 到 8xx 性能跨度大，720p 是稳妥的起点；放大由宿主缩放完成，不花游戏的 GPU 时间。" +
-                        "性能有余的机器按游戏调高。M3 用实测帧率复核。",
-                    verify = "游戏内的分辨率列表；会话菜单显示桌面尺寸。",
+                    "Performance varies widely across Adreno 7xx and 8xx devices, making 720p a reliable baseline. " +
+                        "Upscaling is handled by the host compositor at zero GPU cost to the game. " +
+                        "Raise per game on devices with extra headroom.",
+                    rationaleRes = R.string.amphora_set_res_rationale,
+                    verify = "In-game resolution list; session menu shows the desktop dimensions.",
+                    verifyRes = R.string.amphora_set_res_verify,
                 ),
-                targets = listOf("Wine 桌面尺寸（显示模式列表）"),
+                targets = listOf("Wine desktop dimensions (display mode list)"),
+                targetRes = listOf(R.string.amphora_target_wine_desktop_modes),
                 effect = { resolution = it },
             ),
         )
@@ -117,16 +147,26 @@ public object SettingsCatalog {
                 id = RESOLUTION_CUSTOM,
                 group = g,
                 level = SettingLevel.Basic,
-                type = SettingType.Text("宽x高，如 1280x800", check = ::checkResolution),
+                type =
+                SettingType.Text(
+                    placeholder = "WxH, e.g. 1280x800",
+                    placeholderRes = R.string.amphora_set_res_custom_placeholder,
+                    check = ::checkResolution,
+                ),
                 default = "",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "自定义分辨率",
-                    summary = "分辨率选「自定义」时使用，格式为 宽x高。",
-                    rationale = "宽 640–3840 且为 8 的倍数（避免驱动对齐出问题），高 360–2160。",
+                    title = "Custom Resolution",
+                    titleRes = R.string.amphora_set_res_custom_title,
+                    summary = "Used when Game Resolution is set to Custom, in WxH format.",
+                    summaryRes = R.string.amphora_set_res_custom_summary,
+                    rationale =
+                    "Width must be 640–3840 and a multiple of 8 (to avoid driver alignment issues); height 360–2160.",
+                    rationaleRes = R.string.amphora_set_res_custom_rationale,
                 ),
-                targets = listOf("Wine 桌面尺寸"),
+                targets = listOf("Wine desktop dimensions"),
+                targetRes = listOf(R.string.amphora_target_wine_desktop),
                 visibleWhen = RESOLUTION to "custom",
                 effect = { customResolution = it },
             ),
@@ -136,37 +176,70 @@ public object SettingsCatalog {
                 id = SCALE,
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("fit" to "等比（留黑边）", "stretch" to "拉伸", "integer" to "整数倍"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("fit", "Fit (letterbox)", R.string.amphora_opt_scale_fit),
+                        ChoiceOption("stretch", "Stretch", R.string.amphora_opt_scale_stretch),
+                        ChoiceOption("integer", "Integer", R.string.amphora_opt_scale_integer),
+                    ),
+                ),
                 default = "fit",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "缩放",
-                    summary = "游戏画面怎样铺到屏幕上。",
-                    rationale = "等比不变形；整数倍适合像素风游戏，画面最锐利但可能留更宽的边；拉伸会变形。",
+                    title = "Scaling",
+                    titleRes = R.string.amphora_set_scale_title,
+                    summary = "How the game image is fitted to the display.",
+                    summaryRes = R.string.amphora_set_scale_summary,
+                    rationale =
+                    "Fit preserves aspect ratio without distortion. Integer scaling keeps pixel-art games razor " +
+                        "sharp with wider borders. Stretch fills the screen but distorts proportions.",
+                    rationaleRes = R.string.amphora_set_scale_rationale,
                 ),
-                targets = listOf("宿主层几何"),
+                targets = listOf("Host surface geometry"),
+                targetRes = listOf(R.string.amphora_target_host_geometry),
                 effect = { scale = it },
             ),
         )
         add(
             SettingSpec(
-                id = "display.hud",
+                id = HUD,
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("off" to "关", "fps" to "帧率", "detail" to "详细"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("off", "Off", R.string.amphora_opt_off),
+                        ChoiceOption("fps", "FPS", R.string.amphora_opt_hud_fps),
+                        ChoiceOption("detail", "Detailed", R.string.amphora_opt_hud_detail),
+                    ),
+                ),
                 default = "off",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "性能浮层",
-                    summary = "在画面上显示帧率或更详细的负载信息。",
+                    title = "Performance HUD",
+                    titleRes = R.string.amphora_set_hud_title,
+                    summary = "Show frame rate or detailed telemetry overlaid on the game.",
+                    summaryRes = R.string.amphora_set_hud_summary,
                     rationale =
-                    "默认不遮挡画面。「帧率」由宿主按真实上屏帧计数，所有图形 API 都有；" +
-                        "「详细」再加 CPU、GPU 负载、内存和温度，D3D9–11 另开 DXVK HUD。",
+                    "Off by default to keep the screen unobstructed. \"FPS\" counts actual presented frames on the " +
+                        "host across all graphics APIs. \"Detailed\" adds resolution, scaling, memory, and thermals, " +
+                        "plus DXVK HUD for D3D9–11.",
+                    rationaleRes = R.string.amphora_set_hud_rationale,
                 ),
-                targets = listOf("宿主浮层", "DXVK_HUD"),
-                planned = "M3：上屏帧统计来自新交换链",
+                targets = listOf("Host HUD overlay", "DXVK_HUD"),
+                targetRes = listOf(R.string.amphora_target_host_hud, null),
+                effect = {
+                    hud = it
+                    if (hasDxvk) {
+                        when (it) {
+                            "fps" -> env("DXVK_HUD", "fps")
+                            "detail" -> env("DXVK_HUD", "fps,frametimes,devinfo,memory")
+                        }
+                    }
+                },
             ),
         )
         add(
@@ -174,17 +247,31 @@ public object SettingsCatalog {
                 id = DPI,
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("96" to "100%", "120" to "125%", "144" to "150%"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("96", "100%"),
+                        ChoiceOption("120", "125%"),
+                        ChoiceOption("144", "150%"),
+                    ),
+                ),
                 default = "96",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "Windows 缩放（DPI）",
-                    summary = "Windows 程序看到的屏幕 DPI。",
-                    rationale = "游戏基本不看 DPI；非 96 时不少老程序界面错位。整体放大交给宿主缩放。",
-                    verify = "注册表 HKCU\\Control Panel\\Desktop 的 LogPixels。",
+                    title = "Windows Scaling (DPI)",
+                    titleRes = R.string.amphora_set_dpi_title,
+                    summary = "Logical screen DPI reported to Windows programs.",
+                    summaryRes = R.string.amphora_set_dpi_summary,
+                    rationale =
+                    "Most games ignore DPI, and values other than 96 break layouts in many older apps. " +
+                        "Let host scaling handle full-screen magnification.",
+                    rationaleRes = R.string.amphora_set_dpi_rationale,
+                    verify = "Registry value LogPixels under HKCU\\Control Panel\\Desktop.",
+                    verifyRes = R.string.amphora_set_dpi_verify,
                 ),
-                targets = listOf("注册表 LogPixels（驱动写入）"),
+                targets = listOf("Registry LogPixels (written by driver)"),
+                targetRes = listOf(R.string.amphora_target_logpixels),
                 effect = { dpi = it.toInt() },
             ),
         )
@@ -201,19 +288,32 @@ public object SettingsCatalog {
                 SettingType.Choice(
                     listOf(
                         ChoiceOption("dxvk", "DXVK"),
-                        ChoiceOption("wined3d", "WineD3D", "需要 OpenGL（Zink），暂未构建", available = false),
+                        ChoiceOption(
+                            key = "wined3d",
+                            label = "WineD3D",
+                            detail = "Requires OpenGL (Zink), not built yet",
+                            detailRes = R.string.amphora_opt_wined3d_detail,
+                            available = false,
+                        ),
                     ),
                 ),
                 default = "dxvk",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "D3D9 / 10 / 11 实现",
-                    summary = "Direct3D 9–11 翻译到 Vulkan 的方式。",
-                    rationale = "Proton 的默认，Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路。",
-                    verify = "DXVK HUD 或日志里的 DXVK 版本行。",
+                    title = "D3D9 / 10 / 11 Backend",
+                    titleRes = R.string.amphora_set_d3d11_title,
+                    summary = "How Direct3D 9–11 calls are translated to Vulkan.",
+                    summaryRes = R.string.amphora_set_d3d11_summary,
+                    rationale =
+                    "Proton's default and fastest path on Vulkan. WineD3D goes through two translation layers " +
+                        "(OpenGL → Zink) and is kept only as a per-game fallback.",
+                    rationaleRes = R.string.amphora_set_d3d11_rationale,
+                    verify = "DXVK HUD or the DXVK version line in session logs.",
+                    verifyRes = R.string.amphora_set_d3d11_verify,
                 ),
-                targets = listOf("DLL 覆盖 d3d9、d3d10core、d3d11、dxgi"),
+                targets = listOf("DLL overrides: d3d9, d3d10core, d3d11, dxgi"),
+                targetRes = listOf(R.string.amphora_target_dll_d3d11),
                 requires = Component.Dxvk,
                 effect = {
                     if (it == "wined3d") listOf("d3d9", "d3d10core", "d3d11", "dxgi").forEach { name -> dll(name, "b") }
@@ -229,20 +329,30 @@ public object SettingsCatalog {
                 SettingType.Choice(
                     listOf(
                         ChoiceOption("dxvk", "DXVK"),
-                        ChoiceOption("wined3d", "WineD3D", "需要 OpenGL（Zink），暂未构建", available = false),
+                        ChoiceOption(
+                            key = "wined3d",
+                            label = "WineD3D",
+                            detail = "Requires OpenGL (Zink), not built yet",
+                            detailRes = R.string.amphora_opt_wined3d_detail,
+                            available = false,
+                        ),
                     ),
                 ),
                 default = "dxvk",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "D3D8 实现",
-                    summary = "Direct3D 8 的实现。",
+                    title = "D3D8 Backend",
+                    titleRes = R.string.amphora_set_d3d8_title,
+                    summary = "Implementation used for Direct3D 8.",
+                    summaryRes = R.string.amphora_set_d3d8_summary,
                     rationale =
-                    "待验证。Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，旧仓库 AIO dx8 在 DXVK 上通过。" +
-                        "M3 用矩阵比两条路后定。",
+                    "Under evaluation. Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while " +
+                        "DXVK's native D3D8 path already passes our test suite.",
+                    rationaleRes = R.string.amphora_set_d3d8_rationale,
                 ),
-                targets = listOf("DLL 覆盖 d3d8"),
+                targets = listOf("DLL override: d3d8"),
+                targetRes = listOf(R.string.amphora_target_dll_d3d8),
                 requires = Component.Dxvk,
                 effect = { if (it == "wined3d") dll("d3d8", "b") },
             ),
@@ -251,26 +361,56 @@ public object SettingsCatalog {
             SettingSpec(
                 id = "d3d.ddraw",
                 group = g,
-                level = SettingLevel.Basic,
+                level = SettingLevel.Advanced,
                 type =
                 SettingType.Choice(
                     listOf(
-                        ChoiceOption("builtin", "Wine 内置", "WineD3D → Zink"),
-                        ChoiceOption("d7vk", "d7vk", "直接转 Vulkan，仅 32 位", available = false),
-                        ChoiceOption("dxwrapper", "DxWrapper", "转 D3D9 → DXVK，仅 32 位", available = false),
-                        ChoiceOption("cncddraw", "cnc-ddraw", "2D 老游戏，仅 32 位", available = false),
+                        ChoiceOption(
+                            "builtin",
+                            "Wine Built-in",
+                            R.string.amphora_opt_ddraw_builtin,
+                            detail = "WineD3D → Zink",
+                        ),
+                        ChoiceOption(
+                            key = "d7vk",
+                            label = "d7vk",
+                            detail = "Direct to Vulkan, 32-bit only",
+                            detailRes = R.string.amphora_opt_ddraw_d7vk_detail,
+                            available = false,
+                        ),
+                        ChoiceOption(
+                            key = "dxwrapper",
+                            label = "DxWrapper",
+                            detail = "Translates to D3D9 → DXVK, 32-bit only",
+                            detailRes = R.string.amphora_opt_ddraw_dxwrapper_detail,
+                            available = false,
+                        ),
+                        ChoiceOption(
+                            key = "cncddraw",
+                            label = "cnc-ddraw",
+                            detail = "Classic 2D games, 32-bit only",
+                            detailRes = R.string.amphora_opt_ddraw_cnc_detail,
+                            available = false,
+                        ),
                     ),
                 ),
                 default = "builtin",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "DirectDraw / D3D1–7 实现",
-                    summary = "最老一代 DirectX 的实现。",
-                    rationale = "待验证（M3）。Proton 用 Wine 内置；M3 用矩阵比较 Wine 内置和 d7vk，再定默认值和保留哪几个。",
+                    title = "DirectDraw / D3D1–7 Backend",
+                    titleRes = R.string.amphora_set_ddraw_title,
+                    summary = "Implementation used for legacy DirectX 1–7 titles.",
+                    summaryRes = R.string.amphora_set_ddraw_summary,
+                    rationale =
+                    "Under evaluation (M3). Proton uses Wine's built-in implementation; we will benchmark " +
+                        "built-in vs. d7vk before finalizing options.",
+                    rationaleRes = R.string.amphora_set_ddraw_rationale,
                 ),
-                targets = listOf("ddraw.dll 链接与 DLL 覆盖"),
-                planned = "M3：图形矩阵后定",
+                targets = listOf("ddraw.dll symlink & DLL override"),
+                targetRes = listOf(R.string.amphora_target_ddraw),
+                planned = "M3: finalized after graphics matrix testing",
+                plannedRes = R.string.amphora_planned_ddraw,
             ),
         )
         add(
@@ -278,18 +418,38 @@ public object SettingsCatalog {
                 id = "d3d.anisotropy",
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("app" to "游戏决定", "2" to "2×", "4" to "4×", "8" to "8×", "16" to "16×"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("app", "Application-controlled", R.string.amphora_opt_aniso_app),
+                        ChoiceOption("2", "2×"),
+                        ChoiceOption("4", "4×"),
+                        ChoiceOption("8", "8×"),
+                        ChoiceOption("16", "16×"),
+                    ),
+                ),
                 default = "app",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "各向异性过滤",
-                    summary = "强制纹理的各向异性过滤倍数。",
-                    rationale = "强制高倍数在移动 GPU 上吃带宽；需要时按游戏开。",
+                    title = "Anisotropic Filtering",
+                    titleRes = R.string.amphora_set_aniso_title,
+                    summary = "Force a minimum anisotropic texture filtering level.",
+                    summaryRes = R.string.amphora_set_aniso_summary,
+                    rationale =
+                    "Forcing high anisotropy increases memory bandwidth usage on mobile GPUs; " +
+                        "enable per game when needed.",
+                    rationaleRes = R.string.amphora_set_aniso_rationale,
                 ),
-                targets = listOf("dxvk.conf：d3d9.samplerAnisotropy、d3d11.samplerAnisotropy"),
+                targets = listOf("dxvk.conf: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy"),
+                targetRes = listOf(R.string.amphora_target_dxvk_aniso),
                 requires = Component.Dxvk,
-                planned = "待接入 dxvk.conf 生成",
+                effect = {
+                    if (it != "app") {
+                        dxvk("d3d9.samplerAnisotropy", it)
+                        dxvk("d3d11.samplerAnisotropy", it)
+                    }
+                },
             ),
         )
         add(
@@ -297,18 +457,37 @@ public object SettingsCatalog {
                 id = "d3d.maxFrameLatency",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "1" to "1", "2" to "2", "3" to "3"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("1", "1"),
+                        ChoiceOption("2", "2"),
+                        ChoiceOption("3", "3"),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "最大帧延迟",
-                    summary = "CPU 最多领先 GPU 几帧。",
-                    rationale = "由 DXVK 按交换链决定；1 降低输入延迟，但可能掉帧。",
+                    title = "Max Frame Latency",
+                    titleRes = R.string.amphora_set_mfl_title,
+                    summary = "Maximum number of frames the CPU may queue ahead of the GPU.",
+                    summaryRes = R.string.amphora_set_mfl_summary,
+                    rationale =
+                    "Managed automatically by DXVK based on the swapchain. Setting 1 lowers input latency " +
+                        "but may introduce frame drops.",
+                    rationaleRes = R.string.amphora_set_mfl_rationale,
                 ),
-                targets = listOf("dxvk.conf：dxgi.maxFrameLatency、d3d9.maxFrameLatency"),
+                targets = listOf("dxvk.conf: dxgi.maxFrameLatency, d3d9.maxFrameLatency"),
+                targetRes = listOf(R.string.amphora_target_dxvk_mfl),
                 requires = Component.Dxvk,
-                planned = "待接入 dxvk.conf 生成",
+                effect = {
+                    if (it != "auto") {
+                        dxvk("dxgi.maxFrameLatency", it)
+                        dxvk("d3d9.maxFrameLatency", it)
+                    }
+                },
             ),
         )
         add(
@@ -316,19 +495,41 @@ public object SettingsCatalog {
                 id = "d3d.vendor",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("real" to "真实（Qualcomm Adreno）", "amd" to "AMD", "nvidia" to "NVIDIA"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("real", "Actual (Qualcomm Adreno)", R.string.amphora_opt_vendor_real),
+                        ChoiceOption("amd", "AMD"),
+                        ChoiceOption("nvidia", "NVIDIA"),
+                    ),
+                ),
                 default = "real",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "向游戏报告的显卡",
-                    summary = "游戏看到的显卡厂商。",
+                    title = "Reported GPU Vendor",
+                    titleRes = R.string.amphora_set_vendor_title,
+                    summary = "GPU vendor identity exposed to the game.",
+                    summaryRes = R.string.amphora_set_vendor_summary,
                     rationale =
-                    "伪装成 NVIDIA 会让游戏走 NVAPI / DLSS 路径，伪装成 AMD 会走厂商专用路径；只给拒绝未知厂商的游戏按游戏伪装。",
+                    "Spoofing NVIDIA triggers NVAPI/DLSS code paths and spoofing AMD triggers vendor-specific " +
+                        "paths. Only spoof per game for titles that reject unknown vendors.",
+                    rationaleRes = R.string.amphora_set_vendor_rationale,
                 ),
-                targets = listOf("dxvk.conf：dxgi.customVendorId / customDeviceId"),
+                targets = listOf("dxvk.conf: dxgi.customVendorId, d3d9.customVendorId"),
+                targetRes = listOf(R.string.amphora_target_dxvk_vendor),
                 requires = Component.Dxvk,
-                planned = "待接入 dxvk.conf 生成",
+                effect = {
+                    val vendorId = when (it) {
+                        "amd" -> "1002"
+                        "nvidia" -> "10de"
+                        else -> null
+                    }
+                    if (vendorId != null) {
+                        dxvk("dxgi.customVendorId", vendorId)
+                        dxvk("d3d9.customVendorId", vendorId)
+                    }
+                },
             ),
         )
         add(
@@ -336,19 +537,40 @@ public object SettingsCatalog {
                 id = "d3d.vram",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "2" to "2 GB", "4" to "4 GB", "6" to "6 GB", "8" to "8 GB"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("2", "2 GB"),
+                        ChoiceOption("4", "4 GB"),
+                        ChoiceOption("6", "6 GB"),
+                        ChoiceOption("8", "8 GB"),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "报告的显存",
-                    summary = "游戏看到的显存大小。",
+                    title = "Reported VRAM",
+                    titleRes = R.string.amphora_set_vram_title,
+                    summary = "Video memory capacity exposed to the game.",
+                    summaryRes = R.string.amphora_set_vram_summary,
                     rationale =
-                    "待验证。统一内存，显存就是系统内存；报太大，游戏按高画质分配，可能被 Android 杀进程。M3 先看 Turnip 在 Y700 上报多少再定。",
+                    "Under evaluation. Mobile SoCs share unified RAM; reporting too much VRAM can make games " +
+                        "over-allocate and trigger Android's low-memory killer.",
+                    rationaleRes = R.string.amphora_set_vram_rationale,
                 ),
-                targets = listOf("dxvk.conf：dxgi.maxDeviceMemory、dxgi.maxSharedMemory"),
+                targets = listOf("dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory"),
+                targetRes = listOf(R.string.amphora_target_dxvk_vram),
                 requires = Component.Dxvk,
-                planned = "待接入 dxvk.conf 生成",
+                effect = {
+                    val gb = it.toIntOrNull()
+                    if (gb != null && gb > 0) {
+                        val mib = (gb * 1024).toString()
+                        dxvk("dxgi.maxDeviceMemory", mib)
+                        dxvk("dxgi.maxSharedMemory", mib)
+                    }
+                },
             ),
         )
         add(
@@ -356,14 +578,28 @@ public object SettingsCatalog {
                 id = "d3d12.featureLevel",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "11_0" to "11_0", "12_0" to "12_0", "12_1" to "12_1", "12_2" to "12_2"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("11_0", "11_0"),
+                        ChoiceOption("12_0", "12_0"),
+                        ChoiceOption("12_1", "12_1"),
+                        ChoiceOption("12_2", "12_2"),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "D3D12 特性级别",
-                    summary = "vkd3d-proton 向游戏报告的特性级别。",
-                    rationale = "「自动」真的不设，由 vkd3d-proton 按设备能力报告；个别游戏在高级别下出错时按游戏降（Proton 也这样做）。",
+                    title = "D3D12 Feature Level",
+                    titleRes = R.string.amphora_set_d3d12_fl_title,
+                    summary = "Direct3D 12 feature level reported by vkd3d-proton.",
+                    summaryRes = R.string.amphora_set_d3d12_fl_summary,
+                    rationale =
+                    "\"Auto\" leaves it unset so vkd3d-proton reports actual hardware capabilities. " +
+                        "Lower per game only when a title misbehaves at higher levels (same as Proton).",
+                    rationaleRes = R.string.amphora_set_d3d12_fl_rationale,
                 ),
                 targets = listOf("VKD3D_FEATURE_LEVEL"),
                 requires = Component.Vkd3d,
@@ -375,8 +611,9 @@ public object SettingsCatalog {
                 id = "d3d12.shaderModel",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = SettingType.Choice(
-                    listOf(ChoiceOption("auto", "自动")) + (0..9).map {
+                type =
+                SettingType.Choice(
+                    listOf(ChoiceOption("auto", "Auto", R.string.amphora_opt_auto)) + (0..9).map {
                         ChoiceOption("6_$it", "6_$it")
                     },
                 ),
@@ -384,9 +621,14 @@ public object SettingsCatalog {
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "D3D12 着色器模型",
-                    summary = "vkd3d-proton 报告的最高着色器模型。",
-                    rationale = "由 vkd3d-proton 按驱动能力决定；强制驱动不支持的版本，游戏可能起不来。",
+                    title = "D3D12 Shader Model",
+                    titleRes = R.string.amphora_set_d3d12_sm_title,
+                    summary = "Maximum Shader Model reported by vkd3d-proton.",
+                    summaryRes = R.string.amphora_set_d3d12_sm_summary,
+                    rationale =
+                    "Determined by vkd3d-proton from driver capabilities; forcing an unsupported model may " +
+                        "prevent games from starting.",
+                    rationaleRes = R.string.amphora_set_d3d12_sm_rationale,
                 ),
                 targets = listOf("VKD3D_SHADER_MODEL"),
                 requires = Component.Vkd3d,
@@ -398,16 +640,29 @@ public object SettingsCatalog {
                 id = "d3d12.raytracing",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "off" to "关", "force" to "强制"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("off", "Off", R.string.amphora_opt_off),
+                        ChoiceOption("force", "Force", R.string.amphora_opt_force),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "D3D12 光线追踪",
-                    summary = "是否向游戏提供 DXR。",
-                    rationale = "vkd3d-proton 自己判断驱动是否安全支持 DXR；强制会跳过它的检查。",
+                    title = "D3D12 Ray Tracing",
+                    titleRes = R.string.amphora_set_d3d12_rt_title,
+                    summary = "Whether DirectX Raytracing (DXR) is exposed to games.",
+                    summaryRes = R.string.amphora_set_d3d12_rt_summary,
+                    rationale =
+                    "vkd3d-proton checks automatically whether the driver safely supports DXR; " +
+                        "Force bypasses that safety check.",
+                    rationaleRes = R.string.amphora_set_d3d12_rt_rationale,
                 ),
-                targets = listOf("VKD3D_CONFIG（nodxr / dxr）"),
+                targets = listOf("VKD3D_CONFIG (nodxr / dxr)"),
+                targetRes = listOf(R.string.amphora_target_vkd3d_dxr),
                 requires = Component.Vkd3d,
                 effect = {
                     when (it) {
@@ -425,19 +680,26 @@ public object SettingsCatalog {
             SettingSpec(
                 id = "gl.implementation",
                 group = g,
-                level = SettingLevel.Basic,
-                type = choice("zink" to "Zink"),
+                level = SettingLevel.Advanced,
+                type = SettingType.Choice(listOf(ChoiceOption("zink", "Zink"))),
                 default = "zink",
                 scope = SettingScope.Global,
                 doc =
                 SettingDoc(
-                    title = "OpenGL 实现",
-                    summary = "OpenGL 怎样跑到 GPU 上。只读。",
-                    rationale = "只支持 Adreno + Turnip，Zink 跑在 Turnip 上是唯一的硬件路径。",
+                    title = "OpenGL Backend",
+                    titleRes = R.string.amphora_set_gl_impl_title,
+                    summary = "How OpenGL runs on the GPU (read-only).",
+                    summaryRes = R.string.amphora_set_gl_impl_summary,
+                    rationale =
+                    "Amphora targets Adreno + Turnip exclusively; Zink on Turnip is the sole " +
+                        "hardware-accelerated path.",
+                    rationaleRes = R.string.amphora_set_gl_impl_rationale,
                 ),
-                targets = listOf("Mesa WGL（opengl32）"),
+                targets = listOf("Mesa WGL (opengl32)"),
+                targetRes = listOf(R.string.amphora_target_mesa_wgl),
                 requires = Component.Mesa,
-                planned = "待构建 OpenGL（Zink）",
+                planned = "Pending OpenGL (Zink) build",
+                plannedRes = R.string.amphora_planned_gl_zink,
             ),
         )
         add(
@@ -450,13 +712,18 @@ public object SettingsCatalog {
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "旧版扩展字符串",
-                    summary = "把扩展列表截到 2003 年以前。",
-                    rationale = "只给扩展字符串过长就崩溃的老游戏开（Proton 的 oldglstr）。",
+                    title = "Legacy Extension String",
+                    titleRes = R.string.amphora_set_gl_old_title,
+                    summary = "Truncate the OpenGL extension list to pre-2003 extensions.",
+                    summaryRes = R.string.amphora_set_gl_old_summary,
+                    rationale =
+                    "Enable only for old games that crash on long OpenGL extension strings (Proton's oldglstr).",
+                    rationaleRes = R.string.amphora_set_gl_old_rationale,
                 ),
                 targets = listOf("MESA_EXTENSION_MAX_YEAR=2003"),
                 requires = Component.Mesa,
-                planned = "待构建 OpenGL（Zink）",
+                planned = "Pending OpenGL (Zink) build",
+                plannedRes = R.string.amphora_planned_gl_zink,
                 effect = { if (it == ON) env("MESA_EXTENSION_MAX_YEAR", "2003") },
             ),
         )
@@ -465,26 +732,33 @@ public object SettingsCatalog {
                 id = "gl.versionOverride",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = SettingType.Text("自动；或如 4.6", check = { v ->
-                    if (v.isEmpty() ||
-                        Regex("""\d\.\d(COMPAT|FC)?""").matches(v)
-                    ) {
-                        null
-                    } else {
-                        "格式如 4.6"
-                    }
-                }),
+                type =
+                SettingType.Text(
+                    placeholder = "Auto; or e.g. 4.6",
+                    placeholderRes = R.string.amphora_set_gl_ver_placeholder,
+                    check = { v ->
+                        if (v.isEmpty() || Regex("""\d\.\d(COMPAT|FC)?""").matches(v)) {
+                            null
+                        } else {
+                            TextValidationError(R.string.amphora_val_gl_version, "Use format like 4.6")
+                        }
+                    },
+                ),
                 default = "",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "报告的 GL 版本",
-                    summary = "改写游戏看到的 OpenGL 版本号。",
-                    rationale = "只给检查版本号过严的游戏改。",
+                    title = "Reported GL Version",
+                    titleRes = R.string.amphora_set_gl_ver_title,
+                    summary = "Override the OpenGL version reported to the game.",
+                    summaryRes = R.string.amphora_set_gl_ver_summary,
+                    rationale = "Use only for games with overly strict GL version checks.",
+                    rationaleRes = R.string.amphora_set_gl_ver_rationale,
                 ),
                 targets = listOf("MESA_GL_VERSION_OVERRIDE"),
                 requires = Component.Mesa,
-                planned = "待构建 OpenGL（Zink）",
+                planned = "Pending OpenGL (Zink) build",
+                plannedRes = R.string.amphora_planned_gl_zink,
                 effect = { if (it.isNotEmpty()) env("MESA_GL_VERSION_OVERRIDE", it) },
             ),
         )
@@ -522,9 +796,14 @@ public object SettingsCatalog {
                 ON,
                 SettingScope.Both,
                 SettingDoc(
-                    title = "x86 内存序模拟（TSO）",
-                    summary = "在 ARM 上模拟 x86 的强内存序。",
-                    rationale = "和 Valve 一致。关掉更快，但多线程游戏可能随机崩溃或数据错乱；只对确认没问题的游戏关。",
+                    title = "x86 Memory Ordering (TSO)",
+                    titleRes = R.string.amphora_set_fex_tso_title,
+                    summary = "Emulate x86 Total Store Order memory semantics on ARM.",
+                    summaryRes = R.string.amphora_set_fex_tso_summary,
+                    rationale =
+                    "Matches Valve's default. Disabling improves speed but can cause random crashes or data " +
+                        "races in multithreaded games; disable only for games verified safe.",
+                    rationaleRes = R.string.amphora_set_fex_tso_rationale,
                 ),
             ),
         )
@@ -536,9 +815,14 @@ public object SettingsCatalog {
                 ON,
                 SettingScope.Both,
                 SettingDoc(
-                    title = "多块编译（Multiblock）",
-                    summary = "一次翻译更大的代码块。",
-                    rationale = "和 Valve 一致，运行更快；个别游戏卡顿或出错时关。",
+                    title = "Multiblock JIT",
+                    titleRes = R.string.amphora_set_fex_mb_title,
+                    summary = "Translate larger x86 code blocks in a single JIT pass.",
+                    summaryRes = R.string.amphora_set_fex_mb_summary,
+                    rationale =
+                    "Matches Valve's default for higher throughput; disable per game if it causes stutters " +
+                        "or glitches.",
+                    rationaleRes = R.string.amphora_set_fex_mb_rationale,
                 ),
             ),
         )
@@ -550,10 +834,15 @@ public object SettingsCatalog {
                 ON,
                 SettingScope.Game,
                 SettingDoc(
-                    title = "x87 降精度",
-                    summary = "80 位浮点改用 64 位计算。",
+                    title = "x87 Reduced Precision",
+                    titleRes = R.string.amphora_set_fex_x87_title,
+                    summary = "Evaluate 80-bit x87 floating-point operations in 64-bit precision.",
+                    summaryRes = R.string.amphora_set_fex_x87_summary,
                     rationale =
-                    "和 Valve 一致，快很多；安装程序（setup* / unins* / Inno *.tmp）由 FEX AppOverrides 自动关闭，其余依赖精确 x87 的程序可按游戏手动关。",
+                    "Matches Valve's default and is significantly faster. Installers (setup* / unins* / " +
+                        "Inno *.tmp) automatically disable it via FEX AppOverrides; disable manually per game " +
+                        "for apps needing exact 80-bit x87.",
+                    rationaleRes = R.string.amphora_set_fex_x87_rationale,
                 ),
             ),
         )
@@ -569,7 +858,14 @@ public object SettingsCatalog {
                     SettingLevel.Developer,
                     default,
                     SettingScope.Game,
-                    SettingDoc(title = key, summary = "TSO 细项，只用于排查。", rationale = "照 Valve 的全局默认。"),
+                    SettingDoc(
+                        title = key,
+                        titleRes = null,
+                        summary = "Fine-grained TSO toggle for diagnostics only.",
+                        summaryRes = R.string.amphora_set_fex_tso_sub_summary,
+                        rationale = "Matches Valve's global default.",
+                        rationaleRes = R.string.amphora_set_fex_tso_sub_rationale,
+                    ),
                 ),
             )
         }
@@ -584,13 +880,14 @@ public object SettingsCatalog {
                 level = SettingLevel.Basic,
                 type =
                 SettingType.Text(
-                    "自动（steam_appid.txt）",
+                    placeholder = "Auto (steam_appid.txt)",
+                    placeholderRes = R.string.amphora_set_appid_placeholder,
                     check = { v ->
                         val positiveId = v.all(Char::isDigit) && v.length <= 10 && (v.toLongOrNull() ?: 0L) > 0L
                         if (v.isEmpty() || v == "none" || positiveId) {
                             null
                         } else {
-                            "填正整数，或 none"
+                            TextValidationError(R.string.amphora_val_steam_appid, "Enter a positive integer, or none")
                         }
                     },
                 ),
@@ -598,10 +895,18 @@ public object SettingsCatalog {
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "游戏身份（Steam AppID）",
-                    summary = "告诉 Wine、DXVK、vkd3d-proton 这是哪个游戏。留空自动识别，none 表示不设。",
-                    rationale = "打开组件里按 SteamGameId 的修正，以及我们的按游戏修正。游戏目录有 steam_appid.txt 时自动使用。",
-                    verify = "生效配置里的 SteamGameId。",
+                    title = "Game Identity (Steam AppID)",
+                    titleRes = R.string.amphora_set_appid_title,
+                    summary =
+                    "Identifies the game for Wine, DXVK, and vkd3d-proton. Leave empty for auto-detection, " +
+                        "or enter \"none\" to unset.",
+                    summaryRes = R.string.amphora_set_appid_summary,
+                    rationale =
+                    "Enables SteamGameId-keyed workarounds in Wine/DXVK/vkd3d-proton and Amphora's built-in " +
+                        "per-game fixes. Automatically detected when steam_appid.txt exists in the game folder.",
+                    rationaleRes = R.string.amphora_set_appid_rationale,
+                    verify = "SteamGameId in the Effective Config panel.",
+                    verifyRes = R.string.amphora_set_appid_verify,
                 ),
                 targets = listOf("SteamGameId", "SteamAppId"),
                 effect = { steamAppId = it },
@@ -611,18 +916,30 @@ public object SettingsCatalog {
             SettingSpec(
                 id = "wine.windowsVersion",
                 group = g,
-                level = SettingLevel.Basic,
-                type = choice("win10" to "Windows 10", "win7" to "Windows 7", "winxp" to "Windows XP"),
+                level = SettingLevel.Advanced,
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("win10", "Windows 10"),
+                        ChoiceOption("win7", "Windows 7"),
+                        ChoiceOption("winxp", "Windows XP"),
+                    ),
+                ),
                 default = "win10",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "Windows 版本",
-                    summary = "程序看到的 Windows 版本。",
-                    rationale = "和 Proton 一致；老游戏个别需要 XP / 7。",
+                    title = "Windows Version",
+                    titleRes = R.string.amphora_set_winver_title,
+                    summary = "Windows version reported to the program.",
+                    summaryRes = R.string.amphora_set_winver_summary,
+                    rationale = "Matches Proton's default; older titles occasionally require XP or 7.",
+                    rationaleRes = R.string.amphora_set_winver_rationale,
                 ),
-                targets = listOf("前缀注册表"),
-                planned = "启动前写前缀注册表（M1 收尾）",
+                targets = listOf("Prefix registry"),
+                targetRes = listOf(R.string.amphora_target_prefix_reg),
+                planned = "Write prefix registry before launch",
+                plannedRes = R.string.amphora_planned_winver,
             ),
         )
         add(
@@ -631,22 +948,28 @@ public object SettingsCatalog {
                 group = g,
                 level = SettingLevel.Basic,
                 type =
-                choice(
-                    "auto" to "自动",
-                    "ja_JP" to "日语",
-                    "zh_CN" to "简体中文",
-                    "zh_TW" to "繁体中文",
-                    "en_US" to "英语",
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("ja_JP", "Japanese", R.string.amphora_opt_locale_ja),
+                        ChoiceOption("zh_CN", "Simplified Chinese", R.string.amphora_opt_locale_zh_cn),
+                        ChoiceOption("zh_TW", "Traditional Chinese", R.string.amphora_opt_locale_zh_tw),
+                        ChoiceOption("en_US", "English", R.string.amphora_opt_locale_en),
+                    ),
                 ),
                 default = "auto",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "Windows 语言（区域）",
-                    summary = "决定老游戏 ANSI 文本的代码页和字体替换。",
+                    title = "Windows Locale",
+                    titleRes = R.string.amphora_set_locale_title,
+                    summary = "Sets the ANSI codepage and font fallback for legacy Windows games.",
+                    summaryRes = R.string.amphora_set_locale_summary,
                     rationale =
-                    "日文、中文老游戏乱码多半是它。自动：跟随系统语言，不在列表里的用英语。" +
-                        "Wine 的 ntdll 会按 LC_ALL 算出代码页与区域，并自动更新前缀注册表与字体链接。",
+                    "Fixes garbled text (mojibake) in older Japanese and Chinese games. Auto follows the " +
+                        "system language and falls back to English. Wine's ntdll derives the codepage and " +
+                        "region from LC_ALL and updates registry font links automatically.",
+                    rationaleRes = R.string.amphora_set_locale_rationale,
                 ),
                 targets = listOf("LC_ALL", "LANG"),
                 effect = {
@@ -661,19 +984,29 @@ public object SettingsCatalog {
                 id = "wine.components",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("builtin" to "全部内置"),
+                type =
+                SettingType.Choice(
+                    listOf(ChoiceOption("builtin", "All built-in", R.string.amphora_opt_comp_builtin)),
+                ),
                 default = "builtin",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "Windows 组件",
+                    title = "Windows Components",
+                    titleRes = R.string.amphora_set_comp_title,
                     summary =
-                    "Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、" +
-                        "DirectInput 8、VC++ 2010 用内置还是原生。",
-                    rationale = "待验证。和 Proton 一致用 Wine 自己的实现，游戏需要原生运行库时由它的安装程序装。M3 用游戏验证后定。",
+                    "Choose built-in vs. native libraries for D3D helpers, DirectSound, DirectMusic, " +
+                        "DirectShow, DirectPlay, XAudio, DirectInput 8, and VC++ 2010.",
+                    summaryRes = R.string.amphora_set_comp_summary,
+                    rationale =
+                    "Under evaluation. Matches Proton by defaulting to Wine's built-in implementations; " +
+                        "native runtimes can be installed by game installers.",
+                    rationaleRes = R.string.amphora_set_comp_rationale,
                 ),
-                targets = listOf("前缀里的原生 DLL", "DllOverrides"),
-                planned = "M3：按组件逐个验证",
+                targets = listOf("Native DLLs in prefix", "DllOverrides"),
+                targetRes = listOf(R.string.amphora_target_prefix_dlls, null),
+                planned = "M3: per-component verification",
+                plannedRes = R.string.amphora_planned_comp,
             ),
         )
         add(
@@ -681,17 +1014,27 @@ public object SettingsCatalog {
                 id = "wine.sync",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "wineserver" to "wineserver"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("wineserver", "wineserver"),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "同步方式",
-                    summary = "线程同步原语由谁实现。",
+                    title = "Sync Primitive",
+                    titleRes = R.string.amphora_set_sync_title,
+                    summary = "Backend implementing Windows thread synchronization primitives.",
+                    summaryRes = R.string.amphora_set_sync_summary,
                     rationale =
-                    "自动开启 Android fsync（原生 Proton 11 fsync + memfd_create + 无锁位图多路等待表，" +
-                        "绕过被 seccomp 拦截的 futex_waitv，零跨进程互斥锁、零 eventfd 消耗）。" +
-                        "切到 wineserver 可回退服务端同步，用于定位同步相关兼容问题。",
+                    "Auto enables Android fsync (native Proton 11 fsync + memfd_create + lock-free bitmap " +
+                        "multi-wait table bypassing seccomp-blocked futex_waitv, with zero cross-process " +
+                        "mutexes or eventfd overhead). Switch to wineserver to fall back to server-side sync " +
+                        "when diagnosing synchronization bugs.",
+                    rationaleRes = R.string.amphora_set_sync_rationale,
                 ),
                 targets = listOf("WINEFSYNC", "PROTON_NO_FSYNC"),
                 effect = {
@@ -709,27 +1052,59 @@ public object SettingsCatalog {
                 id = "wine.largeAddressAware",
                 group = g,
                 level = SettingLevel.Advanced,
-                type = choice("auto" to "自动", "force" to "强制开"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("force", "Force on", R.string.amphora_opt_force_on),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "大地址感知",
-                    summary = "让 32 位程序使用 4 GB 地址空间。",
-                    rationale = "只给 32 位、内存吃紧会崩的游戏强制开（Proton 的 forcelgadd）。",
+                    title = "Large Address Aware",
+                    titleRes = R.string.amphora_set_laa_title,
+                    summary = "Allow 32-bit executables to access a 4 GB address space.",
+                    summaryRes = R.string.amphora_set_laa_summary,
+                    rationale =
+                    "Force on only for 32-bit games that crash from running out of address space " +
+                        "(Proton's forcelgadd).",
+                    rationaleRes = R.string.amphora_set_laa_rationale,
                 ),
                 targets = listOf("WINE_LARGE_ADDRESS_AWARE"),
                 effect = { if (it == "force") env("WINE_LARGE_ADDRESS_AWARE", "1") },
             ),
         )
-        for ((id, title, variable, proton) in listOf(
-            Quad("wine.heapDelayFree", "堆：延迟释放", "WINE_HEAP_DELAY_FREE", "heapdelayfree"),
-            Quad("wine.heapZeroMemory", "堆：清零分配", "WINE_HEAP_ZERO_MEMORY", "heapzeromemory"),
-            Quad("wine.heapTopDown", "堆：自顶向下", "WINE_HEAP_TOP_DOWN", "heaptopdown"),
+        for (heap in listOf(
+            HeapToggle(
+                id = "wine.heapDelayFree",
+                title = "Heap: Delay Free",
+                titleRes = R.string.amphora_set_heap_delay_title,
+                rationale = "Enable only for games with memory-management bugs (Proton's heapdelayfree).",
+                rationaleRes = R.string.amphora_set_heap_delay_rationale,
+                variable = "WINE_HEAP_DELAY_FREE",
+            ),
+            HeapToggle(
+                id = "wine.heapZeroMemory",
+                title = "Heap: Zero Memory",
+                titleRes = R.string.amphora_set_heap_zero_title,
+                rationale = "Enable only for games with memory-management bugs (Proton's heapzeromemory).",
+                rationaleRes = R.string.amphora_set_heap_zero_rationale,
+                variable = "WINE_HEAP_ZERO_MEMORY",
+            ),
+            HeapToggle(
+                id = "wine.heapTopDown",
+                title = "Heap: Top-Down",
+                titleRes = R.string.amphora_set_heap_top_title,
+                rationale = "Enable only for games with memory-management bugs (Proton's heaptopdown).",
+                rationaleRes = R.string.amphora_set_heap_top_rationale,
+                variable = "WINE_HEAP_TOP_DOWN",
+            ),
         )) {
             add(
                 SettingSpec(
-                    id = id,
+                    id = heap.id,
                     group = g,
                     level = SettingLevel.Advanced,
                     type = SettingType.Toggle,
@@ -737,12 +1112,15 @@ public object SettingsCatalog {
                     scope = SettingScope.Game,
                     doc =
                     SettingDoc(
-                        title = title,
-                        summary = "堆调试开关。",
-                        rationale = "只给有内存使用错误的游戏开（Proton 的 $proton）。",
+                        title = heap.title,
+                        titleRes = heap.titleRes,
+                        summary = "Heap debugging toggle.",
+                        summaryRes = R.string.amphora_set_heap_summary,
+                        rationale = heap.rationale,
+                        rationaleRes = heap.rationaleRes,
                     ),
-                    targets = listOf(variable),
-                    effect = { if (it == ON) env(variable, "1") },
+                    targets = listOf(heap.variable),
+                    effect = { if (it == ON) env(heap.variable, "1") },
                 ),
             )
         }
@@ -754,8 +1132,17 @@ public object SettingsCatalog {
                 type = SettingType.Toggle,
                 default = OFF,
                 scope = SettingScope.Game,
-                doc = SettingDoc("隐藏 D3D11", "让游戏以为没有 D3D11，退回 D3D9 / 10 路径。", "Proton 的 nod3d11。"),
-                targets = listOf("DLL 覆盖 d3d11="),
+                doc =
+                SettingDoc(
+                    title = "Hide D3D11",
+                    titleRes = R.string.amphora_set_hided3d11_title,
+                    summary = "Hide D3D11 so the game falls back to D3D9 / D3D10.",
+                    summaryRes = R.string.amphora_set_hided3d11_summary,
+                    rationale = "Matches Proton's nod3d11 workaround.",
+                    rationaleRes = R.string.amphora_set_hided3d11_rationale,
+                ),
+                targets = listOf("DLL override: d3d11="),
+                targetRes = listOf(R.string.amphora_target_dll_hided3d11),
                 effect = { if (it == ON) dll("d3d11", "") },
             ),
         )
@@ -767,8 +1154,17 @@ public object SettingsCatalog {
                 type = SettingType.Toggle,
                 default = OFF,
                 scope = SettingScope.Game,
-                doc = SettingDoc("隐藏 D3D10", "让游戏以为没有 D3D10。", "Proton 的 nod3d10。"),
-                targets = listOf("DLL 覆盖 d3d10=、d3d10_1=、d3d10core="),
+                doc =
+                SettingDoc(
+                    title = "Hide D3D10",
+                    titleRes = R.string.amphora_set_hided3d10_title,
+                    summary = "Hide D3D10 from the game.",
+                    summaryRes = R.string.amphora_set_hided3d10_summary,
+                    rationale = "Matches Proton's nod3d10 workaround.",
+                    rationaleRes = R.string.amphora_set_hided3d10_rationale,
+                ),
+                targets = listOf("DLL overrides: d3d10=, d3d10_1=, d3d10core="),
+                targetRes = listOf(R.string.amphora_target_dll_hided3d10),
                 effect = { if (it == ON) listOf("d3d10", "d3d10_1", "d3d10core").forEach { dll(it, "") } },
             ),
         )
@@ -777,14 +1173,24 @@ public object SettingsCatalog {
                 id = DLL_OVERRIDES,
                 group = g,
                 level = SettingLevel.Advanced,
-                type = SettingType.Text("如 d3dx9_43=n,b;xinput1_3=b", check = ::checkDllOverrides),
+                type =
+                SettingType.Text(
+                    placeholder = "e.g. d3dx9_43=n,b;xinput1_3=b",
+                    placeholderRes = R.string.amphora_set_dll_placeholder,
+                    check = ::checkDllOverrides,
+                ),
                 default = "",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "DLL 覆盖",
-                    summary = "额外的 WINEDLLOVERRIDES 条目，和配方生成的合并，同名以这里为准。",
-                    rationale = "逃生口；改了会在生效配置页标出。",
+                    title = "DLL Overrides",
+                    titleRes = R.string.amphora_set_dll_title,
+                    summary =
+                    "Extra WINEDLLOVERRIDES entries merged with recipe overrides; matching entries here " +
+                        "take precedence.",
+                    summaryRes = R.string.amphora_set_dll_summary,
+                    rationale = "Escape hatch; customized entries are highlighted in Effective Config.",
+                    rationaleRes = R.string.amphora_set_dll_rationale,
                 ),
                 targets = listOf("WINEDLLOVERRIDES"),
                 effect = { parseDllOverrides(it).forEach { (name, mode) -> dll(name, mode) } },
@@ -795,19 +1201,31 @@ public object SettingsCatalog {
                 id = ARGS,
                 group = g,
                 level = SettingLevel.Advanced,
-                type = SettingType.Text("如 -windowed -dx11", check = { v ->
-                    if (splitArgs(v) !=
-                        null
-                    ) {
-                        null
-                    } else {
-                        "引号不成对"
-                    }
-                }),
+                type =
+                SettingType.Text(
+                    placeholder = "e.g. -windowed -dx11",
+                    placeholderRes = R.string.amphora_set_args_placeholder,
+                    check = { v ->
+                        if (splitArgs(v) != null) {
+                            null
+                        } else {
+                            TextValidationError(R.string.amphora_val_unbalanced_quotes, "Unbalanced quotes")
+                        }
+                    },
+                ),
                 default = "",
                 scope = SettingScope.Game,
-                doc = SettingDoc("启动参数", "追加在程序后面的命令行参数，支持引号。", "逃生口。"),
-                targets = listOf("命令行"),
+                doc =
+                SettingDoc(
+                    title = "Launch Arguments",
+                    titleRes = R.string.amphora_set_args_title,
+                    summary = "Command-line arguments appended after the executable; quoting supported.",
+                    summaryRes = R.string.amphora_set_args_summary,
+                    rationale = "Escape hatch.",
+                    rationaleRes = R.string.amphora_set_args_rationale,
+                ),
+                targets = listOf("Command line"),
+                targetRes = listOf(R.string.amphora_target_cmdline),
                 effect = { args += splitArgs(it).orEmpty() },
             ),
         )
@@ -816,16 +1234,28 @@ public object SettingsCatalog {
                 id = ENV,
                 group = g,
                 level = SettingLevel.Advanced,
-                type = SettingType.Text("每行一个 NAME=value", multiline = true, check = ::checkEnv),
+                type =
+                SettingType.Text(
+                    placeholder = "One NAME=value per line",
+                    placeholderRes = R.string.amphora_set_env_placeholder,
+                    multiline = true,
+                    check = ::checkEnv,
+                ),
                 default = "",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "环境变量",
-                    summary = "额外的环境变量。",
-                    rationale = "逃生口。不能覆盖引擎生成的变量：被拦下的会在生效配置页标红，要改请用对应的设置。",
+                    title = "Environment Variables",
+                    titleRes = R.string.amphora_set_env_title,
+                    summary = "Additional environment variables passed to the session.",
+                    summaryRes = R.string.amphora_set_env_summary,
+                    rationale =
+                    "Escape hatch. Engine-owned variables cannot be overridden—rejected entries are flagged " +
+                        "in Effective Config; use dedicated settings instead.",
+                    rationaleRes = R.string.amphora_set_env_rationale,
                 ),
-                targets = listOf("环境"),
+                targets = listOf("Environment"),
+                targetRes = listOf(R.string.amphora_target_env),
                 effect = { userEnv += parseEnv(it) },
             ),
         )
@@ -838,15 +1268,28 @@ public object SettingsCatalog {
                 id = AUDIO_BUFFER,
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("auto" to "自动", "low" to "低延迟", "stable" to "稳定"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("auto", "Auto", R.string.amphora_opt_auto),
+                        ChoiceOption("low", "Low latency", R.string.amphora_opt_audio_low),
+                        ChoiceOption("stable", "Stable", R.string.amphora_opt_audio_stable),
+                    ),
+                ),
                 default = "auto",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "音频缓冲",
-                    summary = "AAudio 输出缓冲的大小。",
-                    rationale = "低延迟（2 burst）在负载高时容易爆音；自动（4 burst，出现 XRun 时调大）兼顾延迟与稳定；稳定走系统默认缓冲。",
-                    verify = "生效配置里的 WINE_AAUDIO_BUFFER。",
+                    title = "Audio Buffer",
+                    titleRes = R.string.amphora_set_audio_title,
+                    summary = "AAudio output buffer sizing profile.",
+                    summaryRes = R.string.amphora_set_audio_summary,
+                    rationale =
+                    "Low latency (2 bursts) may crackle under heavy load. Auto (4 bursts, growing on XRuns) " +
+                        "balances latency and stability. Stable uses the system default buffer.",
+                    rationaleRes = R.string.amphora_set_audio_rationale,
+                    verify = "WINE_AAUDIO_BUFFER in Effective Config.",
+                    verifyRes = R.string.amphora_set_audio_verify,
                 ),
                 targets = listOf("WINE_AAUDIO_BUFFER"),
                 requires = Component.Audio,
@@ -855,14 +1298,26 @@ public object SettingsCatalog {
         )
         add(
             SettingSpec(
-                id = "input.touch",
+                id = TOUCH_MODE,
                 group = g,
                 level = SettingLevel.Basic,
                 type =
                 SettingType.Choice(
                     listOf(
-                        ChoiceOption("direct", "直接点击", "手指在哪，鼠标就点哪"),
-                        ChoiceOption("touchpad", "触控板", available = false),
+                        ChoiceOption(
+                            key = "direct",
+                            label = "Direct touch",
+                            labelRes = R.string.amphora_opt_touch_direct,
+                            detail = "Tap directly where you want the cursor to click",
+                            detailRes = R.string.amphora_opt_touch_direct_detail,
+                        ),
+                        ChoiceOption(
+                            key = "trackpad",
+                            label = "Trackpad",
+                            labelRes = R.string.amphora_opt_touch_pad,
+                            detail = "Move cursor relatively; tap to left-click, two-finger tap to right-click",
+                            detailRes = R.string.amphora_opt_touch_pad_detail,
+                        ),
                         ChoiceOption("rts", "RTS", available = false),
                     ),
                 ),
@@ -870,11 +1325,18 @@ public object SettingsCatalog {
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "触控方式",
-                    summary = "触摸怎样变成鼠标操作。",
-                    rationale = "直接点击最直观；触控板和 RTS 手势在 M3 之后细化。",
+                    title = "Touch Input Mode",
+                    titleRes = R.string.amphora_set_touch_title,
+                    summary = "How touch gestures map to mouse input.",
+                    summaryRes = R.string.amphora_set_touch_summary,
+                    rationale =
+                    "Direct touch clicks where you tap. Trackpad moves a virtual cursor relatively with " +
+                        "tap-to-click, double-tap drag, two-finger right-click, and two-finger scroll.",
+                    rationaleRes = R.string.amphora_set_touch_rationale,
                 ),
-                targets = listOf("宿主输入"),
+                targets = listOf("Host input"),
+                targetRes = listOf(R.string.amphora_target_host_input),
+                effect = { touchMode = it },
             ),
         )
     }
@@ -886,14 +1348,28 @@ public object SettingsCatalog {
                 id = "cache.shaderSize",
                 group = g,
                 level = SettingLevel.Basic,
-                type = choice("256" to "256 MB", "512" to "512 MB", "1024" to "1 GB", "2048" to "2 GB"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("256", "256 MB"),
+                        ChoiceOption("512", "512 MB"),
+                        ChoiceOption("1024", "1 GB"),
+                        ChoiceOption("2048", "2 GB"),
+                    ),
+                ),
                 default = "1024",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "着色器缓存上限",
-                    summary = "每游戏着色器缓存目录中 Mesa 缓存的上限。",
-                    rationale = "每个游戏单独缓存目录（Mesa、DXVK、vkd3d-proton 共用，由引擎设置），互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧。",
+                    title = "Shader Cache Limit",
+                    titleRes = R.string.amphora_set_shader_size_title,
+                    summary = "Maximum Mesa shader cache size per game.",
+                    summaryRes = R.string.amphora_set_shader_size_summary,
+                    rationale =
+                    "Each game gets an isolated shader cache directory (shared by Mesa, DXVK, and " +
+                        "vkd3d-proton) so titles never evict each other. Steam allows ~5 GB per game; " +
+                        "mobile storage is tighter.",
+                    rationaleRes = R.string.amphora_set_shader_size_rationale,
                 ),
                 targets = listOf("MESA_SHADER_CACHE_MAX_SIZE"),
                 requires = Component.Mesa,
@@ -910,9 +1386,14 @@ public object SettingsCatalog {
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "FEX 代码缓存",
-                    summary = "把翻译好的 x86 代码存到磁盘。",
-                    rationale = "Proton 在 aarch64 上默认开（FEX_DISKCACHE=1）；第二次启动少翻译、少卡顿。代价每游戏约 100 MB。",
+                    title = "FEX Code Cache",
+                    titleRes = R.string.amphora_set_fex_cache_title,
+                    summary = "Persist translated x86 JIT blocks to disk.",
+                    summaryRes = R.string.amphora_set_fex_cache_summary,
+                    rationale =
+                    "Enabled by default on Proton for aarch64 (FEX_DISKCACHE=1). Reduces translation " +
+                        "overhead and stutter on subsequent launches (~100 MB per game).",
+                    rationaleRes = R.string.amphora_set_fex_cache_rationale,
                 ),
                 targets = listOf("FEX_DISKCACHE"),
                 requires = Component.Fex,
@@ -927,19 +1408,31 @@ public object SettingsCatalog {
                 type =
                 SettingType.Choice(
                     listOf(
-                        ChoiceOption("auto", "自动", "D: 是游戏所在目录"),
-                        ChoiceOption("manual", "手动", available = false),
+                        ChoiceOption(
+                            key = "auto",
+                            label = "Auto",
+                            labelRes = R.string.amphora_opt_auto,
+                            detail = "D: maps to the game's root folder",
+                            detailRes = R.string.amphora_opt_drives_auto_detail,
+                        ),
+                        ChoiceOption("manual", "Manual", R.string.amphora_opt_drives_manual, available = false),
                     ),
                 ),
                 default = "auto",
                 scope = SettingScope.Game,
                 doc =
                 SettingDoc(
-                    title = "盘符映射",
-                    summary = "Windows 盘符对应到哪些目录。",
-                    rationale = "游戏和存档放哪由你决定，不复制进前缀。C: 是前缀，Z: 是整个文件系统。",
+                    title = "Drive Mapping",
+                    titleRes = R.string.amphora_set_drives_title,
+                    summary = "Which host directories map to Windows drive letters.",
+                    summaryRes = R.string.amphora_set_drives_summary,
+                    rationale =
+                    "Games stay in place without copying into the prefix. C: is the prefix and Z: maps " +
+                        "the host root filesystem.",
+                    rationaleRes = R.string.amphora_set_drives_rationale,
                 ),
-                targets = listOf("前缀 dosdevices/"),
+                targets = listOf("Prefix dosdevices/"),
+                targetRes = listOf(R.string.amphora_target_dosdevices),
             ),
         )
     }
@@ -951,15 +1444,29 @@ public object SettingsCatalog {
                 id = WINE_LOG,
                 group = g,
                 level = SettingLevel.Developer,
-                type = choice("off" to "关", "err" to "错误", "warn" to "错误和警告", "custom" to "自定义"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("off", "Off", R.string.amphora_opt_off),
+                        ChoiceOption("err", "Errors", R.string.amphora_opt_winelog_err),
+                        ChoiceOption("warn", "Errors & warnings", R.string.amphora_opt_winelog_warn),
+                        ChoiceOption("custom", "Custom", R.string.amphora_opt_custom),
+                    ),
+                ),
                 default = "off",
                 scope = SettingScope.Both,
                 doc =
                 SettingDoc(
-                    title = "Wine 日志",
-                    summary = "Wine 往会话日志里写多少。",
-                    rationale = "日志拖慢运行；排查时按游戏开。「错误和警告」是 err+all,warn+all（旧仓库误写成 +err,+warn）。",
-                    verify = "会话日志里的 err: / warn: 行。",
+                    title = "Wine Logging",
+                    titleRes = R.string.amphora_set_winelog_title,
+                    summary = "Verbosity of Wine output written to the session log.",
+                    summaryRes = R.string.amphora_set_winelog_summary,
+                    rationale =
+                    "Logging slows execution; enable per game only when diagnosing issues. " +
+                        "\"Errors & warnings\" sets err+all,warn+all.",
+                    rationaleRes = R.string.amphora_set_winelog_rationale,
+                    verify = "err: / warn: lines in the session log.",
+                    verifyRes = R.string.amphora_set_winelog_verify,
                 ),
                 targets = listOf("WINEDEBUG"),
                 effect = {
@@ -977,12 +1484,29 @@ public object SettingsCatalog {
                 id = WINE_LOG_CUSTOM,
                 group = g,
                 level = SettingLevel.Developer,
-                type = SettingType.Text("如 +relay,+seh", check = { v ->
-                    if (v.none { it.isWhitespace() }) null else "不能有空白"
-                }),
+                type =
+                SettingType.Text(
+                    placeholder = "e.g. +relay,+seh",
+                    placeholderRes = R.string.amphora_set_winelog_custom_placeholder,
+                    check = { v ->
+                        if (v.none { it.isWhitespace() }) {
+                            null
+                        } else {
+                            TextValidationError(R.string.amphora_val_no_whitespace, "Must not contain whitespace")
+                        }
+                    },
+                ),
                 default = "",
                 scope = SettingScope.Both,
-                doc = SettingDoc("WINEDEBUG（自定义）", "Wine 日志选「自定义」时的通道。", "原样写进 WINEDEBUG。"),
+                doc =
+                SettingDoc(
+                    title = "WINEDEBUG (Custom)",
+                    titleRes = R.string.amphora_set_winelog_custom_title,
+                    summary = "Debug channels used when Wine Logging is set to Custom.",
+                    summaryRes = R.string.amphora_set_winelog_custom_summary,
+                    rationale = "Passed verbatim to WINEDEBUG.",
+                    rationaleRes = R.string.amphora_set_winelog_custom_rationale,
+                ),
                 targets = listOf("WINEDEBUG"),
                 visibleWhen = WINE_LOG to "custom",
                 effect = { wineDebugCustom = it },
@@ -996,7 +1520,15 @@ public object SettingsCatalog {
                 type = SettingType.Toggle,
                 default = ON,
                 scope = SettingScope.Game,
-                doc = SettingDoc("着色器缓存", "关掉 Mesa 的着色器缓存。", "只在怀疑缓存损坏导致画面错误时关。"),
+                doc =
+                SettingDoc(
+                    title = "Shader Cache",
+                    titleRes = R.string.amphora_set_shader_cache_title,
+                    summary = "Enable or disable Mesa's on-disk shader cache.",
+                    summaryRes = R.string.amphora_set_shader_cache_summary,
+                    rationale = "Disable only if you suspect a corrupted cache is causing rendering artifacts.",
+                    rationaleRes = R.string.amphora_set_shader_cache_rationale,
+                ),
                 targets = listOf("MESA_SHADER_CACHE_DISABLE"),
                 requires = Component.Mesa,
                 // Mesa's Android build disables the disk cache by default; pass "false" explicitly when on.
@@ -1008,10 +1540,26 @@ public object SettingsCatalog {
                 id = "debug.dxvkLog",
                 group = g,
                 level = SettingLevel.Developer,
-                type = choice("none" to "none", "error" to "error", "info" to "info", "debug" to "debug"),
+                type =
+                SettingType.Choice(
+                    listOf(
+                        ChoiceOption("none", "none"),
+                        ChoiceOption("error", "error"),
+                        ChoiceOption("info", "info"),
+                        ChoiceOption("debug", "debug"),
+                    ),
+                ),
                 default = "none",
                 scope = SettingScope.Game,
-                doc = SettingDoc("DXVK / vkd3d-proton 日志", "两个翻译层的日志级别。", "日志拖慢运行；排查时按游戏开。"),
+                doc =
+                SettingDoc(
+                    title = "DXVK / vkd3d-proton Logging",
+                    titleRes = R.string.amphora_set_dxvklog_title,
+                    summary = "Log level for both Direct3D translation layers.",
+                    summaryRes = R.string.amphora_set_dxvklog_summary,
+                    rationale = "Logging impacts performance; enable per game only when troubleshooting.",
+                    rationaleRes = R.string.amphora_set_dxvklog_rationale,
+                ),
                 targets = listOf("DXVK_LOG_LEVEL", "VKD3D_DEBUG"),
                 requires = Component.Dxvk,
                 effect = {
@@ -1028,7 +1576,15 @@ public object SettingsCatalog {
                 type = SettingType.Toggle,
                 default = OFF,
                 scope = SettingScope.Game,
-                doc = SettingDoc("FEX 日志", "FEX 往会话日志里写。", "日志拖慢运行；排查时按游戏开。"),
+                doc =
+                SettingDoc(
+                    title = "FEX Logging",
+                    titleRes = R.string.amphora_set_fexlog_title,
+                    summary = "Write FEX emulator output into the session log.",
+                    summaryRes = R.string.amphora_set_fexlog_summary,
+                    rationale = "Logging impacts performance; enable per game only when troubleshooting.",
+                    rationaleRes = R.string.amphora_set_fexlog_rationale,
+                ),
                 targets = listOf("FEX SilentLog"),
                 requires = Component.Fex,
                 effect = { env("FEX_SILENTLOG", if (it == ON) "0" else "1") },
@@ -1039,12 +1595,29 @@ public object SettingsCatalog {
                 id = "debug.turnip",
                 group = g,
                 level = SettingLevel.Developer,
-                type = SettingType.Text("如 sysmem,nolrz", check = { v ->
-                    if (v.none { it.isWhitespace() }) null else "不能有空白"
-                }),
+                type =
+                SettingType.Text(
+                    placeholder = "e.g. sysmem,nolrz",
+                    placeholderRes = R.string.amphora_set_turnip_placeholder,
+                    check = { v ->
+                        if (v.none { it.isWhitespace() }) {
+                            null
+                        } else {
+                            TextValidationError(R.string.amphora_val_no_whitespace, "Must not contain whitespace")
+                        }
+                    },
+                ),
                 default = "",
                 scope = SettingScope.Game,
-                doc = SettingDoc("Turnip 调试标志", "传给 Turnip 的 TU_DEBUG。", "只用于排查驱动问题。"),
+                doc =
+                SettingDoc(
+                    title = "Turnip Debug Flags",
+                    titleRes = R.string.amphora_set_turnip_title,
+                    summary = "Comma-separated TU_DEBUG flags passed to Turnip.",
+                    summaryRes = R.string.amphora_set_turnip_summary,
+                    rationale = "For diagnosing GPU driver issues only.",
+                    rationaleRes = R.string.amphora_set_turnip_rationale,
+                ),
                 targets = listOf("TU_DEBUG"),
                 requires = Component.Mesa,
                 effect = { if (it.isNotEmpty()) env("TU_DEBUG", it) },
@@ -1052,13 +1625,14 @@ public object SettingsCatalog {
         )
     }
 
-    private fun choice(vararg options: Pair<String, String>): SettingType.Choice = SettingType.Choice(
-        options.map {
-            ChoiceOption(it.first, it.second)
-        },
+    private data class HeapToggle(
+        val id: String,
+        val title: String,
+        @get:StringRes val titleRes: Int,
+        val rationale: String,
+        @get:StringRes val rationaleRes: Int,
+        val variable: String,
     )
-
-    private data class Quad(val a: String, val b: String, val c: String, val d: String)
 
     private fun systemLocale(): String {
         val locale = java.util.Locale.getDefault()

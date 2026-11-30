@@ -5,11 +5,14 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
+import java.util.Locale
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -17,6 +20,19 @@ import org.junit.rules.TemporaryFolder
 class GameLibraryTest {
     @get:Rule
     val temp = TemporaryFolder()
+
+    private lateinit var savedLocale: Locale
+
+    @Before
+    fun setUp() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
+    }
+
+    @After
+    fun tearDown() {
+        Locale.setDefault(savedLocale)
+    }
 
     @Test
     fun `a meaningful exe name is the title`() {
@@ -128,7 +144,7 @@ class GameLibraryTest {
             ) { _, _ -> }
 
         val added = library.add(exe) as AddResult.Added
-        assertEquals("会话运行中，无法移除游戏", library.remove(added.game.id))
+        assertEquals("Cannot remove game while a session is running", library.remove(added.game.id))
         assertEquals(1, library.games.value?.size)
 
         busy = false

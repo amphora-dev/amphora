@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
+import app.amphora.R
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.settings.ResolvedSetting
 import app.amphora.sdk.settings.ResolvedSettings
@@ -156,7 +157,13 @@ class SettingsViewModel(private val graph: AppGraph, private val gameId: String?
                 SettingsContext.Global -> sdk.settings.resetGlobal(ids)
                 is SettingsContext.ForGame -> sdk.settings.resetGame(context.game, ids)
             }
-            graph.messages.show(if (group == null) "已全部恢复" else "已恢复「${group.title}」", Message.Tone.Ok)
+            val message =
+                if (group == null) {
+                    graph.string(R.string.msg_settings_reset_all)
+                } else {
+                    graph.string(R.string.msg_settings_reset_group, graph.string(group.titleRes))
+                }
+            graph.messages.show(message, Message.Tone.Ok)
         }
     }
 }

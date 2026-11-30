@@ -1,12 +1,17 @@
 package app.amphora.sdk.internal.session
 
+import android.content.Context
+import app.amphora.sdk.R
 import app.amphora.sdk.container.PrefixStore
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.engine.dosPath
 import app.amphora.sdk.internal.engine.engineDllOverrides
 import app.amphora.sdk.internal.engine.engineEnv
+import app.amphora.sdk.internal.io.writeTextAtomically
+import app.amphora.sdk.internal.sdkString
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.settings.EffectiveConfig
@@ -23,6 +28,7 @@ internal data class Plan(
     val config: EffectiveConfig,
     val warnings: List<String>,
     val cacheDir: File,
+    val dxvkConfigFile: File? = null,
 )
 
 /** The display a session goes full screen on, in pixels, either orientation. */
@@ -34,6 +40,7 @@ internal class SessionPlanner(
     private val recipe: Recipe,
     private val prefixes: PrefixStore,
     private val settings: SettingsRepository,
+    private val context: Context? = null,
     private val screen: () -> ScreenSize,
 ) {
     suspend fun plan(target: LaunchTarget, runtime: InstalledRuntime, now: Long = System.currentTimeMillis()): Plan {
@@ -42,12 +49,14 @@ internal class SessionPlanner(
         val prefixId = game?.prefixId ?: Game.DEFAULT_PREFIX
         val prefixDir = paths.prefix(prefixId)
         val cacheDir = paths.gameCache(game?.id ?: TOOLS_CACHE)
+        val dxvkConfFile = File(prefixDir, DXVK_CONFIG_FILE)
         val config =
             EffectiveConfig.build(
                 resolved,
                 engineEnv(paths, runtime, prefixDir, cacheDir),
                 game?.detectedAppId,
                 engineDllOverrides(runtime),
+                dxvkConfigPath = dosPath(dxvkConfFile),
             )
 
         val warnings = ArrayList<String>()
@@ -58,9 +67,20 @@ internal class SessionPlanner(
             is LaunchTarget.Play -> {
                 val exe = File(target.game.exePath)
                 val root = target.game.directory
-                if (!exe.isFile) warnings += "找不到 ${exe.path}（文件被移动，或没有存储权限）"
+                if (!exe.isFile) {
+                    warnings += context.sdkString(
+                        R.string.amphora_warn_missing_exe,
+                        "File not found: ${exe.path} (moved, or missing storage permission)",
+                        exe.path,
+                    )
+                }
                 if (!target.game.arch.native && Component.Fex !in recipe.components) {
-                    warnings += "${target.game.arch.label} 程序需要 FEX（${Component.Fex.milestone}），当前配方还没有"
+                    warnings += context.sdkString(
+                        R.string.amphora_warn_needs_fex,
+                        "${target.game.arch.label} binaries require FEX (${Component.Fex.milestone}), not included in this recipe",
+                        target.game.arch.label,
+                        Component.Fex.milestone,
+                    )
                 }
                 val relative = relativeDosPath(root, exe)
                 command =
@@ -73,7 +93,7 @@ internal class SessionPlanner(
             is LaunchTarget.Tool -> {
                 command = target.tool.command
                 workingDir = paths.home
-                title = target.tool.title
+                title = context.sdkString(target.tool.titleRes, target.tool.title)
             }
         }
         val id = sessionId(now, title)
@@ -97,12 +117,24 @@ internal class SessionPlanner(
                 scale = config.scale,
                 dpi = config.dpi,
                 frameRate = config.frameRate,
+                hud = config.hud,
+                touchMode = config.touchMode,
                 logFile = paths.log(id).path,
                 recordFile = paths.currentSession.path,
                 lockFile = paths.sessionLock.path,
                 createdAt = now,
             )
-        return Plan(spec, config, warnings, cacheDir)
+        return Plan(spec, config, warnings, cacheDir, dxvkConfFile.takeIf { config.dxvkConfig.isNotEmpty() })
+    }
+
+    /** Writes `<prefix>/amphora-dxvk.conf` when overrides exist, or clears any stale file. */
+    fun writeDxvkConfig(plan: Plan) {
+        val file = File(plan.spec.prefixDir, DXVK_CONFIG_FILE)
+        if (plan.config.dxvkConfig.isNotEmpty()) {
+            writeTextAtomically(file, plan.config.dxvkConfText())
+        } else if (file.isFile) {
+            file.delete()
+        }
     }
 
     private fun relativeDosPath(root: File, exe: File): String? {
@@ -118,7 +150,8 @@ internal class SessionPlanner(
         return if (slug.isEmpty()) stamp else "$stamp-$slug"
     }
 
-    private companion object {
+    internal companion object {
         const val TOOLS_CACHE = "tools"
+        const val DXVK_CONFIG_FILE = "amphora-dxvk.conf"
     }
 }

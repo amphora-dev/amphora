@@ -1,19 +1,35 @@
 package app.amphora.game
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Refresh
@@ -32,15 +48,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
+import app.amphora.R
+import app.amphora.library.rememberGameIcon
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.session.SessionState
+import app.amphora.sdk.settings.ResolvedSettings
+import app.amphora.sdk.settings.SettingsCatalog
 import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
 import app.amphora.shell.ScreenLayout
@@ -53,6 +79,7 @@ import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.ButtonSize
 import app.amphora.ui.components.EmptyState
 import app.amphora.ui.components.GameCover
+import app.amphora.ui.components.Hairline
 import app.amphora.ui.components.IconAction
 import app.amphora.ui.components.KeyValueRow
 import app.amphora.ui.components.Panel
@@ -62,6 +89,7 @@ import app.amphora.ui.components.SectionHeader
 import app.amphora.ui.components.StatusPill
 import app.amphora.ui.components.Tone
 import app.amphora.ui.format.Formats
+import app.amphora.ui.format.formatAgo
 import app.amphora.ui.theme.Amphora
 import java.text.DateFormat
 import java.util.Date
@@ -74,14 +102,22 @@ fun GameScreen(id: String, onBack: () -> Unit, onOpenSettings: () -> Unit, onOpe
     var removing by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(lookup, removing) { if (removing && lookup is GameLookup.Missing) onBack() }
+    LifecycleResumeEffect(model) {
+        model.refreshPreview()
+        onPauseOrDispose {}
+    }
 
     when (val current = lookup) {
         GameLookup.Loading -> Screen(title = " ", onBack = onBack) {}
         GameLookup.Missing ->
-            Screen(title = "游戏", overline = "Game", onBack = onBack) {
+            Screen(title = stringResource(R.string.game_title_fallback), overline = "Game", onBack = onBack) {
                 item {
                     Panel(Modifier.fillMaxWidth()) {
-                        EmptyState(Icons.Outlined.ErrorOutline, "这个游戏不在游戏库里了", detail = "可能已在别处移除。")
+                        EmptyState(
+                            Icons.Outlined.ErrorOutline,
+                            stringResource(R.string.game_missing_title),
+                            detail = stringResource(R.string.game_missing_detail),
+                        )
                     }
                 }
             }
@@ -113,61 +149,104 @@ private fun GameContent(
     val ready by model.runtimeReady.collectAsStateWithLifecycle()
     val preview by model.preview.collectAsStateWithLifecycle()
     val prefix by model.prefix.collectAsStateWithLifecycle()
+    val resolvedSettings by model.resolvedSettings.collectAsStateWithLifecycle()
+    val overrideCount by model.overrideCount.collectAsStateWithLifecycle()
     val copy = rememberCopier()
     var renaming by rememberSaveable { mutableStateOf(false) }
     var confirmRemove by rememberSaveable { mutableStateOf(false) }
     var prefixDanger by rememberSaveable { mutableStateOf<PrefixDanger?>(null) }
 
+    val configLabel = stringResource(R.string.config_title)
     Screen(
         title = game.title,
-        overline = "Game · ${game.arch.label}",
+        overline = stringResource(R.string.game_overline, game.arch.label),
         onBack = onBack,
         actions = {
-            IconAction(Icons.Outlined.DriveFileRenameOutline, "重命名", { renaming = true })
-            IconAction(Icons.Outlined.Tune, "游戏设置", onOpenSettings)
+            IconAction(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.game_action_rename), {
+                renaming = true
+            })
         },
     ) { layout ->
-        item(key = "hero") { Hero(game, session, ready, layout, model, onOpenLog) }
+        item(key = "hero") {
+            Hero(
+                game = game,
+                session = session,
+                ready = ready,
+                overrideCount = overrideCount,
+                layout = layout,
+                model = model,
+                onOpenSettings = onOpenSettings,
+                onOpenLog = onOpenLog,
+            )
+        }
+
+        if (resolvedSettings != null) {
+            item(key = "profile") {
+                ActiveProfileStrip(
+                    resolved = resolvedSettings!!,
+                    onClick = onOpenSettings,
+                )
+            }
+        }
 
         val warnings = (preview as? PreviewState.Ready)?.preview?.warnings.orEmpty()
         if (warnings.isNotEmpty()) {
             item(key = "warnings") { Warnings(warnings) }
         }
 
-        item(key = "file") { FilePanel(game, onRefresh = model::refresh) }
-
-        item(key = "prefix") {
-            PrefixPanel(
-                game = game,
-                info = prefix,
-                idle = session is SessionState.Idle,
-                onReset = { prefixDanger = PrefixDanger.Reset },
-                onDelete = { prefixDanger = PrefixDanger.Delete },
-            )
+        if (layout.wide) {
+            item(key = "file-prefix-row") {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    FilePanel(game, onRefresh = model::refresh, modifier = Modifier.weight(1f))
+                    PrefixPanel(
+                        game = game,
+                        info = prefix,
+                        idle = session is SessionState.Idle,
+                        onReset = { prefixDanger = PrefixDanger.Reset },
+                        onDelete = { prefixDanger = PrefixDanger.Delete },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        } else {
+            item(key = "file") { FilePanel(game, onRefresh = model::refresh) }
+            item(key = "prefix") {
+                PrefixPanel(
+                    game = game,
+                    info = prefix,
+                    idle = session is SessionState.Idle,
+                    onReset = { prefixDanger = PrefixDanger.Reset },
+                    onDelete = { prefixDanger = PrefixDanger.Delete },
+                )
+            }
         }
 
         item(key = "config") {
             when (val p = preview) {
-                is PreviewState.Ready -> EffectiveConfigPanel(game.title, p.preview, onCopy = { copy("生效配置", it) })
+                is PreviewState.Ready -> EffectiveConfigPanel(game.title, p.preview, onCopy = { copy(configLabel, it) })
                 PreviewState.Computing ->
                     Panel(Modifier.fillMaxWidth()) {
-                        SectionHeader("生效配置", tag = "Effective config")
+                        SectionHeader(configLabel, tag = "Effective config")
                         ProgressTrack(null, ticks = false, height = 4.dp)
                     }
                 PreviewState.NoRuntime ->
                     Panel(Modifier.fillMaxWidth()) {
-                        SectionHeader("生效配置", tag = "Effective config")
+                        SectionHeader(configLabel, tag = "Effective config")
                         Text(
-                            "装好运行时后，这里会列出启动时实际使用的命令和环境。",
+                            stringResource(R.string.config_no_runtime),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Amphora.colors.textMuted,
                         )
                     }
                 is PreviewState.Failed ->
                     Panel(Modifier.fillMaxWidth(), border = Amphora.colors.danger.copy(alpha = 0.3f)) {
-                        SectionHeader("生效配置", tag = "Effective config")
+                        SectionHeader(configLabel, tag = "Effective config")
                         Text(
-                            "算不出启动配置：${p.message}",
+                            stringResource(R.string.config_failed, p.message),
                             style = MaterialTheme.typography.bodyMedium,
                             color = Amphora.colors.danger,
                         )
@@ -179,16 +258,20 @@ private fun GameContent(
             Panel(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("从游戏库移除", style = MaterialTheme.typography.titleSmall, color = Amphora.colors.text)
                         Text(
-                            "删除条目、游戏时间、设置，还有它的前缀和 C:\\users 里的存档。游戏目录里的文件不动。",
+                            stringResource(R.string.game_remove_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Amphora.colors.text,
+                        )
+                        Text(
+                            stringResource(R.string.game_remove_detail),
                             style = MaterialTheme.typography.bodySmall,
                             color = Amphora.colors.textMuted,
                         )
                     }
                     Spacer(Modifier.width(12.dp))
                     AmphoraButton(
-                        "移除",
+                        stringResource(R.string.btn_remove),
                         { confirmRemove = true },
                         kind = ButtonKind.Danger,
                         icon = Icons.Outlined.DeleteOutline,
@@ -200,22 +283,22 @@ private fun GameContent(
     }
 
     if (renaming) {
+        val blankError = stringResource(R.string.game_rename_blank)
         TextPromptDialog(
-            title = "重命名",
+            title = stringResource(R.string.game_rename_title),
             initial = game.title,
-            confirmLabel = "保存",
+            confirmLabel = stringResource(R.string.btn_save),
             placeholder = game.exeName,
-            validate = { if (it.isBlank()) "名字不能为空" else null },
+            validate = { if (it.isBlank()) blankError else null },
             onConfirm = model::rename,
             onDismiss = { renaming = false },
         )
     }
     if (confirmRemove) {
         ConfirmDialog(
-            title = "移除「${game.title}」？",
-            message =
-            "游戏时间、设置、前缀和 C:\\users 里的存档会删除，不能恢复；${game.directory.path} 里的文件不动，随时可以再加回来。",
-            confirmLabel = "移除",
+            title = stringResource(R.string.game_remove_dialog_title, game.title),
+            message = stringResource(R.string.game_remove_dialog_body, game.directory.path),
+            confirmLabel = stringResource(R.string.btn_remove),
             danger = true,
             onConfirm = onRemove,
             onDismiss = { confirmRemove = false },
@@ -224,18 +307,18 @@ private fun GameContent(
     when (prefixDanger) {
         PrefixDanger.Reset ->
             ConfirmDialog(
-                title = "重建前缀？",
-                message = "注册表和 C: 盘里装过、改过的东西回到初始状态；C:\\users 里的存档保留，游戏目录（D:）不受影响。下次启动时从模板重建，只要一两秒。",
-                confirmLabel = "重建",
+                title = stringResource(R.string.prefix_reset_dialog_title),
+                message = stringResource(R.string.prefix_reset_dialog_body),
+                confirmLabel = stringResource(R.string.btn_rebuild),
                 danger = true,
                 onConfirm = model::resetPrefix,
                 onDismiss = { prefixDanger = null },
             )
         PrefixDanger.Delete ->
             ConfirmDialog(
-                title = "删除前缀和存档？",
-                message = "前缀和 C:\\users（存档、游戏写在那里的配置）一起删除，不能恢复。游戏目录（D:）不受影响。",
-                confirmLabel = "删除",
+                title = stringResource(R.string.prefix_delete_dialog_title),
+                message = stringResource(R.string.prefix_delete_dialog_body),
+                confirmLabel = stringResource(R.string.btn_delete),
                 danger = true,
                 onConfirm = model::deletePrefixData,
                 onDismiss = { prefixDanger = null },
@@ -251,8 +334,10 @@ private fun Hero(
     game: Game,
     session: SessionState,
     ready: Boolean,
+    overrideCount: Int,
     layout: ScreenLayout,
     model: GameViewModel,
+    onOpenSettings: () -> Unit,
     onOpenLog: (String) -> Unit,
 ) {
     val gate = rememberLaunchGate()
@@ -261,6 +346,7 @@ private fun Hero(
     val mine = live?.takeIf { it.gameId == game.id }
     val graph = LocalAppGraph.current
     val canTranslate = remember(graph) { Component.Fex in graph.sdk.recipe.components }
+    val icon = rememberGameIcon(game)
 
     Column {
         Row {
@@ -268,6 +354,7 @@ private fun Hero(
                 seed = game.id,
                 title = game.title,
                 label = game.arch.label,
+                icon = icon,
                 modifier = Modifier.width(if (layout.wide) 200.dp else 116.dp),
             )
             Spacer(Modifier.width(if (layout.wide) 28.dp else 16.dp))
@@ -277,10 +364,13 @@ private fun Hero(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     when {
-                        mine != null -> StatusPill("running", Tone.Ok, pulse = true)
-                        game.arch.native -> StatusPill("${game.arch.label} 原生", Tone.Ok)
-                        canTranslate -> StatusPill("${game.arch.label} · FEX 翻译", Tone.Info)
-                        else -> StatusPill("${game.arch.label} · 缺 FEX", Tone.Warn)
+                        mine != null -> StatusPill(stringResource(R.string.pill_running), Tone.Ok, pulse = true)
+                        game.arch.native -> StatusPill(
+                            stringResource(R.string.game_arch_native, game.arch.label),
+                            Tone.Ok,
+                        )
+                        canTranslate -> StatusPill(stringResource(R.string.game_arch_fex, game.arch.label), Tone.Info)
+                        else -> StatusPill(stringResource(R.string.game_arch_no_fex, game.arch.label), Tone.Warn)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -288,56 +378,97 @@ private fun Hero(
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Readout("游戏时间", Formats.clock(game.playSeconds))
-                    Readout("上次", game.lastPlayedAt?.let { Formats.ago(it, now) } ?: "—")
-                    if (mine != null) Readout("本次", Formats.clock((now - mine.startedAt) / 1000), tone = Tone.Ok)
-                    if (layout.wide) Readout("大小", Formats.bytes(game.exeSize))
+                    Readout(stringResource(R.string.game_readout_playtime), Formats.clock(game.playSeconds))
+                    Readout(
+                        stringResource(R.string.game_readout_last),
+                        game.lastPlayedAt?.let { formatAgo(it, now) } ?: "—",
+                    )
+                    if (mine != null) {
+                        Readout(
+                            stringResource(R.string.game_readout_current),
+                            Formats.clock((now - mine.startedAt) / 1000),
+                            tone = Tone.Ok,
+                        )
+                    }
+                    if (layout.wide) Readout(stringResource(R.string.game_readout_size), Formats.bytes(game.exeSize))
                 }
                 if (layout.wide) {
                     Spacer(Modifier.height(22.dp))
-                    Actions(game, session, ready, gate::request, model, onOpenLog)
+                    Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
                 }
             }
         }
         if (!layout.wide) {
             Spacer(Modifier.height(16.dp))
-            Actions(game, session, ready, gate::request, model, onOpenLog)
+            Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
         }
     }
 }
 
-/** Play, or — while this game runs — go back to it or end it. */
+/** Play + Settings right beside it; or — while this game runs — resume, settings, end, log. */
 @Composable
 private fun Actions(
     game: Game,
     session: SessionState,
     ready: Boolean,
+    overrideCount: Int,
     launch: (LaunchTarget) -> Unit,
     model: GameViewModel,
+    onOpenSettings: () -> Unit,
     onOpenLog: (String) -> Unit,
 ) {
     val colors = Amphora.colors
     val live = (session as? SessionState.Live)?.session
+    val settingsLabel =
+        if (overrideCount > 0) {
+            stringResource(R.string.game_btn_settings_count, overrideCount)
+        } else {
+            stringResource(R.string.game_btn_settings)
+        }
     if (live != null && live.gameId == game.id) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AmphoraButton("回到游戏", model::resume, kind = ButtonKind.Primary, icon = Icons.Outlined.PlayArrow)
-            AmphoraButton("结束", model::end, kind = ButtonKind.Danger, icon = Icons.Outlined.PowerSettingsNew)
-            AmphoraButton("日志", { onOpenLog(live.id) }, kind = ButtonKind.Ghost)
+            AmphoraButton(
+                stringResource(R.string.game_btn_resume),
+                model::resume,
+                kind = ButtonKind.Primary,
+                icon = Icons.Outlined.PlayArrow,
+            )
+            AmphoraButton(
+                settingsLabel,
+                onOpenSettings,
+                kind = ButtonKind.Secondary,
+                icon = Icons.Outlined.Tune,
+            )
+            AmphoraButton(
+                stringResource(R.string.game_btn_end),
+                model::end,
+                kind = ButtonKind.Danger,
+                icon = Icons.Outlined.PowerSettingsNew,
+            )
+            AmphoraButton(stringResource(R.string.session_btn_log), { onOpenLog(live.id) }, kind = ButtonKind.Ghost)
         }
         return
     }
-    AmphoraButton(
-        "开始游戏",
-        { launch(LaunchTarget.Play(game)) },
-        kind = ButtonKind.Primary,
-        icon = Icons.Outlined.PlayArrow,
-        enabled = ready && session is SessionState.Idle,
-    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        AmphoraButton(
+            stringResource(R.string.game_btn_play),
+            { launch(LaunchTarget.Play(game)) },
+            kind = ButtonKind.Primary,
+            icon = Icons.Outlined.PlayArrow,
+            enabled = ready && session is SessionState.Idle,
+        )
+        AmphoraButton(
+            settingsLabel,
+            onOpenSettings,
+            kind = ButtonKind.Secondary,
+            icon = Icons.Outlined.Tune,
+        )
+    }
     val reason =
         when {
-            !ready -> "先在游戏库装好运行时"
-            live != null -> "「${live.title}」正在运行，先结束它"
-            session is SessionState.Launching -> "正在启动「${session.title}」"
+            !ready -> stringResource(R.string.game_blocked_runtime)
+            live != null -> stringResource(R.string.game_blocked_live, live.title)
+            session is SessionState.Launching -> stringResource(R.string.game_blocked_launching, session.title)
             else -> null
         }
     if (reason != null) {
@@ -346,6 +477,67 @@ private fun Actions(
             style = MaterialTheme.typography.bodySmall,
             color = colors.textMuted,
             modifier = Modifier.padding(top = 8.dp),
+        )
+    }
+}
+
+/** Compact 1-row summary of the active runtime profile directly below the hero. */
+@Composable
+private fun ActiveProfileStrip(resolved: ResolvedSettings, onClick: () -> Unit) {
+    val colors = Amphora.colors
+    val shape = MaterialTheme.shapes.medium
+    val resRaw = resolved.value(SettingsCatalog.RESOLUTION)
+    val resLabel = when (resRaw) {
+        "screen" -> stringResource(R.string.game_profile_res_screen)
+        "custom" -> resolved.value(SettingsCatalog.RESOLUTION_CUSTOM).ifEmpty { "1280x720" }.replace('x', '×')
+        else -> resRaw.replace('x', '×')
+    }
+    val scaleLabel = when (resolved.value(SettingsCatalog.SCALE)) {
+        "stretch" -> stringResource(R.string.game_profile_scale_stretch)
+        "integer" -> stringResource(R.string.game_profile_scale_integer)
+        else -> stringResource(R.string.game_profile_scale_fit)
+    }
+    val fpsRaw = resolved.value("display.frameRate")
+    val fpsLabel = when (fpsRaw) {
+        "screen" -> stringResource(R.string.game_profile_fps_screen)
+        "game" -> stringResource(R.string.game_profile_fps_game)
+        "unlimited" -> stringResource(R.string.game_profile_fps_unlimited)
+        else -> stringResource(R.string.game_profile_fps_cap, fpsRaw)
+    }
+    val d3dLabel = if (resolved.value("d3d.d3d11") == "wined3d") "WineD3D" else "DXVK"
+    val syncLabel = if (resolved.value("wine.sync") == "wineserver") "wineserver" else "fsync"
+    val summary = listOf(resLabel, scaleLabel, fpsLabel, d3dLabel, syncLabel).joinToString(" · ")
+
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceSunken)
+            .border(1.dp, colors.hairline, shape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            stringResource(R.string.game_profile_label).uppercase(),
+            style = Amphora.type.overline,
+            color = colors.textFaint,
+            maxLines = 1,
+        )
+        Text(
+            summary,
+            style = Amphora.type.monoSmall,
+            color = colors.text,
+            maxLines = 1,
+            modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        )
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = colors.textFaint,
+            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -364,26 +556,112 @@ private fun Warnings(warnings: List<String>) {
     }
 }
 
+/** Collapsible disclosure panel used for technical details on GameScreen. */
 @Composable
-private fun FilePanel(game: Game, onRefresh: () -> Unit) {
+internal fun CollapsibleDetailPanel(
+    title: String,
+    tag: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    headerTrailing: @Composable RowScope.() -> Unit = {},
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = Amphora.colors
+    var expanded by rememberSaveable(tag) { mutableStateOf(false) }
+    val rotation by animateFloatAsState(if (expanded) 180f else 0f, label = "panelChevron")
+    val toggleLabel = stringResource(if (expanded) R.string.game_panel_collapse else R.string.game_panel_expand, title)
+
+    Panel(modifier = modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        Row(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClickLabel = toggleLabel) { expanded = !expanded }
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                if (!tag.equals(title, ignoreCase = true)) {
+                    Text(tag.uppercase(), style = Amphora.type.overline, color = colors.textFaint)
+                    Spacer(Modifier.height(2.dp))
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (summary.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        summary,
+                        style = Amphora.type.monoSmall,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                headerTrailing()
+                Icon(
+                    Icons.Outlined.ExpandMore,
+                    contentDescription = toggleLabel,
+                    tint = colors.textMuted,
+                    modifier = Modifier.size(20.dp).rotate(rotation),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, bottom = 18.dp)) {
+                Hairline()
+                Spacer(Modifier.height(14.dp))
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilePanel(game: Game, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-    Panel(Modifier.fillMaxWidth()) {
-        SectionHeader("可执行文件", tag = "Executable") {
+    CollapsibleDetailPanel(
+        title = stringResource(R.string.game_section_executable),
+        tag = "Executable",
+        summary = "${game.exeName} · ${Formats.bytes(game.exeSize)}",
+        modifier = modifier,
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             AmphoraButton(
-                "重新读取",
+                stringResource(R.string.btn_reload),
                 onRefresh,
                 kind = ButtonKind.Ghost,
                 size = ButtonSize.Compact,
                 icon = Icons.Outlined.Refresh,
             )
         }
-        KeyValueRow("文件", game.exeName)
-        KeyValueRow("目录 → D:", game.directory.path)
-        KeyValueRow("架构", game.arch.label + if (game.arch.native) "（原生）" else "（需要 x86 翻译）")
-        KeyValueRow("大小", Formats.bytes(game.exeSize))
-        KeyValueRow("SHA-256", game.exeSha256)
-        KeyValueRow("Steam AppID", game.detectedAppId?.toString() ?: "没找到 steam_appid.txt")
-        KeyValueRow("加入于", date.format(Date(game.addedAt)), mono = false)
+        KeyValueRow(stringResource(R.string.game_kv_file), game.exeName)
+        KeyValueRow(stringResource(R.string.game_kv_dir), game.directory.path)
+        KeyValueRow(
+            stringResource(R.string.game_kv_arch),
+            stringResource(
+                if (game.arch.native) R.string.game_arch_detail_native else R.string.game_arch_detail_x86,
+                game.arch.label,
+            ),
+        )
+        KeyValueRow(stringResource(R.string.game_kv_size), Formats.bytes(game.exeSize))
+        KeyValueRow(stringResource(R.string.game_kv_sha256), game.exeSha256)
+        KeyValueRow(
+            stringResource(R.string.game_kv_appid),
+            game.detectedAppId?.toString() ?: stringResource(R.string.game_appid_missing),
+        )
+        KeyValueRow(stringResource(R.string.game_kv_added), date.format(Date(game.addedAt)), mono = false)
     }
 }
 
@@ -392,29 +670,59 @@ private fun FilePanel(game: Game, onRefresh: () -> Unit) {
  * start over. Rebuilding keeps `C:\\users`; deleting takes it too.
  */
 @Composable
-private fun PrefixPanel(game: Game, info: PrefixInfo?, idle: Boolean, onReset: () -> Unit, onDelete: () -> Unit) {
+private fun PrefixPanel(
+    game: Game,
+    info: PrefixInfo?,
+    idle: Boolean,
+    onReset: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = Amphora.colors
     val date = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
     val shared = game.prefixId != game.id
-    Panel(Modifier.fillMaxWidth()) {
-        SectionHeader("前缀", tag = "Prefix") {
+    val summary = when {
+        info == null -> stringResource(R.string.prefix_summary_measuring)
+        info.stale -> stringResource(
+            R.string.prefix_summary_state,
+            stringResource(R.string.pill_rebuild),
+            Formats.bytes(info.bytes),
+        )
+        info.initialized -> stringResource(
+            R.string.prefix_summary_state,
+            stringResource(R.string.pill_ready),
+            Formats.bytes(info.bytes),
+        )
+        else -> stringResource(R.string.pill_not_created)
+    }
+    CollapsibleDetailPanel(
+        title = stringResource(R.string.game_section_prefix),
+        tag = "Prefix",
+        summary = summary,
+        modifier = modifier,
+        headerTrailing = {
             when {
                 info == null -> Unit
-                info.stale -> StatusPill("rebuild", Tone.Warn)
-                info.initialized -> StatusPill("ready", Tone.Ok)
-                else -> StatusPill("not created", Tone.Neutral)
+                info.stale -> StatusPill(stringResource(R.string.pill_rebuild), Tone.Warn)
+                info.initialized -> StatusPill(stringResource(R.string.pill_ready), Tone.Ok)
+                else -> StatusPill(stringResource(R.string.pill_not_created), Tone.Neutral)
             }
-        }
+        },
+    ) {
         if (info == null) {
             ProgressTrack(null, ticks = false, height = 4.dp)
-            return@Panel
+            return@CollapsibleDetailPanel
         }
+        val baseDesc =
+            stringResource(
+                when {
+                    info.stale -> R.string.prefix_desc_stale
+                    info.initialized -> R.string.prefix_desc_ready
+                    else -> R.string.prefix_desc_uninit
+                },
+            )
         Text(
-            when {
-                info.stale -> "为另一个配方或运行时建的：下次启动时自动重建，C:\\users 里的存档保留。"
-                info.initialized -> "这个游戏的注册表和 C: 盘。系统文件是指向运行时的链接，只有改过的才占空间。"
-                else -> "第一次启动时从模板建立，只要一两秒。"
-            } + if (shared) " 和别的程序共用（${game.prefixId}）。" else "",
+            baseDesc + if (shared) stringResource(R.string.prefix_desc_shared, game.prefixId) else "",
             style = MaterialTheme.typography.bodySmall,
             color = if (info.stale) colors.warn else colors.textMuted,
         )
@@ -423,30 +731,30 @@ private fun PrefixPanel(game: Game, info: PrefixInfo?, idle: Boolean, onReset: (
             horizontalArrangement = Arrangement.spacedBy(28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Readout("占用", Formats.bytes(info.bytes))
-            Readout("文件", info.files.toString())
-            Readout("链接", info.links.toString())
+            Readout(stringResource(R.string.readout_disk_used), Formats.bytes(info.bytes))
+            Readout(stringResource(R.string.readout_files), info.files.toString())
+            Readout(stringResource(R.string.readout_links), info.links.toString())
             Readout("C:\\users", Formats.bytes(info.userdataBytes))
         }
         Spacer(Modifier.height(12.dp))
-        KeyValueRow("前缀", info.id)
-        KeyValueRow("目录", info.dir.path)
+        KeyValueRow(stringResource(R.string.kv_prefix), info.id)
+        KeyValueRow(stringResource(R.string.kv_directory), info.dir.path)
         KeyValueRow("C:\\users", info.userdata.path)
         info.record?.let { record ->
-            KeyValueRow("配方", record.recipe)
-            KeyValueRow("建于", date.format(Date(record.createdAt)), mono = false)
+            KeyValueRow(stringResource(R.string.kv_recipe), record.recipe)
+            KeyValueRow(stringResource(R.string.kv_created), date.format(Date(record.createdAt)), mono = false)
         }
         Spacer(Modifier.height(14.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AmphoraButton(
-                "重建前缀",
+                stringResource(R.string.btn_rebuild_prefix),
                 onReset,
                 kind = ButtonKind.Secondary,
                 icon = Icons.Outlined.RestartAlt,
                 enabled = idle && info.record != null,
             )
             AmphoraButton(
-                "删除前缀和存档",
+                stringResource(R.string.btn_delete_prefix_saves),
                 onDelete,
                 kind = ButtonKind.Danger,
                 icon = Icons.Outlined.DeleteOutline,

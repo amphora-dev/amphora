@@ -8,9 +8,11 @@ import app.amphora.sdk.engine.RuntimeArtifact
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.library.PeArch
+import java.util.Locale
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,12 +29,20 @@ class SettingsRepositoryTest {
     private lateinit var paths: AmphoraPaths
     private lateinit var store: SettingsStore
     private lateinit var repo: SettingsRepository
+    private lateinit var savedLocale: Locale
 
     @Before
     fun setUp() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.ENGLISH)
         paths = AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null)
         store = SettingsStore(paths, EmptyCoroutineContext)
         repo = SettingsRepository(store, recipe(BY_SHA, BY_NAME, BY_APP_ID))
+    }
+
+    @After
+    fun tearDown() {
+        Locale.setDefault(savedLocale)
     }
 
     @Test
@@ -47,9 +57,9 @@ class SettingsRepositoryTest {
 
     @Test
     fun `setGlobal refuses unknown ids, per-game settings and invalid values`() = runTest {
-        assertEquals("未知设置 no.such", repo.setGlobal("no.such", "x"))
+        assertEquals("Unknown setting: no.such", repo.setGlobal("no.such", "x"))
         val appId = SettingsCatalog[SettingsCatalog.STEAM_APP_ID]!!
-        assertEquals("「${appId.doc.title}」只能按游戏设置", repo.setGlobal(appId.id, "440"))
+        assertEquals("\"${appId.doc.title}\" can only be set per game", repo.setGlobal(appId.id, "440"))
         val scale = SettingsCatalog[SettingsCatalog.SCALE]!!
         assertEquals(scale.type.validate("huge"), repo.setGlobal(scale.id, "huge"))
         assertEquals(emptyMap<String, String>(), store.globalNow())
@@ -77,8 +87,8 @@ class SettingsRepositoryTest {
     @Test
     fun `setGame refuses global-only settings`() = runTest {
         val gl = SettingsCatalog.all.first { it.scope == SettingScope.Global }
-        assertEquals("「${gl.doc.title}」只能全局设置", repo.setGame(game(), gl.id, gl.default))
-        assertEquals("未知设置 no.such", repo.setGame(game(), "no.such", "x"))
+        assertEquals("\"${gl.doc.title}\" can only be set globally", repo.setGame(game(), gl.id, gl.default))
+        assertEquals("Unknown setting: no.such", repo.setGame(game(), "no.such", "x"))
         assertEquals(emptyMap<String, String>(), store.gameNow(GAME_ID))
     }
 

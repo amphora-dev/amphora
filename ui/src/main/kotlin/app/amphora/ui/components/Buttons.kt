@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -135,7 +136,7 @@ public fun AmphoraButton(
     }
 }
 
-/** A square icon-only button with a hairline, for toolbars. */
+/** A square icon-only button with a hairline, 40dp visual size inside a 48dp accessible touch target. */
 @Composable
 public fun IconAction(
     icon: ImageVector,
@@ -147,21 +148,34 @@ public fun IconAction(
 ) {
     val colors = app.amphora.ui.theme.Amphora.colors
     val shape = MaterialTheme.shapes.medium
-    Row(
+    val interaction = remember { MutableInteractionSource() }
+    Box(
         modifier =
         modifier
-            .size(40.dp)
-            .clip(shape)
-            .border(1.dp, colors.hairline, shape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+            .size(48.dp)
+            .clickable(
+                interactionSource = interaction,
+                indication = ripple(bounded = false, radius = 22.dp),
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = contentDescription,
-            tint = if (enabled) tint else colors.textFaint,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            modifier =
+            Modifier
+                .size(40.dp)
+                .clip(shape)
+                .border(1.dp, colors.hairline, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = contentDescription,
+                tint = if (enabled) tint else colors.textFaint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
     }
 }

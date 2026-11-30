@@ -25,7 +25,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraLog
+import app.amphora.sdk.internal.LocaleWrap
+import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.SurfaceHost
+import app.amphora.sdk.internal.window.TouchMode
 import app.amphora.ui.theme.AmphoraTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
@@ -37,10 +40,16 @@ import kotlinx.serialization.SerializationException
  */
 internal class SessionActivity : ComponentActivity() {
     private lateinit var surface: SurfaceHost
+    private lateinit var hudLayer: TouchPassthroughLayout
+    private lateinit var gamepadLayer: ComposeView
     private lateinit var overlay: ComposeView
     private lateinit var insets: WindowInsetsControllerCompat
     private lateinit var inputMethods: InputMethodManager
     private var imeVisible = false
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LocaleWrap.wrap(newBase))
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -65,6 +74,47 @@ internal class SessionActivity : ComponentActivity() {
         hideSystemBars()
 
         surface = SurfaceHost(this)
+        // Layer 1: Non-interactive HUD, first-launch menu hint, and trackpad virtual cursor.
+        val hudCompose =
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent {
+                    val ui by SessionHost.ui.collectAsStateWithLifecycle()
+                    val transform by surface.transformFlow.collectAsStateWithLifecycle()
+                    val cursor by SessionHost.trackpadCursor.collectAsStateWithLifecycle()
+                    AmphoraTheme {
+                        ui?.let {
+                            SessionHudLayer(
+                                ui = it,
+                                presentMetrics = surface::presentMetrics,
+                                transform = transform,
+                                cursor = cursor,
+                            )
+                        }
+                    }
+                }
+            }
+        hudLayer =
+            TouchPassthroughLayout(this).apply {
+                addView(hudCompose, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }
+
+        // Layer 2: Virtual Xbox controller (only visible when toggled on; empty areas pass through).
+        gamepadLayer =
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                isVisible = false
+                setContent {
+                    val ui by SessionHost.ui.collectAsStateWithLifecycle()
+                    if (ui?.virtualGamepadVisible == true) {
+                        AmphoraTheme {
+                            VirtualGamepadOverlay(onUpdate = SessionHost::updateOverlayGamepad)
+                        }
+                    }
+                }
+            }
+
+        // Layer 3: Modal overlay (BootScreen, SessionMenu, EndingScreen).
         overlay =
             ComposeView(this).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
@@ -75,6 +125,8 @@ internal class SessionActivity : ComponentActivity() {
             }
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(hudLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(gamepadLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
@@ -98,9 +150,13 @@ internal class SessionActivity : ComponentActivity() {
             SessionHost.ui.collect { ui ->
                 val visible = ui?.overlayVisible ?: true
                 if (overlay.isVisible != visible) {
-                    // Gone, not transparent: a visible overlay would swallow the game's touches.
+                    // Gone, not transparent: a visible modal overlay would swallow the game's touches.
                     overlay.isVisible = visible
                     if (visible) hideKeyboard() else SessionHost.focusTarget?.requestFocus()
+                }
+                val padVisible = ui?.virtualGamepadVisible == true
+                if (gamepadLayer.isVisible != padVisible) {
+                    gamepadLayer.isVisible = padVisible
                 }
                 syncPointerCapture()
             }
@@ -129,6 +185,14 @@ internal class SessionActivity : ComponentActivity() {
             override fun end() = SessionHost.end()
 
             override fun close() = SessionHost.exit()
+
+            override fun setScale(mode: ScaleMode) = SessionHost.setScale(mode)
+
+            override fun setHud(mode: HudMode) = SessionHost.setHud(mode)
+
+            override fun setTouchMode(mode: TouchMode) = SessionHost.setTouchMode(mode)
+
+            override fun setVirtualGamepad(enabled: Boolean) = SessionHost.setVirtualGamepad(enabled)
         }
 
     /** Back to raw keys, and the bars the keyboard brought along go away again. */
@@ -209,4 +273,19 @@ internal class SessionActivity : ComponentActivity() {
 
         fun resumeIntent(context: Context): Intent = Intent(context, SessionActivity::class.java)
     }
+}
+
+/** Strictly non-interactive container for Layer 1 so touches always pass straight to the game. */
+private class TouchPassthroughLayout(context: Context) : FrameLayout(context) {
+    init {
+        isClickable = false
+        isFocusable = false
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean = false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent?): Boolean = false
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent?): Boolean = false
 }
