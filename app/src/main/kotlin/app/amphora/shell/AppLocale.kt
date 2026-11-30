@@ -57,16 +57,31 @@ object AppLocale {
         }
     }
 
-    /** Wraps [base] in `Activity.attachBaseContext` on API 30–32. */
+    /**
+     * Wraps [base] with a single-element [LocaleList] whenever an explicit app
+     * language is active. On Android 7.0+, `ResTable` scans every locale in
+     * `Configuration.locales` for a qualified resource match before falling back
+     * to unqualified `values/`; stripping trailing system locales (e.g.
+     * `zh-Hans-CN` after `en`) prevents Chinese devices from overriding English.
+     */
     @SuppressLint("AppBundleLocaleChanges")
     fun wrap(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
-        val language = languageForTag(readTag(base))
-        val locale = localeFor(language)
-        Locale.setDefault(locale)
-        if (language == AppLanguage.System) return base
+        val explicit: Locale =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val locales =
+                    runCatching { base.getSystemService(LocaleManager::class.java)?.applicationLocales }.getOrNull()
+                if (locales == null || locales.isEmpty) return base
+                locales[0] ?: return base
+            } else {
+                val language = languageForTag(readTag(base))
+                val locale = localeFor(language)
+                Locale.setDefault(locale)
+                if (language == AppLanguage.System) return base
+                locale
+            }
+        Locale.setDefault(explicit)
         val config = Configuration(base.resources.configuration)
-        config.setLocale(locale)
+        config.setLocales(LocaleList(explicit))
         return base.createConfigurationContext(config)
     }
 

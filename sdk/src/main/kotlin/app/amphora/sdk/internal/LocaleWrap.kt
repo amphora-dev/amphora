@@ -1,34 +1,44 @@
 package app.amphora.sdk.internal
 
 import android.annotation.SuppressLint
+import android.app.LocaleManager
 import android.content.Context
 import android.content.res.Configuration
 import android.os.Build
+import android.os.LocaleList
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import java.io.File
 import java.util.Locale
 
 /**
- * Applies the user's persisted language override inside the `:wine` process on
- * Android 11–12 (API 30–32). On Android 13+ (API 33+), `LocaleManager` handles
- * per-app locales across all processes automatically.
+ * Applies the active per-app language override with a single-element
+ * [LocaleList] across API 30–36 (including inside the `:wine` process).
+ * Stripping trailing system locales avoids Android 7.0+ `ResTable` matching a
+ * secondary system locale (e.g. `zh-Hans-CN`) ahead of unqualified `values/`.
  */
 internal object LocaleWrap {
     private const val FILE_NAME = "amphora-locale"
 
     @SuppressLint("AppBundleLocaleChanges")
     fun wrap(base: Context): Context {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
-        val tag =
-            runCatching { File(base.noBackupFilesDir, FILE_NAME).takeIf { it.isFile }?.readText()?.trim() }
-                .getOrNull()
-                .orEmpty()
-        if (tag.isEmpty()) return base
-        val locale = Locale.forLanguageTag(tag)
+        val locale: Locale =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val locales =
+                    runCatching { base.getSystemService(LocaleManager::class.java)?.applicationLocales }.getOrNull()
+                if (locales == null || locales.isEmpty) return base
+                locales[0] ?: return base
+            } else {
+                val tag =
+                    runCatching { File(base.noBackupFilesDir, FILE_NAME).takeIf { it.isFile }?.readText()?.trim() }
+                        .getOrNull()
+                        .orEmpty()
+                if (tag.isEmpty()) return base
+                Locale.forLanguageTag(tag)
+            }
         Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration)
-        config.setLocale(locale)
+        config.setLocales(LocaleList(locale))
         return base.createConfigurationContext(config)
     }
 }
