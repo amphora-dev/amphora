@@ -8,6 +8,10 @@ android {
     namespace = "app.amphora.sdk"
 }
 
+tasks.withType<Test>().configureEach {
+    System.getProperty("amphora.pbt.seed")?.let { systemProperty("amphora.pbt.seed", it) }
+}
+
 dependencies {
     implementation(project(":ui"))
     implementation(libs.androidx.core.ktx)
