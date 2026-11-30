@@ -7,57 +7,52 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.PathParser
 import app.amphora.ui.theme.Amphora
 
 /**
- * The amphora from the launcher icon, cropped to the vessel: two handles, a
- * body with two cut bands. Same geometry as `ic_launcher_foreground`.
+ * The Amphora mark, cropped to its bounds: an architectural A of two planes.
+ * One unbroken slab carries the apex; the left leg and crossbar form a second
+ * plane that steps down behind it across a slit parallel to the slab. Matches
+ * `ic_launcher_foreground` exactly.
  */
 @Composable
 public fun AmphoraMark(
     modifier: Modifier = Modifier,
     color: Color = Amphora.colors.accent,
-    /** The color of the bands; the surface the mark sits on. */
-    cutout: Color = Amphora.colors.canvas,
+    /**
+     * Optional fill for the negative space the two planes enclose: the counter
+     * and the slit, from the second plane's top edge down to the crossbar.
+     * Defaults to transparent so the mark stays a pure silhouette over any
+     * surface.
+     */
+    cutout: Color = Color.Transparent,
 ) {
-    val paths =
-        remember {
-            Triple(
-                PathParser().parsePathString(BODY).toPath(),
-                PathParser().parsePathString(LEFT_HANDLE).toPath(),
-                PathParser().parsePathString(RIGHT_HANDLE).toPath(),
-            )
-        }
+    val paths = remember { MarkPaths() }
     Canvas(modifier.aspectRatio(VIEW_WIDTH / VIEW_HEIGHT)) {
         val scale = size.width / VIEW_WIDTH
         withTransform({
             scale(scale, scale, pivot = Offset.Zero)
             translate(-VIEW_LEFT, -VIEW_TOP)
         }) {
-            val (body, left, right) = paths
-            val stroke = Stroke(width = 2.6f, cap = StrokeCap.Round)
-            drawPath(left, color, style = stroke)
-            drawPath(right, color, style = stroke)
-            clipPath(body) {
-                drawRect(color, topLeft = Offset(30f, 28f), size = androidx.compose.ui.geometry.Size(48f, 54f))
-                drawRect(cutout, topLeft = Offset(30f, 52.2f), size = androidx.compose.ui.geometry.Size(48f, 1.6f))
-                drawRect(cutout, topLeft = Offset(30f, 57.2f), size = androidx.compose.ui.geometry.Size(48f, 1.6f))
-            }
+            if (cutout != Color.Transparent) drawPath(paths.gap, cutout)
+            drawPath(paths.mark, color)
         }
     }
 }
 
-private const val VIEW_LEFT = 37f
-private const val VIEW_TOP = 28.5f
-private const val VIEW_WIDTH = 34f
-private const val VIEW_HEIGHT = 52f
+private class MarkPaths {
+    val mark = PathParser().parsePathString(SLAB + PLANE).toPath()
+    val gap = PathParser().parsePathString(GAP).toPath()
+}
 
-private const val BODY =
-    "M47,30H61V33H58.5V41C58.5,43 70,46 70,56C70,66 60,71 57,76H60V79H48V76H51C48,71 38,66 38,56C38,46 49.5,43 49.5,41V33H47Z"
-private const val LEFT_HANDLE = "M49.5,35.5C42.5,35.5 40,40.5 42.8,46.5"
-private const val RIGHT_HANDLE = "M58.5,35.5C65.5,35.5 68,40.5 65.2,46.5"
+private const val VIEW_LEFT = 33.2f
+private const val VIEW_TOP = 28.85f
+private const val VIEW_WIDTH = 41.6f
+private const val VIEW_HEIGHT = 47.25f
+
+private const val SLAB = "M60.15,28.85L74.8,76.1H62.5L47.85,28.85Z"
+private const val PLANE = "M48.85,41.1H44.05L33.2,76.1H43.1L46.05,66.65H56.75L54.85,60.5H47.95L51.4,49.4Z"
+
+private const val GAP = "M48.6,41.1H51.7L59.6,66.65H56.75L54.85,60.5H47.95L51.4,49.4Z"

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Amphora">
+  <defs>
+    <!-- Mark geometry: identical to app/src/main/res/drawable/ic_launcher_foreground.xml (108 x 108 units).
+         #slab carries the apex (front plane); #plane is the left leg and crossbar, stepping down behind it. -->
+    <path id="slab" d="M60.15,28.85L74.8,76.1H62.5L47.85,28.85Z" />
+    <path id="plane" d="M48.85,41.1H44.05L33.2,76.1H43.1L46.05,66.65H56.75L54.85,60.5H47.95L51.4,49.4Z" />
+    <linearGradient id="badge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1A1D21" />
+      <stop offset="1" stop-color="#0D0E10" />
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.12" />
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.03" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.06" />
+    </linearGradient>
+    <radialGradient id="kiln" cx="256" cy="300" r="200" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2784B" stop-opacity="0.17" />
+      <stop offset="1" stop-color="#F2784B" stop-opacity="0" />
+    </radialGradient>
+    <!-- Light falls on the front slab along its length; the plane behind it sits in kiln shade. -->
+    <linearGradient id="lit" x1="0" y1="28.85" x2="0" y2="76.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFA57E" />
+      <stop offset="1" stop-color="#F2784B" />
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="28.85" x2="0" y2="76.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E06536" />
+      <stop offset="1" stop-color="#B8481F" />
+    </linearGradient>
+  </defs>
+
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#badge)" />
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#kiln)" />
+  <rect x="16.75" y="16.75" width="478.5" height="478.5" rx="111.25" fill="none" stroke="url(#rim)" stroke-width="1.5" />
+
+  <!-- Mark at 5.8x, anchored on the 108 grid center (54, 54), which balances its bounds center against its centroid. -->
+  <g transform="translate(256 256) scale(5.8) translate(-54 -54)">
+    <use href="#plane" fill="url(#shade)" />
+    <use href="#slab" fill="url(#lit)" />
+  </g>
+</svg>

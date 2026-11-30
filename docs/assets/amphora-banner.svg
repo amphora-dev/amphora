@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" width="1280" height="400" role="img" aria-label="Amphora: Windows games, running natively on Android">
+  <defs>
+    <!-- Mark geometry: identical to app/src/main/res/drawable/ic_launcher_foreground.xml (108 x 108 units).
+         #slab carries the apex (front plane); #plane is the left leg and crossbar, stepping down behind it. -->
+    <path id="slab" d="M60.15,28.85L74.8,76.1H62.5L47.85,28.85Z" />
+    <path id="plane" d="M48.85,41.1H44.05L33.2,76.1H43.1L46.05,66.65H56.75L54.85,60.5H47.95L51.4,49.4Z" />
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#121417" />
+      <stop offset="1" stop-color="#0B0C0E" />
+    </linearGradient>
+    <radialGradient id="kiln" cx="200" cy="238" r="250" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F2784B" stop-opacity="0.15" />
+      <stop offset="0.55" stop-color="#F2784B" stop-opacity="0.04" />
+      <stop offset="1" stop-color="#F2784B" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.11" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="lit" x1="0" y1="28.85" x2="0" y2="76.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFA57E" />
+      <stop offset="1" stop-color="#F2784B" />
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="28.85" x2="0" y2="76.1" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E06536" />
+      <stop offset="1" stop-color="#B8481F" />
+    </linearGradient>
+    <!-- Background amphora: classical Attic neck-amphora silhouette, dark-on-dark relief lit from the upper left -->
+    <path id="vessel" d="M98.8,199L102.1,206.3L102.2,207.4L101.9,208.8L101.3,209.7L94.2,216.5L89.5,221.4L83.2,229.3L79.3,235L75.8,241L72.8,247.4L70.2,254.2L69,257.8L67.2,265.3L65.8,273.2L65.4,277.4L65,285.9L65,294.7L65.3,303.7L66,312.7L67.1,321.9L69.3,335.6L72.2,349.6L75.7,363.6L78.4,372.9L81.4,382.2L86.4,396.1L90,405.3L93.9,414.5L100.1,428L109.1,445.7L116.4,458.6L124,471.1L132,483.2L140.3,494.8L146,502.3L151.9,509.4L160.8,519.7L169.9,529.3L183.1,542.3L188.3,547.9L191,551.4L193,554.3L194.5,557.3L195.7,560.3L196.7,564.8L196.9,566.5L196.7,568.1L196.3,569.4L195.4,571L194.4,572.4L192.9,573.9L189.2,576.6L184.3,579.4L163.4,589L162.3,589.8L161.4,591L160.3,593.4L159.4,596.3L158.8,599.6L158.4,603.6L158.3,607.6L158.5,611.4L159,614.5L159.8,616.9L161.4,619.2L163.2,620.7L165.5,621.7L168.3,622L315.4,622L318.2,621.7L320.5,620.9L321.6,620.1L322.6,619.2L324.3,616.6L325.1,614.1L325.5,610.8L325.7,605.4L325.3,600.1L324.4,595.3L323,591.7L322,590.2L320.8,589.1L299.7,579.4L294.8,576.6L291.1,573.9L289.6,572.4L288.6,571L287.7,569.4L287.3,568.1L287.1,566.5L287.3,564.8L288.3,560.3L289.5,557.3L291,554.3L293,551.4L295.7,547.9L300.9,542.3L314.1,529.3L323.2,519.7L332.1,509.4L338,502.3L343.7,494.8L352,483.2L362.6,467L370.1,454.3L377.2,441.3L386,423.6L392.1,409.9L395.8,400.7L399.3,391.5L404.1,377.6L407,368.2L409.5,358.9L412.9,344.9L415.5,331L417.5,317.3L418.4,308.2L418.9,299.2L419.1,290.3L418.9,281.6L418.6,277.3L417.6,269.1L416,261.5L413.8,254.3L412.6,250.7L409.7,244.1L406.5,238L402.8,232.1L398.8,226.6L394.4,221.4L389.8,216.5L382.8,210L382.1,208.8L381.8,207.7L381.8,206.6L382.1,205.5L385.9,197.3L389.1,188.8L391.4,181.8L393.3,174.7L394.9,167.5L396.4,158.6L397.2,151.4L397.8,142.6L398,133.8L397.7,125.3L396.9,116.9L395.7,108.9L394,101.2L391.9,93.9L389.3,87L386.8,81.8L383.4,75.9L380.3,71.5L376.7,67.5L372.8,64.1L368.5,61.2L363.9,58.9L358.9,57.3L353.7,56.4L348,56.1L341.9,56.3L336.6,57L330.8,58.3L324.5,60.3L318,63.3L311,67.2L303.2,72.5L301.9,72.8L300.8,72.7L299.5,72.3L298.6,71.6L297.7,70.2L297.3,68.6L298.1,52.4L298.8,48.9L300,46.1L301.8,44L304.1,42.4L305.9,41.6L310.5,40.4L313.4,39.4L316.6,37.9L319.1,36.4L321.5,34.5L323.2,32.6L324.6,30.5L325.6,28.2L326.1,25.8L326.1,23.1L325.7,20.8L324.9,18.6L323.6,16.5L321.9,14.9L319.8,13.5L317.6,12.7L315.1,12.1L312.7,12L171.3,12L167.9,12.3L164.9,13.2L162.8,14.3L161.1,15.8L159.7,17.5L158.7,19.5L158,21.7L157.8,24.2L158,26.3L158.6,28.6L159.6,30.8L161,32.9L162.8,34.7L165,36.4L167.8,38.1L170.6,39.4L173.5,40.4L178.1,41.6L179.9,42.4L182.2,44L184,46.1L185.2,48.9L185.9,52.4L186.7,68.6L186.3,70.2L185.6,71.4L184.5,72.3L183.5,72.7L182.1,72.8L180.8,72.5L172.5,66.9L165,62.8L157.8,59.7L151,57.7L144.5,56.6L137.8,56.1L130.4,56.4L125.1,57.3L120.1,58.9L117.7,60L114.4,61.9L110.1,64.9L105.5,69.4L101.4,74.7L97.8,80.6L94.8,87L92.1,93.9L90.4,99.7L88.9,105.8L87.8,112.1L86.7,120.2L86.2,127L86,135.5L86.2,142.6L86.6,149.6L87.4,156.8L88.5,164L89.9,171.1L91.6,178.2L93.7,185.3L96.1,192.2ZM297.1,100L297.2,98.6L297.8,97.4L303.8,89.7L309.3,83.3L314.1,78.6L318.3,75.2L322.3,72.7L326.9,70.6L332,68.9L337.7,67.7L343.7,67.2L350.3,67.4L353.5,67.8L356.2,68.4L360.4,69.9L364.3,72.1L366.5,73.8L368.5,75.7L371.8,79.6L374.7,84.1L377.2,89.2L379.3,95L381,101.3L382.2,108.1L383,115.2L383.3,122.7L383.2,131.8L382.5,139.8L381.2,149.3L379.6,157.3L377.6,165.3L374.7,174.6L371.9,182.3L367.4,192.3L366.1,193.8L365.2,194.3L363.9,194.7L362.5,194.5L361.5,194.1L328.9,174.1L322.4,169.8L316.7,165.4L311.9,161L308.2,156.5L306.1,153.1L304.8,149.7L302.6,142.1L300.8,134.1L299.4,126.1L298.3,118L297.6,109.9ZM122.8,194L121,194.6L119.3,194.5L117.6,193.6L116.6,192.3L112.8,183.8L109.3,174.7L106.8,166.8L104.4,157.3L102.8,149.3L101.9,142.9L101.1,135L100.7,128.7L100.7,121.1L101,115.2L101.8,108.1L102.7,102.6L103.9,97.4L105.4,92.6L107.2,88.2L108.8,85L111,81.3L113.4,78L116.2,75L119.1,72.6L122,70.7L124.5,69.5L127.8,68.4L130.7,67.8L135.7,67.3L140.3,67.2L144.8,67.5L149.2,68.2L154.4,69.6L159.4,71.6L163.5,73.8L167.8,76.8L171.9,80.5L176.3,85L180.2,89.7L186.5,97.9L186.8,98.9L186.9,100L186,114.8L184.6,126.1L182.9,135.7L180.6,145.2L178.5,151.7L177,154.7L175.8,156.5L173.5,159.4L170.6,162.5L165.4,167L157.3,172.7Z" />
+    <linearGradient id="vesselBody" x1="59" y1="0" x2="425" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E6DDD6" stop-opacity="0.06" />
+      <stop offset="0.4" stop-color="#F2784B" stop-opacity="0.0270" />
+      <stop offset="1" stop-color="#F2784B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="vesselShade" x1="59" y1="0" x2="425" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0.45" stop-color="#000000" stop-opacity="0" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0.32" />
+    </linearGradient>
+    <radialGradient id="vesselSheen" cx="184.1" cy="256" r="201.3" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#F4ECE6" stop-opacity="0.06" />
+      <stop offset="1" stop-color="#F4ECE6" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="vesselRim" x1="59" y1="0" x2="425" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E6DDD6" stop-opacity="0.16" />
+      <stop offset="1" stop-color="#E6DDD6" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="vesselFadeX" x1="300" y1="0" x2="368" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#FFFFFF" />
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="vesselClear" cx="190" cy="215" r="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0.367" stop-color="#000000" stop-opacity="0.50" />
+      <stop offset="1" stop-color="#000000" stop-opacity="0" />
+    </radialGradient>
+    <mask id="vesselMask" maskUnits="userSpaceOnUse" x="0" y="0" width="1280" height="400">
+      <rect width="1280" height="400" fill="url(#vesselFadeX)" />
+      <rect width="1280" height="400" fill="url(#vesselClear)" />
+    </mask>
+    <clipPath id="card"><rect width="1280" height="400" rx="16" /></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="400" fill="url(#ground)" />
+    <rect width="1280" height="400" fill="url(#kiln)" />
+
+    <!-- Background amphora at 610 tall, axis x 242, lip at y 12: lip, neck and left handle rise over the mark's shoulder, the belly runs off the floor, the right side melts out before the divider -->
+    <g mask="url(#vesselMask)">
+      <use href="#vessel" fill="url(#vesselBody)" />
+      <use href="#vessel" fill="url(#vesselSheen)" />
+      <use href="#vessel" fill="url(#vesselShade)" />
+      <use href="#vessel" fill="none" stroke="url(#vesselRim)" stroke-width="1" />
+      <path d="M176.2,157.2Q242,155.1 307.8,157.2M98.4,213.3Q242,214.7 385.6,213.3" fill="none" stroke="#E6DDD6" stroke-opacity="0.075" stroke-width="0.85" stroke-linecap="round" />
+    </g>
+
+    <!-- Mark at 4.9x, grid center (54, 54) at (196, 202): the mark spans y 79-310 inside the 76-324 divider -->
+    <g transform="translate(196 202) scale(4.9) translate(-54 -54)">
+      <use href="#plane" fill="url(#shade)" />
+      <use href="#slab" fill="url(#lit)" />
+    </g>
+
+    <rect x="372" y="76" width="1" height="248" fill="#FFFFFF" fill-opacity="0.08" />
+
+    <g font-family="Inter, 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">
+      <text x="420" y="124" fill="#F2784B" font-family="'JetBrains Mono', 'SF Mono', SFMono-Regular, ui-monospace, Menlo, Consolas, monospace" font-size="12" font-weight="500" letter-spacing="2.6">NATIVE ANDROID SDK</text>
+      <text x="414" y="220" fill="#EDEEF0" font-size="108" font-weight="600" letter-spacing="-4">Amphora</text>
+      <text x="420" y="264" fill="#A2A8B0" font-size="21" font-weight="400" letter-spacing="-0.1">Windows games, running natively on Android.</text>
+      <text x="420" y="316" fill="#6B727B" font-family="'JetBrains Mono', 'SF Mono', SFMono-Regular, ui-monospace, Menlo, Consolas, monospace" font-size="11.5" letter-spacing="1.6">NO X11 · NO PROOT · NO PULSEAUDIO · APACHE-2.0</text>
+    </g>
+
+    <!-- Runtime spec sheet -->
+    <g transform="translate(892 0)">
+      <g fill="#FFFFFF" fill-opacity="0.08">
+        <rect y="96" width="316" height="1" />
+        <rect y="140" width="316" height="1" />
+        <rect y="184" width="316" height="1" />
+        <rect y="228" width="316" height="1" />
+        <rect y="272" width="316" height="1" />
+        <rect y="316" width="316" height="1" />
+      </g>
+      <g fill="#6B727B" font-family="'JetBrains Mono', 'SF Mono', SFMono-Regular, ui-monospace, Menlo, Consolas, monospace" font-size="10.5" letter-spacing="1.8">
+        <text y="123">WINE</text>
+        <text y="167">CPU</text>
+        <text y="211">GPU</text>
+        <text y="255">DISPLAY</text>
+        <text y="299">SYNC</text>
+      </g>
+      <g font-family="Inter, 'SF Pro Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="15" fill="#EDEEF0" letter-spacing="-0.1">
+        <text x="80" y="123">Proton 11 <tspan fill="#A2A8B0">ARM64EC on Bionic</tspan></text>
+        <text x="80" y="167">FEX-Emu <tspan fill="#A2A8B0">inside Wine</tspan></text>
+        <text x="80" y="211">Mesa Turnip <tspan fill="#A2A8B0">DXVK · vkd3d-proton</tspan></text>
+        <text x="80" y="255">SurfaceControl <tspan fill="#A2A8B0">zero-copy</tspan></text>
+        <text x="80" y="299">fsync <tspan fill="#A2A8B0">AAudio · winebus</tspan></text>
+      </g>
+    </g>
+  </g>
+
+  <rect x="0.5" y="0.5" width="1279" height="399" rx="15.5" fill="none" stroke="url(#edge)" />
+</svg>
