@@ -18,7 +18,7 @@
 
 **Amphora** is a native Android runtime SDK for running Windows x86/x64 games directly on Android — without glibc containers, `proot`/`chroot`, X11 servers, or PulseAudio daemons. It combines Valve's **Proton 11** (`aarch64` + `arm64ec`) cross-compiled directly against **Android Bionic**, **FEX-Emu** embedded inside Wine (`libarm64ecfex` / `libwow64fex`), **DXVK 3.1.1** and **vkd3d-proton**, a **Mesa Turnip 26.3.1** KGSL Vulkan HAL, a zero-copy per-`HWND` **`SurfaceControl` + `AHardwareBuffer`** swapchain with Qualcomm UBWC inline hardware rotation, a clean-room **640 KiB lock-free Android fsync** engine that bypasses Android seccomp's `futex_waitv` block, a native **AAudio callback driver** (`wineaaudio.drv`), and a native **`winebus/bus_android.c`** `memfd`/seqlock gamepad + `ClipCursor` relative mouse stack — all packaged as an embeddable Android library (`:sdk` AAR) paired with a thin Jetpack Compose shell (`:app`).
 
-> **Current Status (`2026.11-m3.8`)**: Milestones 1–3 (`Bionic Wine`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain`), native AAudio (`wineaaudio.drv`), GnuTLS 3.8.11 + Android 14+ Conscrypt CA, static CJK fonts (YaHei vertical metrics), clean-room Android fsync, COW thin prefixes, native `winebus` gamepad + `ClipCursor` pointer capture, FEX installer `AppOverrides`, `dxvk.conf`, performance HUD, trackpad/virtual gamepad overlays, and bilingual AAR i18n are complete and verified on hardware. DNS (`dnsapi`), OpenGL (Zink), `winegstreamer`, and Fossilize replay remain on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
+> **Current Status (`2026.11-m3.9`)**: Milestones 1–3 (`Bionic Wine`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain`), native AAudio (`wineaaudio.drv`), GnuTLS 3.8.11 + Android 14+ Conscrypt CA, host-synced Android DNS (`dnsapi.so` + `SessionNetwork` + `nsiproxy` route fallback), static CJK fonts (YaHei vertical metrics), clean-room Android fsync, COW thin prefixes, native `winebus` gamepad + `ClipCursor` pointer capture, FEX installer `AppOverrides`, `dxvk.conf`, performance HUD, trackpad/virtual gamepad overlays, and bilingual AAR i18n are complete and verified on hardware. OpenGL (Zink), `winegstreamer`, and Fossilize replay remain on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
 
 ---
 
@@ -65,7 +65,7 @@ flowchart TD
 
 ## Real-Device Verified Benchmarks
 
-All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.11-m3.8`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
+All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.11-m3.9`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
 
 ### 1. Graphics Pipeline Throughput (Uncapped Microbenchmark)
 
@@ -105,7 +105,7 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 
 - **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; ~4.5 MiB with WoW64 + DXVK/vkd3d-proton's 1,699 links). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
 - **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC`, `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix**: **28/28** on-device smoke tests (`tools/device/smoke.sh full`, ~120s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `fsyncstress`, and `p0test`) + **320+** JVM unit and property-based tests across `:sdk`, `:app`, and `:ui`.
+- **Automated Test Matrix**: **30/30** on-device smoke tests (`tools/device/smoke.sh full`, ~133s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `dns64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `fsyncstress`, and `p0test`) + **320+** JVM unit and property-based tests across `:sdk`, `:app`, and `:ui`.
 
 ---
 
@@ -152,7 +152,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # Fast smoke (~20s): FEX 64/32, 3-arch Vulkan offscreen, 64-bit DX11, 32-bit DX9
 tools/device/smoke.sh
 
-# Full 28-test matrix (~120s): all AIO backends (64/32), audio, TLS/HTTPS, gamepad/mouse, CJK fonts, COW, maps, fsync stress, P0
+# Full 30-test matrix (~130s): all AIO backends (64/32), audio, TLS/HTTPS, DNS, gamepad/mouse, CJK fonts, COW, maps, fsync stress, P0
 tools/device/smoke.sh full
 
 # Single graphics backend microbenchmark (8s)
@@ -187,7 +187,7 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 | [`sdk/`](sdk/) | Embeddable Android engine AAR (`app.amphora.sdk`): `RuntimeManager`, `PrefixStore`, `SettingsCatalog`, `SessionController`, `SessionService`, `SurfaceHost`, `SessionAudio`, `SessionGamepad` |
 | [`ui/`](ui/) | Obsidian & fired-clay Jetpack Compose design system (`app.amphora.ui`) |
 | [`app/`](app/) | Thin reference shell (`app.amphora`) consuming only `:sdk` public APIs |
-| [`tools/`](tools/) | On-device test binaries & harnesses (`smoke.sh`, `aio.sh`, `vktest`, `fextest`, `audiotest`, `tlstest`, `inputtest`, `fonttest`, `cowtest`, `synctest`) |
+| [`tools/`](tools/) | On-device test binaries & harnesses (`smoke.sh`, `aio.sh`, `vktest`, `fextest`, `audiotest`, `tlstest`, `dnstest`, `inputtest`, `fonttest`, `cowtest`, `synctest`) |
 | [`docs/`](docs/) | Live status & verified evidence ([`TRACKING.md`](docs/TRACKING.md)), architecture decisions ([`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)), settings catalog ([`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)), and brand assets ([`docs/assets/`](docs/assets/)) |
 
 ### Companion Repositories
