@@ -127,6 +127,9 @@ internal object SessionHost : WindowTree.Events {
     private var audio: SessionAudio? = null
 
     @SuppressLint("StaticFieldLeak")
+    private var network: SessionNetwork? = null
+
+    @SuppressLint("StaticFieldLeak")
     private var gamepad: SessionGamepad? = null
 
     // Lent by the activity between attach() and detach().
@@ -182,6 +185,7 @@ internal object SessionHost : WindowTree.Events {
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
         SessionService.start(app)
         audio = SessionAudio(app, log::line).also { it.acquire() }
+        network = SessionNetwork(app, SessionNetwork.resolvFile(File(spec.prefixDir)), log::line).also { it.start() }
         val desktop = spec.desktop
         val scale = ScaleMode.of(spec.scale)
         val hud = HudMode.of(spec.hud)
@@ -463,6 +467,8 @@ internal object SessionHost : WindowTree.Events {
         heartbeat?.cancel()
         gamepad?.stop()
         gamepad = null
+        network?.stop()
+        network = null
         audio?.release()
         audio = null
         // Stop SessionService synchronously BEFORE finishAndRemoveTask() / killProcess() so
@@ -477,6 +483,8 @@ internal object SessionHost : WindowTree.Events {
         log?.line("failed: $message")
         gamepad?.stop()
         gamepad = null
+        network?.stop()
+        network = null
         audio?.release()
         audio = null
         appContext?.let(SessionService::stop)

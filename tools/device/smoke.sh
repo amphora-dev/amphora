@@ -6,11 +6,11 @@
 #                       on the three architectures, one Direct3D back end per bitness
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
 #   smoke.sh full       everything: quick + all AIO back ends (vk, dx8-dx12 x 64/32) +
-#                       audio64/32, tls64/32, input64/32, font (zh_CN + CJK), cow (D13),
-#                       maps (H6), fsyncstress (D16), p0test (ARM64EC P0)
+#                       audio64/32, tls64/32, dns64/32, input64/32, font (zh_CN + CJK),
+#                       cow (D13), maps (H6), fsyncstress (D16), p0test (ARM64EC P0)
 #   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api>
-#                       aio32-<api> audio64 audio32 tls64 tls32 input64 input32 font cow
-#                       maps fsyncstress p0test
+#                       aio32-<api> audio64 audio32 tls64 tls32 dns64 dns32 input64 input32
+#                       font cow maps fsyncstress p0test
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -287,6 +287,8 @@ one() {
     audio32) program audio32 audio/audiotest32.exe "" exits ;;
     tls64) program tls64 tls/tlstest64.exe "${TLS_ARGS:-}" exits ;;
     tls32) program tls32 tls/tlstest32.exe "${TLS_ARGS:-}" exits ;;
+    dns64) program dns64 dns/dnstest64.exe "${DNS_ARGS:-}" exits ;;
+    dns32) program dns32 dns/dnstest32.exe "${DNS_ARGS:-}" exits ;;
     input64) input_test input64 64 ;;
     input32) input_test input32 32 ;;
     font) program font font/fonttest64.exe "--expect-acp 936" exits wine.locale=zh_CN ;;
@@ -306,7 +308,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(audio64 audio32 tls64 tls32 input64 input32 font cow maps fsyncstress p0test) ;;
+    tests+=(audio64 audio32 tls64 tls32 dns64 dns32 input64 input32 font cow maps fsyncstress p0test) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac

@@ -15,6 +15,7 @@ import app.amphora.sdk.internal.session.Plan
 import app.amphora.sdk.internal.session.SessionActivity
 import app.amphora.sdk.internal.session.SessionLock
 import app.amphora.sdk.internal.session.SessionLog
+import app.amphora.sdk.internal.session.SessionNetwork
 import app.amphora.sdk.internal.session.SessionPlanner
 import app.amphora.sdk.internal.session.SessionRecord
 import app.amphora.sdk.internal.session.SessionRecords
@@ -251,6 +252,7 @@ public class SessionController internal constructor(
             paths.tmp.mkdirs()
             paths.sessions.mkdirs()
             plan.cacheDir.mkdirs()
+            SessionNetwork.writeSnapshot(context, SessionNetwork.resolvFile(File(spec.prefixDir)))
             planner.writeDxvkConfig(plan)
             val log = SessionLog(File(spec.logFile))
             log.start()

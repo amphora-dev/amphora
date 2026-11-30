@@ -3,6 +3,7 @@ package app.amphora.sdk.internal.engine
 import app.amphora.sdk.engine.FexInfo
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.session.SessionNetwork
 import java.io.File
 
 /**
@@ -29,6 +30,8 @@ internal fun engineEnv(
     // inside the swapchain. Here the desktop has the game's size and the host scales the
     // layer (12 §3.1), so the swapchain must stay the one the driver made.
     "WINE_DISABLE_FULLSCREEN_HACK" to "1",
+    // Host-maintained resolv.conf from Android LinkProperties so dnsapi.so works without libandroid.so.
+    "WINE_ANDROID_RESOLV_CONF" to SessionNetwork.resolvFile(prefixDir).path,
 ).apply {
     runtime.manifest.mesa?.let {
         // Turnip, the one GPU driver (D4): Wine's display driver opens it instead of the
