@@ -42,6 +42,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                 }
             }
             addCommonDependencies()
+            registerEnglishStringsGeneration()
         }
     }
 }
