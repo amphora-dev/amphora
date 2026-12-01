@@ -29,5 +29,8 @@ docker run --rm --platform linux/amd64 -v "$PWD:/w" -v "$headers:/vk:ro" -w /w "
   PATH="/opt/llvm-mingw/bin:$PATH"
   for pair in aarch64:vktest-arm64 x86_64:vktest64 i686:vktest32; do
     "${pair%%:*}-w64-mingw32-clang" -O2 -Wall -I/vk -o "out/${pair##*:}.exe" vktest.c -luser32
+  done
+  for pair in x86_64:presentwait64 i686:presentwait32; do
+    "${pair%%:*}-w64-mingw32-clang" -O2 -Wall -I/vk -o "out/${pair##*:}.exe" presentwait.c -luser32
   done'
 ls -l out
