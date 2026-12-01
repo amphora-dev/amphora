@@ -37,6 +37,10 @@ internal fun engineEnv(
         // Turnip, the one GPU driver (D4): Wine's display driver opens it instead of the
         // system's Vulkan driver.
         put("WINE_ANDROID_VULKAN_HAL", File(runtime.dir, it.vulkanDriver).path)
+        if (it.wgl != null) {
+            // Force Zink over Vulkan rather than allowing a silent fallback to softpipe.
+            put("GALLIUM_DRIVER", "zink")
+        }
         if (cacheDir != null) put("MESA_SHADER_CACHE_DIR", cacheDir.path)
     }
     if (cacheDir != null) {
@@ -58,8 +62,14 @@ internal fun engineEnv(
  * file is an error instead of a silent fall back to Wine's own. Settings may
  * replace them (the WineD3D choices).
  */
-internal fun engineDllOverrides(runtime: InstalledRuntime): Map<String, String> =
-    listOfNotNull(runtime.manifest.dxvk, runtime.manifest.vkd3d).flatMap { it.dlls }.associateWith { "n" }
+internal fun engineDllOverrides(runtime: InstalledRuntime): Map<String, String> = linkedMapOf<String, String>().apply {
+    for (info in listOfNotNull(runtime.manifest.dxvk, runtime.manifest.vkd3d)) {
+        for (dll in info.dlls) put(dll, "n")
+    }
+    runtime.manifest.mesa?.wgl?.let { wgl ->
+        if ("opengl32" in wgl.dlls) put("opengl32", "n")
+    }
+}
 
 /** [file] as Windows sees it through the Z: drive every prefix maps to `/`. */
 internal fun dosPath(file: File): String = "Z:" + file.absolutePath.replace('/', '\\')

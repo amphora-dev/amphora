@@ -43,7 +43,8 @@
     <string name="amphora_notif_session_running">会话运行中</string>
 
     <!-- Components, Phases, Steps, Tools -->
-    <string name="amphora_component_mesa">Mesa（Turnip / Zink）</string>
+    <string name="amphora_component_mesa">Mesa（Turnip）</string>
+    <string name="amphora_component_opengl">OpenGL（Zink）</string>
     <string name="amphora_component_audio">音频</string>
 
     <string name="amphora_phase_downloading">下载</string>
@@ -103,6 +104,7 @@
     <string name="amphora_err_runtime_missing_dll">runtime 里没有 %1$s</string>
     <string name="amphora_err_wineboot_exit">wineboot 退出码 %1$d</string>
     <string name="amphora_err_wineboot_no_reg">wineboot 没有写出注册表</string>
+    <string name="amphora_err_winecfg_exit">winecfg 退出码 %1$d</string>
     <string name="amphora_err_process_timeout">%1$s 在 %2$d 秒内没有结束</string>
     <string name="amphora_err_file_unreadable">找不到文件，或没有读取权限</string>
     <string name="amphora_err_root_mismatch">游戏根目录不包含该可执行文件</string>
@@ -212,7 +214,7 @@
     <string name="amphora_target_logpixels">注册表 LogPixels（驱动写入）</string>
 
     <!-- Settings Catalog: Direct3D -->
-    <string name="amphora_opt_wined3d_detail">需要 OpenGL（Zink），暂未构建</string>
+    <string name="amphora_opt_wined3d_detail">需要配方包含 OpenGL（Zink）</string>
     <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 实现</string>
     <string name="amphora_set_d3d11_summary">Direct3D 9–11 翻译到 Vulkan 的方式。</string>
     <string name="amphora_set_d3d11_rationale">Proton 的默认，Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路。</string>
@@ -274,7 +276,6 @@
     <string name="amphora_set_gl_impl_summary">OpenGL 怎样跑到 GPU 上。只读。</string>
     <string name="amphora_set_gl_impl_rationale">只支持 Adreno + Turnip，Zink 跑在 Turnip 上是唯一的硬件路径。</string>
     <string name="amphora_target_mesa_wgl">Mesa WGL（opengl32）</string>
-    <string name="amphora_planned_gl_zink">待构建 OpenGL（Zink）</string>
 
     <string name="amphora_set_gl_old_title">旧版扩展字符串</string>
     <string name="amphora_set_gl_old_summary">把扩展列表截到 2003 年以前。</string>
@@ -312,7 +313,6 @@
     <string name="amphora_set_winver_summary">程序看到的 Windows 版本。</string>
     <string name="amphora_set_winver_rationale">和 Proton 一致；老游戏个别需要 XP / 7。</string>
     <string name="amphora_target_prefix_reg">前缀注册表</string>
-    <string name="amphora_planned_winver">启动前写前缀注册表（M1 收尾）</string>
 
     <string name="amphora_opt_locale_ja">日语</string>
     <string name="amphora_opt_locale_zh_cn">简体中文</string>

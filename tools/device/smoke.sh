@@ -240,14 +240,48 @@ input_test() {
   fi
 }
 
+# Windows version switching: win10 -> win7 -> win10 via headless winecfg /v before launch.
+winver() {
+  local t0 out pfx stamp
+  t0="$(now)"
+  if ! out="$("$RUN" start x86/hello64.exe "-q" wine.windowsVersion=win7 2>&1)"; then
+    report winver "$t0" fail "$out"; return
+  fi
+  if ! "$RUN" wait-exit 45; then
+    report winver "$t0" fail "hello64 (win7) did not exit within 45 s"; "$RUN" end; return
+  fi
+  "$RUN" end
+  pfx="$("$RUN" log 20 | sed -n 's/^amphora: prefix //p' | head -n1)"
+  stamp="$(adb -s "$S" shell "run-as app.amphora cat '$pfx/.amphora/winver'" 2>/dev/null | tr -d '\r\n' || true)"
+  if [ "$stamp" != "win7" ] ||
+     ! adb -s "$S" shell "run-as app.amphora grep -q '\"CurrentBuildNumber\"=\"7601\"' '$pfx/system.reg'" 2>/dev/null; then
+    report winver "$t0" fail "win7 not applied (stamp=$stamp)"; return
+  fi
+  if ! out="$("$RUN" start x86/hello64.exe "-q" wine.windowsVersion=win10 2>&1)"; then
+    report winver "$t0" fail "$out"; return
+  fi
+  if ! "$RUN" wait-exit 45; then
+    report winver "$t0" fail "hello64 (win10) did not exit within 45 s"; "$RUN" end; return
+  fi
+  "$RUN" end
+  stamp="$(adb -s "$S" shell "run-as app.amphora cat '$pfx/.amphora/winver'" 2>/dev/null | tr -d '\r\n' || true)"
+  if [ "$stamp" != "win10" ] ||
+     ! adb -s "$S" shell "run-as app.amphora grep -q '\"CurrentBuildNumber\"=\"19045\"' '$pfx/system.reg'" 2>/dev/null; then
+    report winver "$t0" fail "win10 reset not applied (stamp=$stamp)"; return
+  fi
+  report winver "$t0" ok "win7 (6.1/7601) -> win10 (6.3/19045) verified"
+}
+
 # One AIO back end: it must create a swapchain, draw the cube, write a result, and exit.
 aio() {
   local name="$1" bits="$2" api="$3" t0 out shot result drawn=""
+  local -a extra_args=(display.frameRate=game)
+  if [ -n "${AIO_EXTRA_ENV:-}" ]; then extra_args+=("wine.env=${AIO_EXTRA_ENV}"); fi
   t0="$(now)"
   shot="/tmp/smoke-$name.png"
   adb -s "$S" shell "rm -rf '$AIO_RESULTS'"
   if ! out="$("$RUN" start "aio/AIO-Graphics-Test-${bits}bit.exe" "--cube $api --no-menu --bench $BENCH --autoclose 1" \
-      display.frameRate=game 2>&1)"; then report "$name" "$t0" fail "$out"; return; fi
+      "${extra_args[@]}" 2>&1)"; then report "$name" "$t0" fail "$out"; return; fi
   if ! "$RUN" wait-log 'wineandroid.drv: handle_create' 30; then
     report "$name" "$t0" fail "no swapchain; $("$RUN" log 3 | tail -n 1)"; "$RUN" end; return
   fi
@@ -294,6 +328,7 @@ one() {
     font) program font font/fonttest64.exe "--expect-acp 936" exits wine.locale=zh_CN ;;
     cow) cow ;;
     maps) maps_check ;;
+    winver) winver ;;
     fsyncstress) program fsyncstress bench/sync/fsyncstress64.exe "" exits ;;
     p0test) program p0test bench/sync/p0test64.exe "" exits ;;
     aio64-*) aio "$1" 64 "${1#aio64-}" ;;
@@ -308,7 +343,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(audio64 audio32 tls64 tls32 dns64 dns32 input64 input32 font cow maps fsyncstress p0test) ;;
+    tests+=(audio64 audio32 tls64 tls32 dns64 dns32 input64 input32 font cow maps winver fsyncstress p0test) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac

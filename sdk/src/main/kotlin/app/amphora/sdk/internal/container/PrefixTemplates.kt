@@ -226,21 +226,25 @@ internal suspend fun linkIdenticalFiles(tree: File, store: File): Int {
 }
 
 /**
- * Puts the runtime's DXVK and vkd3d-proton into the prefix at [tree], where
- * Proton copies them at every launch: in place of Wine's DLLs of the same
- * names in `system32` (the files x86_64 programs load) and `syswow64`
+ * Puts the runtime's DXVK, vkd3d-proton, and Mesa WGL (Zink) DLLs into the
+ * prefix at [tree], in `system32` (ARM64EC for x86_64 programs) and `syswow64`
  * (32-bit). Here they are links like every other system file. Wine's own
  * stay reachable: a DLL override of `builtin` loads them from the runtime
  * whatever is in the prefix. Returns how many were linked.
  */
 internal fun linkDirect3d(tree: File, runtime: InstalledRuntime, context: Context? = null): Int {
+    val bundles = buildList {
+        runtime.manifest.dxvk?.let { add(it.dir to it.dlls) }
+        runtime.manifest.vkd3d?.let { add(it.dir to it.dlls) }
+        runtime.manifest.mesa?.wgl?.let { add(it.dir to it.dlls) }
+    }
     var linked = 0
-    for (info in listOfNotNull(runtime.manifest.dxvk, runtime.manifest.vkd3d)) {
+    for ((baseDir, dlls) in bundles) {
         for ((arch, system) in D3D_DIRS) {
             // A prefix has no syswow64 when the runtime has no 32-bit side.
             val dir = File(tree, "drive_c/windows/$system").takeIf { it.isDirectory } ?: continue
-            for (name in info.dlls) {
-                val rel = "${info.dir}/$arch/$name.dll"
+            for (name in dlls) {
+                val rel = "$baseDir/$arch/$name.dll"
                 val source = File(runtime.dir, rel)
                 if (!source.isFile) {
                     throw IOException(

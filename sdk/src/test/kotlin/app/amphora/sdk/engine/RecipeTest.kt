@@ -26,7 +26,7 @@ class RecipeTest {
                 "files": 2,
                 "bytes": 30
               },
-              "components": ["wine", "fex", "dxvk", "vkd3d", "mesa", "audio"],
+              "components": ["wine", "fex", "dxvk", "vkd3d", "mesa", "opengl", "audio"],
               "fixes": [
                 {
                   "match": { "exeName": "Game.exe" },

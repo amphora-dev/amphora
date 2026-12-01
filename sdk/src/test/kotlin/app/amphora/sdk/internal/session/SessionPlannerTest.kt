@@ -9,6 +9,7 @@ import app.amphora.sdk.engine.MesaInfo
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.engine.RuntimeArtifact
 import app.amphora.sdk.engine.RuntimeManifest
+import app.amphora.sdk.engine.WglInfo
 import app.amphora.sdk.engine.WineInfo
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.library.BuiltinTool
@@ -309,6 +310,37 @@ class SessionPlannerTest {
         assertTrue(written.contains("d3d11.samplerAnisotropy = 16"))
         assertTrue(written.contains("dxgi.customVendorId = 1002"))
         assertTrue(written.contains("d3d9.customVendorId = 1002"))
+    }
+
+    @Test
+    fun `a runtime with Mesa WGL sets GALLIUM_DRIVER=zink and opengl32=n`() = runTest {
+        val lib = paths.runtime(RUNTIME)
+        val withoutWgl =
+            InstalledRuntime(
+                manifest().copy(mesa = MesaInfo("26.3.1", "lib/libvulkan_freedreno.so")),
+                lib,
+            )
+        val withWgl =
+            InstalledRuntime(
+                manifest().copy(
+                    mesa =
+                    MesaInfo(
+                        version = "26.3.1",
+                        vulkanDriver = "lib/libvulkan_freedreno.so",
+                        wgl = WglInfo("lib/wine/mesa-wgl", listOf("opengl32", "libgallium_wgl")),
+                    ),
+                ),
+                lib,
+            )
+        val mesaPlanner = planner(recipe(Component.Wine, Component.Mesa))
+
+        val plainPlan = mesaPlanner.plan(LaunchTarget.Play(game()), withoutWgl, NOW)
+        assertNull(plainPlan.spec.env["GALLIUM_DRIVER"])
+        assertNull(plainPlan.spec.env["WINEDLLOVERRIDES"])
+
+        val wglPlan = mesaPlanner.plan(LaunchTarget.Play(game()), withWgl, NOW)
+        assertEquals("zink", wglPlan.spec.env["GALLIUM_DRIVER"])
+        assertEquals("opengl32=n", wglPlan.spec.env["WINEDLLOVERRIDES"])
     }
 
     /** A planner over the same stored settings as [settings], for [recipe]. */

@@ -29,6 +29,8 @@ public data class EffectiveConfig(
     val hud: String = "off",
     /** Touch input mode: `direct` or `trackpad`. */
     val touchMode: String = "direct",
+    /** Windows version reported by the prefix registry: `win10`, `win7`, or `winxp`. */
+    val windowsVersion: String = "win10",
 ) {
     public fun envMap(): Map<String, String> = env.associate { it.name to it.value }
 
@@ -51,6 +53,7 @@ public data class EffectiveConfig(
         appendLine(
             "# desktop $resolution${if (resolution == "custom") " ($customResolution)" else ""} scale=$scale dpi=$dpi",
         )
+        if (windowsVersion != "win10") appendLine("# windows $windowsVersion")
         if (args.isNotEmpty()) appendLine("# args ${args.joinToString(" ")}")
         if (inactive.isNotEmpty()) appendLine("# inactive: ${inactive.joinToString { it.spec.id }}")
     }
@@ -130,6 +133,7 @@ public data class EffectiveConfig(
                 dxvkConfig = builder.dxvk.values.toList(),
                 hud = builder.hud,
                 touchMode = builder.touchMode,
+                windowsVersion = builder.windowsVersion,
             )
         }
     }

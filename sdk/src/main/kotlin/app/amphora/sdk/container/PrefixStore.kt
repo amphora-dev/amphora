@@ -10,12 +10,14 @@ import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrefixBuilder
 import app.amphora.sdk.internal.container.PrefixInitializer
 import app.amphora.sdk.internal.container.PrefixTemplates
+import app.amphora.sdk.internal.container.PrefixVersionSetter
 import app.amphora.sdk.internal.container.PrepareStep
 import app.amphora.sdk.internal.container.TemplateRecord
 import app.amphora.sdk.internal.container.WineBoot
 import app.amphora.sdk.internal.io.measureTree
 import app.amphora.sdk.internal.io.moveToTrashAndDelete
 import app.amphora.sdk.internal.io.readTextOrNull
+import app.amphora.sdk.internal.io.writeTextAtomically
 import app.amphora.sdk.internal.sdkString
 import java.io.File
 import java.io.IOException
@@ -97,11 +99,21 @@ public class PrefixStore internal constructor(
     private val recipe: Recipe,
     private val io: CoroutineContext,
     initializer: PrefixInitializer? = null,
+    versionSetter: PrefixVersionSetter? = null,
     freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
     private val context: Context? = null,
     private val sessionBusy: suspend () -> Boolean = { false },
 ) {
-    private val templates = PrefixTemplates(paths, recipe, initializer ?: WineBoot(paths, context), freeSpace, context)
+    private val wineBoot: WineBoot? = if (initializer == null ||
+        versionSetter == null
+    ) {
+        WineBoot(paths, context)
+    } else {
+        null
+    }
+    private val templates =
+        PrefixTemplates(paths, recipe, initializer ?: requireNotNull(wineBoot), freeSpace, context)
+    private val versionSetter: PrefixVersionSetter = versionSetter ?: requireNotNull(wineBoot)
     private val builder = PrefixBuilder(paths)
 
     /** One change to prefixes or the template at a time. */
@@ -169,9 +181,11 @@ public class PrefixStore internal constructor(
         id: String,
         runtime: InstalledRuntime,
         gameDir: File?,
+        windowsVersion: String = DEFAULT_WINDOWS_VERSION,
         onStep: (PrepareStep) -> Unit = {},
     ): File {
         check(id)
+        require(windowsVersion in SUPPORTED_WINDOWS_VERSIONS) { "unsupported windows version: $windowsVersion" }
         return lock.withLock {
             withContext(io) {
                 val template = templates.ensure(runtime) { onStep(PrepareStep.Template) }
@@ -193,9 +207,18 @@ public class PrefixStore internal constructor(
                     )
                 }
                 mapDrive(dir, 'd', gameDir)
+                applyWindowsVersion(dir, runtime, windowsVersion)
                 dir
             }
         }
+    }
+
+    private suspend fun applyWindowsVersion(prefix: File, runtime: InstalledRuntime, version: String) {
+        val stamp = File(prefix, WINVER_FILE)
+        val recorded = stamp.readTextOrNull()?.trim().orEmpty().ifEmpty { DEFAULT_WINDOWS_VERSION }
+        if (recorded == version) return
+        versionSetter.setWindowsVersion(prefix, runtime, version, File(prefix, WINVER_LOG))
+        writeTextAtomically(stamp, version)
     }
 
     private fun inspect(id: String, template: TemplateRecord?): PrefixInfo {
@@ -272,8 +295,12 @@ public class PrefixStore internal constructor(
         require(ID.matches(id)) { "not a prefix id: $id" }
     }
 
-    private companion object {
+    internal companion object {
         const val DEFAULT = "default"
+        const val DEFAULT_WINDOWS_VERSION = "win10"
+        const val WINVER_FILE = ".amphora/winver"
+        const val WINVER_LOG = ".amphora/winver.log"
+        val SUPPORTED_WINDOWS_VERSIONS = setOf("win10", "win7", "winxp")
 
         /** A single path component that cannot be hidden or climb out of the directory. */
         val ID = Regex("[A-Za-z0-9_-][A-Za-z0-9._-]*")

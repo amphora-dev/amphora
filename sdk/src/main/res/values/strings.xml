@@ -48,7 +48,8 @@
     <string name="amphora_component_fex" translatable="false">FEX</string>
     <string name="amphora_component_dxvk" translatable="false">DXVK</string>
     <string name="amphora_component_vkd3d" translatable="false">vkd3d-proton</string>
-    <string name="amphora_component_mesa">Mesa (Turnip / Zink)</string>
+    <string name="amphora_component_mesa">Mesa (Turnip)</string>
+    <string name="amphora_component_opengl">OpenGL (Zink)</string>
     <string name="amphora_component_audio">Audio</string>
 
     <string name="amphora_phase_downloading">Downloading</string>
@@ -110,6 +111,7 @@
     <string name="amphora_err_runtime_missing_dll">Missing %1$s in runtime</string>
     <string name="amphora_err_wineboot_exit">wineboot exited with code %1$d</string>
     <string name="amphora_err_wineboot_no_reg">wineboot did not create the registry</string>
+    <string name="amphora_err_winecfg_exit">winecfg exited with code %1$d</string>
     <string name="amphora_err_process_timeout">%1$s timed out after %2$ds</string>
     <string name="amphora_err_file_unreadable">File not found or unreadable</string>
     <string name="amphora_err_root_mismatch">Game root directory does not contain this executable</string>
@@ -221,7 +223,7 @@
     <string name="amphora_target_logpixels">Registry LogPixels (written by driver)</string>
 
     <!-- Settings Catalog: Direct3D -->
-    <string name="amphora_opt_wined3d_detail">Requires OpenGL (Zink), not built yet</string>
+    <string name="amphora_opt_wined3d_detail">Requires OpenGL (Zink) in recipe</string>
     <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 Backend</string>
     <string name="amphora_set_d3d11_summary">How Direct3D 9–11 calls are translated to Vulkan.</string>
     <string name="amphora_set_d3d11_rationale">Proton\'s default and fastest path on Vulkan. WineD3D goes through two translation layers (OpenGL → Zink) and is kept only as a per-game fallback.</string>
@@ -283,7 +285,6 @@
     <string name="amphora_set_gl_impl_summary">How OpenGL runs on the GPU (read-only).</string>
     <string name="amphora_set_gl_impl_rationale">Amphora targets Adreno + Turnip exclusively; Zink on Turnip is the sole hardware-accelerated path.</string>
     <string name="amphora_target_mesa_wgl">Mesa WGL (opengl32)</string>
-    <string name="amphora_planned_gl_zink">Pending OpenGL (Zink) build</string>
 
     <string name="amphora_set_gl_old_title">Legacy Extension String</string>
     <string name="amphora_set_gl_old_summary">Truncate the OpenGL extension list to pre-2003 extensions.</string>
@@ -321,7 +322,6 @@
     <string name="amphora_set_winver_summary">Windows version reported to the program.</string>
     <string name="amphora_set_winver_rationale">Matches Proton\'s default; older titles occasionally require XP or 7.</string>
     <string name="amphora_target_prefix_reg">Prefix registry</string>
-    <string name="amphora_planned_winver">Write prefix registry before launch</string>
 
     <string name="amphora_opt_locale_ja">Japanese</string>
     <string name="amphora_opt_locale_zh_cn">Simplified Chinese</string>

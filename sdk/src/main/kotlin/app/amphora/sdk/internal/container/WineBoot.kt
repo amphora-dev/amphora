@@ -19,13 +19,54 @@ internal fun interface PrefixInitializer {
     suspend fun initialize(prefix: File, runtime: InstalledRuntime, log: File)
 }
 
+/** Applies the requested Windows version (`win10`, `win7`, `winxp`) to an existing prefix's registry. */
+internal fun interface PrefixVersionSetter {
+    /** Updates prefix registry keys and waits for wineserver to flush them; throws [IOException] on failure. */
+    suspend fun setWindowsVersion(prefix: File, runtime: InstalledRuntime, version: String, log: File)
+}
+
 /**
- * `wineboot --init` without a display: no driver is loaded, so this runs in
- * the app process, outside any session. The registry is written when the
- * wineserver exits, hence the `wineserver -w` afterwards.
+ * Headless Wine maintenance (`wineboot --init`, `winecfg /v <ver>`) without a
+ * display: no display driver is loaded, so this runs in the app process,
+ * outside any session. The registry is flushed when the wineserver exits,
+ * hence the `wineserver -w` afterwards.
  */
-internal class WineBoot(private val paths: AmphoraPaths, private val context: Context? = null) : PrefixInitializer {
+internal class WineBoot(private val paths: AmphoraPaths, private val context: Context? = null) :
+    PrefixInitializer,
+    PrefixVersionSetter {
     override suspend fun initialize(prefix: File, runtime: InstalledRuntime, log: File) {
+        val code = runCommand(prefix, runtime, listOf("wineboot.exe", "--init"), BOOT_TIMEOUT_MS, "wineboot", log)
+        if (code != 0) {
+            throw IOException(
+                context.sdkString(R.string.amphora_err_wineboot_exit, "wineboot exited with code $code", code),
+            )
+        }
+        if (!File(prefix, "system.reg").isFile) {
+            throw IOException(
+                context.sdkString(R.string.amphora_err_wineboot_no_reg, "wineboot did not create the registry"),
+            )
+        }
+    }
+
+    override suspend fun setWindowsVersion(prefix: File, runtime: InstalledRuntime, version: String, log: File) {
+        log.parentFile?.mkdirs()
+        val code =
+            runCommand(prefix, runtime, listOf("winecfg.exe", "/v", version), VERSION_TIMEOUT_MS, "winecfg", log)
+        if (code != 0) {
+            throw IOException(
+                context.sdkString(R.string.amphora_err_winecfg_exit, "winecfg exited with code $code", code),
+            )
+        }
+    }
+
+    private suspend fun runCommand(
+        prefix: File,
+        runtime: InstalledRuntime,
+        args: List<String>,
+        timeoutMs: Long,
+        what: String,
+        log: File,
+    ): Int {
         paths.home.mkdirs()
         paths.tmp.mkdirs()
         val env =
@@ -34,33 +75,32 @@ internal class WineBoot(private val paths: AmphoraPaths, private val context: Co
                     // Menu entries and file associations mean nothing here.
                     "WINEDLLOVERRIDES" to "winemenubuilder.exe=d",
                     "WINEDEBUG" to "fixme-all",
-                    // Keep the shared template independent of the device locale;
+                    // Keep headless registry updates independent of the device locale;
                     // sessions apply the effective locale via LC_ALL / LANG.
                     "LC_ALL" to "en_US.UTF-8",
                     "LANG" to "en_US.UTF-8",
                 )
         try {
-            val boot = run(listOf(SessionSpec.LINKER, runtime.loader.path, "wineboot.exe", "--init"), prefix, env, log)
-            val code = await(boot, BOOT_TIMEOUT_MS, "wineboot")
-            if (code != 0) {
-                throw IOException(
-                    context.sdkString(R.string.amphora_err_wineboot_exit, "wineboot exited with code $code", code),
-                )
+            val proc = run(listOf(SessionSpec.LINKER, runtime.loader.path) + args, prefix, env, log)
+            val code = await(proc, timeoutMs, what)
+            if (code == 0) {
+                val wait = run(listOf(SessionSpec.LINKER, runtime.server.path, "-w"), prefix, env, log)
+                await(wait, SERVER_TIMEOUT_MS, "wineserver")
+            } else {
+                killServer(prefix, runtime, env, log)
             }
-            val wait = run(listOf(SessionSpec.LINKER, runtime.server.path, "-w"), prefix, env, log)
-            await(wait, SERVER_TIMEOUT_MS, "wineserver")
+            return code
         } catch (e: Throwable) {
-            // Whatever is still running would keep writing into a directory that is about to be deleted.
-            runCatching {
-                run(listOf(SessionSpec.LINKER, runtime.server.path, "-k"), prefix, env, log)
-                    .waitFor(KILL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-            }
+            // Whatever is still running would keep writing into a directory that may be replaced.
+            killServer(prefix, runtime, env, log)
             throw e
         }
-        if (!File(prefix, "system.reg").isFile) {
-            throw IOException(
-                context.sdkString(R.string.amphora_err_wineboot_no_reg, "wineboot did not create the registry"),
-            )
+    }
+
+    private fun killServer(prefix: File, runtime: InstalledRuntime, env: Map<String, String>, log: File) {
+        runCatching {
+            run(listOf(SessionSpec.LINKER, runtime.server.path, "-k"), prefix, env, log)
+                .waitFor(KILL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         }
     }
 
@@ -100,6 +140,7 @@ internal class WineBoot(private val paths: AmphoraPaths, private val context: Co
     private companion object {
         const val POLL_MS = 200L
         const val BOOT_TIMEOUT_MS = 300_000L
+        const val VERSION_TIMEOUT_MS = 60_000L
         const val SERVER_TIMEOUT_MS = 60_000L
         const val KILL_TIMEOUT_MS = 5_000L
     }

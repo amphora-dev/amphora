@@ -149,15 +149,57 @@ class EffectiveConfigTest {
 
     @Test
     fun `settings the recipe cannot apply are listed as inactive when changed`() {
-        val withoutVkd3d =
-            build(game = mapOf("wine.windowsVersion" to "win7", "d3d12.featureLevel" to "12_0"))
-        assertEquals(listOf("d3d12.featureLevel", "wine.windowsVersion"), withoutVkd3d.inactive.map { it.spec.id })
-        assertNull(withoutVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
+        val withoutComponents =
+            build(game = mapOf("gl.oldExtensions" to "on", "d3d12.featureLevel" to "12_0"))
+        assertEquals(listOf("d3d12.featureLevel", "gl.oldExtensions"), withoutComponents.inactive.map { it.spec.id })
+        assertNull(withoutComponents.envMap()["VKD3D_FEATURE_LEVEL"])
+        assertNull(withoutComponents.envMap()["MESA_EXTENSION_MAX_YEAR"])
 
-        val withVkd3d =
-            build(game = mapOf("d3d12.featureLevel" to "12_0"), components = setOf(Component.Wine, Component.Vkd3d))
-        assertEquals(emptyList<ResolvedSetting>(), withVkd3d.inactive)
-        assertEquals("12_0", withVkd3d.envMap()["VKD3D_FEATURE_LEVEL"])
+        val withComponents =
+            build(
+                game = mapOf("gl.oldExtensions" to "on", "gl.versionOverride" to "4.5", "d3d12.featureLevel" to "12_0"),
+                components = setOf(Component.Wine, Component.Vkd3d, Component.OpenGl),
+            )
+        assertEquals(emptyList<ResolvedSetting>(), withComponents.inactive)
+        assertEquals("12_0", withComponents.envMap()["VKD3D_FEATURE_LEVEL"])
+        assertEquals("2003", withComponents.envMap()["MESA_EXTENSION_MAX_YEAR"])
+        assertEquals("4.5", withComponents.envMap()["MESA_GL_VERSION_OVERRIDE"])
+    }
+
+    @Test
+    fun `windowsVersion flows into EffectiveConfig and describe`() {
+        val default = build()
+        assertEquals("win10", default.windowsVersion)
+        assertTrue("# windows" !in default.describe())
+
+        val win7 = build(game = mapOf(SettingsCatalog.WINDOWS_VERSION to "win7"))
+        assertEquals("win7", win7.windowsVersion)
+        assertEquals(emptyList<ResolvedSetting>(), win7.inactive)
+        assertTrue("# windows win7" in win7.describe())
+
+        val winxp = build(game = mapOf(SettingsCatalog.WINDOWS_VERSION to "winxp"))
+        assertEquals("winxp", winxp.windowsVersion)
+    }
+
+    @Test
+    fun `WineD3D effect maps DXVK DLLs to builtin while choice stays gated until OpenGL recipe lands`() {
+        val engine = mapOf("d3d8" to "n", "d3d9" to "n", "d3d10core" to "n", "d3d11" to "n", "dxgi" to "n")
+        val gated =
+            build(
+                game = mapOf("d3d.d3d11" to "wined3d", "d3d.d3d8" to "wined3d"),
+                components = setOf(Component.Wine, Component.Dxvk),
+                engineDlls = engine,
+            )
+        assertEquals(engine, gated.dllOverrides.associate { it.name to it.value })
+
+        val builder = ConfigBuilder(hasDxvk = true)
+        engine.forEach { (name, mode) -> builder.dll(name, mode) }
+        SettingsCatalog["d3d.d3d11"]!!.effect(builder, "wined3d")
+        SettingsCatalog["d3d.d3d8"]!!.effect(builder, "wined3d")
+        assertEquals(
+            mapOf("d3d8" to "b", "d3d9" to "b", "d3d10core" to "b", "d3d11" to "b", "dxgi" to "b"),
+            builder.dlls.mapValues { it.value.value },
+        )
     }
 
     @Test

@@ -62,7 +62,10 @@ public enum class Component(
     Vkd3d("vkd3d-proton", R.string.amphora_component_vkd3d, "M3"),
 
     @SerialName("mesa")
-    Mesa("Mesa (Turnip / Zink)", R.string.amphora_component_mesa, "M3"),
+    Mesa("Mesa (Turnip)", R.string.amphora_component_mesa, "M3"),
+
+    @SerialName("opengl")
+    OpenGl("OpenGL (Zink)", R.string.amphora_component_opengl, "M3"),
 
     @SerialName("audio")
     Audio("Audio", R.string.amphora_component_audio, "M3"),

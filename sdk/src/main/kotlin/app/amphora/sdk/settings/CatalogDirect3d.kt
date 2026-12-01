@@ -19,7 +19,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     ChoiceOption(
                         key = "wined3d",
                         label = "WineD3D",
-                        detail = "Requires OpenGL (Zink), not built yet",
+                        detail = "Requires OpenGL (Zink) in recipe",
                         detailRes = R.string.amphora_opt_wined3d_detail,
                         available = false,
                     ),
@@ -60,7 +60,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     ChoiceOption(
                         key = "wined3d",
                         label = "WineD3D",
-                        detail = "Requires OpenGL (Zink), not built yet",
+                        detail = "Requires OpenGL (Zink) in recipe",
                         detailRes = R.string.amphora_opt_wined3d_detail,
                         available = false,
                     ),
@@ -425,9 +425,7 @@ internal fun MutableList<SettingSpec>.addOpenGlSettings() {
             ),
             targets = listOf("Mesa WGL (opengl32)"),
             targetRes = listOf(R.string.amphora_target_mesa_wgl),
-            requires = Component.Mesa,
-            planned = "Pending OpenGL (Zink) build",
-            plannedRes = R.string.amphora_planned_gl_zink,
+            requires = Component.OpenGl,
         ),
     )
     add(
@@ -449,9 +447,7 @@ internal fun MutableList<SettingSpec>.addOpenGlSettings() {
                 rationaleRes = R.string.amphora_set_gl_old_rationale,
             ),
             targets = listOf("MESA_EXTENSION_MAX_YEAR=2003"),
-            requires = Component.Mesa,
-            planned = "Pending OpenGL (Zink) build",
-            plannedRes = R.string.amphora_planned_gl_zink,
+            requires = Component.OpenGl,
             effect = { if (it == ON) env("MESA_EXTENSION_MAX_YEAR", "2003") },
         ),
     )
@@ -484,9 +480,7 @@ internal fun MutableList<SettingSpec>.addOpenGlSettings() {
                 rationaleRes = R.string.amphora_set_gl_ver_rationale,
             ),
             targets = listOf("MESA_GL_VERSION_OVERRIDE"),
-            requires = Component.Mesa,
-            planned = "Pending OpenGL (Zink) build",
-            plannedRes = R.string.amphora_planned_gl_zink,
+            requires = Component.OpenGl,
             effect = { if (it.isNotEmpty()) env("MESA_GL_VERSION_OVERRIDE", it) },
         ),
     )

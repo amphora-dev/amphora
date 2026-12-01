@@ -39,11 +39,11 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Default cloud test set: full 17-test matrix matching `smoke.sh full`
-# (x86 translation, 3-arch Vulkan offscreen, and AIO vk/dx8-dx12 x 64/32-bit).
+# Default cloud test set: core 18-test matrix (x86 translation, winver switching,
+# 3-arch Vulkan offscreen, and AIO vk/dx8-dx12 x 64/32-bit).
 if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ] || [ "${TESTS[0]}" = "full" ]; then
   TESTS=(
-    hello64 hello32
+    hello64 hello32 winver
     vk-arm64 vk-x64 vk-x86
     aio64-vk aio32-vk
     aio64-dx8 aio32-dx8
@@ -253,7 +253,8 @@ adb -s "$SERIAL" shell "settings put secure immersive_mode_confirmations confirm
 rm -f /tmp/smoke-*.png
 echo "=== Running smoke.sh (${TESTS[*]}) ==="
 rc=0
-ANDROID_SERIAL="$SERIAL" BENCH="${BENCH:-4}" "$HERE/smoke.sh" "${TESTS[@]}" | tee "$CI_OUT_DIR/smoke.txt" || rc=${PIPESTATUS[0]}
+ANDROID_SERIAL="$SERIAL" BENCH="${BENCH:-4}" AIO_EXTRA_ENV="D3D_ALWAYS_SOFTWARE=1" \
+  "$HERE/smoke.sh" "${TESTS[@]}" | tee "$CI_OUT_DIR/smoke.txt" || rc=${PIPESTATUS[0]}
 
 # Collect artifacts (screenshots + recent session logs) for CI debugging.
 cp /tmp/smoke-*.png "$CI_OUT_DIR/" 2>/dev/null || true

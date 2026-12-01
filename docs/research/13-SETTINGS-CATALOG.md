@@ -1,6 +1,6 @@
 # 13 · 设置目录（图形与兼容）
 
-> 状态：已按 `SettingsCatalog.kt` 落地并随里程碑同步（2026-11-29）。落实 [`12`](12-REWRITE-DESIGN.md) 的 D6：App 里要有详细的图形与兼容设置，每项有分组、说明、默认值和理由；默认配置保证开箱体验。
+> 状态：已按 `SettingsCatalog.kt` 落地并随里程碑同步（2026-12-01）。落实 [`12`](12-REWRITE-DESIGN.md) 的 D6：App 里要有详细的图形与兼容设置，每项有分组、说明、默认值和理由；默认配置保证开箱体验。
 > 默认值以 12 的 D12（Proton Experimental tag）、D13（薄前缀）、D14（出画）、D16（Android fsync）为前提；覆盖层级已定（D15）。标"待验证"的默认值要在对应里程碑用数据定。
 
 ## 1. 原则
@@ -81,9 +81,11 @@ data class SettingSpec<T>(
 
 ### 3.3 OpenGL
 
+`gl.*` 依赖配方组件 `opengl`（`Component.OpenGl`，由 runtime 的 Mesa WGL / Zink `opengl32.dll` + `libgallium_wgl.dll` 提供，SDK 接入已完成，随 `2026.11-m3.10` 发布后自动解锁）：
+
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
-| OpenGL 实现 | Zink（只读） | Zink | 只支持 Adreno + Turnip，Zink 跑在 Turnip 上是唯一的硬件路径 | — | Mesa WGL（`opengl32`）|
+| OpenGL 实现 | Zink（只读） | Zink | 只支持 Adreno + Turnip，Zink 跑在 Turnip 上是唯一的硬件路径；SDK 同时设 `GALLIUM_DRIVER=zink` 与 `opengl32=n` | — | Mesa WGL（`opengl32`）|
 | 旧版扩展字符串（高级） | 开 / 关 | 关 | 只给扩展字符串过长就崩溃的老游戏开（Proton 的 `oldglstr`） | 游 | `MESA_EXTENSION_MAX_YEAR=2003` |
 | 报告的 GL 版本（高级） | 自动 / 手填 | 自动 | 只给检查版本号过严的游戏改 | 游 | `MESA_GL_VERSION_OVERRIDE` |
 
@@ -105,7 +107,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
 | 游戏身份（Steam AppID） | 自动 / 手填 / 无 | 自动：有 `steam_appid.txt` 就用 | 打开 Wine、DXVK、vkd3d-proton 里按 `SteamGameId` 的修正，以及我们的按游戏修正 | 游 | `SteamGameId`、`SteamAppId` |
-| Windows 版本 | Windows 10 / 7 / XP | Windows 10 | 和 Proton 一致；老游戏个别需要 XP / 7 | 游 | 前缀注册表 |
+| Windows 版本 | Windows 10 / 7 / XP | Windows 10 | 和 Proton 一致；老游戏个别需要 XP / 7。会话准备前缀时对比 `<prefix>/.amphora/winver` 标记，仅在版本变化或重建后无界面执行 `winecfg.exe /v <ver>` + `wineserver -w`，默认不变时零开销 | 游 | 前缀注册表（`winecfg /v` + `.amphora/winver`） |
 | Windows 语言（区域） | 自动 / 日语 / 简体中文 / 繁体中文 / 英语 | 自动：跟随系统语言，不在列表里的用英语 | 决定老游戏 ANSI 文本的代码页和字体替换，日文、中文老游戏乱码多半是它。Android 上 Wine 的 `ntdll/unix/env.c` 直接读 `LC_ALL` / `LANG`（绕过 Bionic `setlocale` 恒返 `C.UTF-8`），Wine 启动时自动据此更新 PEB 代码页、注册表和字体链接，SDK 不写注册表 | 全 / 游 | `LC_ALL`、`LANG` |
 | Windows 组件（高级） | 每个组件：内置 / 原生（Direct3D 辅助库、DirectSound、DirectMusic、DirectShow、DirectPlay、XAudio、DirectInput 8、VC++ 2010） | 全部内置（待验证） | 和 Proton 一致：Proton 用 Wine 自己的实现，游戏需要原生运行库时由它自己的安装程序装。Veloren DX12 已实锤 Wine 内置 `d3dcompiler_47.dll` 缺 HLSL SM 5.1 resource array，印证按游戏切原生的真实需求 | 游 | 前缀里的原生 DLL + `DllOverrides` |
 | 同步方式（高级） | 自动 / wineserver | 自动 | 自动开启原生 Proton 11 Android fsync（`memfd_create` + 净室无锁位图多路等待表，D16）：绕过被 Android app seccomp 杀掉的 `futex_waitv`，零跨进程互斥锁、零 `eventfd` 消耗、无竞争 0 系统调用；FFXIV 实测 `wineserver` CPU 从 42.8% 降至 0–3.8%、120 秒分数翻倍。选 wineserver 可强制退回服务端同步排错 | 全 / 游 | `WINEFSYNC`、`PROTON_NO_FSYNC` |
@@ -158,8 +160,8 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 ## 5. 待定
 
-- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（待 OpenGL/Zink）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`。）
-- 输入组的完整清单（触控板、RTS 手势、手柄映射与相对鼠标/指针捕获，随 `m3.6` 输入里程碑落地）。音频已落地为原生 `wineaaudio.drv` 与 `audio.buffer`。
+- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（Mesa WGL / Zink 引擎与 SDK 接入已完成，待 `2026.11-m3.10` 发布后在 Y700 Turnip 上实测对比 WineD3D→Zink 与 d7vk）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`；`wine.windowsVersion` 已在 2026-12-01 落地。）
+- 输入组的完整清单（触控板、RTS 手势、手柄映射与相对鼠标/指针捕获，随 `m3.6`–`m3.8` 逐步落地，RTS 仍待补齐）。音频已落地为原生 `wineaaudio.drv` 与 `audio.buffer`。
 - 按游戏修正的数据内容（导入 Proton 脚本里与 Android 相关的表，以及已实测条目：如 GravityMark `d3d12.featureLevel=12_2`、安装器 `fex.x87ReducedPrecision=off`）。
 
 ## 6. 旧仓库的设置怎么处理

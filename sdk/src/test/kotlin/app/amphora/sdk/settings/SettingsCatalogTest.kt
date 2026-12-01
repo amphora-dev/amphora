@@ -176,6 +176,7 @@ class SettingsCatalogTest {
                 SettingsCatalog.ARGS to "-windowed",
                 SettingsCatalog.ENV to "FOO=1",
                 SettingsCatalog.WINE_LOG_CUSTOM to "+seh",
+                "gl.versionOverride" to "4.6",
                 "debug.turnip" to "noconform",
             )
         val components = Component.entries.toSet()

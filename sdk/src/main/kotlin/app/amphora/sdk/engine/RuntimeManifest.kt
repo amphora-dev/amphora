@@ -55,15 +55,30 @@ public data class D3dInfo(
 )
 
 /**
- * Mesa's Turnip, the Vulkan driver for Adreno. [vulkanDriver] is an Android
- * Vulkan HAL module that Wine's display driver opens instead of the system's
- * driver.
+ * Mesa's graphics components in the runtime: Turnip ([vulkanDriver], an Android
+ * Vulkan HAL module opened directly by Wine's display driver) and optional
+ * Mesa WGL ([wgl], PE `opengl32.dll` + `libgallium_wgl.dll` running Zink over
+ * Vulkan).
  */
 @Serializable
 public data class MesaInfo(
     val version: String,
     /** Relative to the runtime root. */
     val vulkanDriver: String,
+    /** Desktop OpenGL over Vulkan (Zink) PE DLLs; null in runtimes without OpenGL. */
+    val wgl: WglInfo? = null,
+)
+
+/**
+ * Mesa WGL PE DLLs laid out under [dir]`/aarch64-windows` (ARM64EC) and
+ * [dir]`/i386-windows` (32-bit x86).
+ */
+@Serializable
+public data class WglInfo(
+    /** Relative to the runtime root. */
+    val dir: String,
+    /** Names without `.dll`. */
+    val dlls: List<String>,
 )
 
 /**

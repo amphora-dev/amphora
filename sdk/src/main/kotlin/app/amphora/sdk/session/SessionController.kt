@@ -239,7 +239,12 @@ public class SessionController internal constructor(
         val installed =
             runtime.current
                 ?: throw IOException(context.sdkString(R.string.amphora_err_runtime_removed, "Runtime was removed"))
-        prefixes.prepare(game?.prefixId ?: Game.DEFAULT_PREFIX, installed, game?.directory) {
+        prefixes.prepare(
+            id = game?.prefixId ?: Game.DEFAULT_PREFIX,
+            runtime = installed,
+            gameDir = game?.directory,
+            windowsVersion = plan.config.windowsVersion,
+        ) {
             step(
                 when (it) {
                     PrepareStep.Template -> LaunchStep.Template

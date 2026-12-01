@@ -3,13 +3,16 @@ package app.amphora.sdk.container
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.D3dInfo
 import app.amphora.sdk.engine.InstalledRuntime
+import app.amphora.sdk.engine.MesaInfo
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.engine.RuntimeArtifact
 import app.amphora.sdk.engine.RuntimeManifest
+import app.amphora.sdk.engine.WglInfo
 import app.amphora.sdk.engine.WineInfo
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrefixInitializer
+import app.amphora.sdk.internal.container.PrefixVersionSetter
 import app.amphora.sdk.internal.container.PrepareStep
 import app.amphora.sdk.internal.container.TemplateRecord
 import app.amphora.sdk.internal.container.linkDirect3d
@@ -460,7 +463,9 @@ class PrefixStoreTest {
     fun `reset and delete are refused while a session is busy`() {
         var busy = false
         val store =
-            PrefixStore(paths, recipe("test", RUNTIME), EmptyCoroutineContext, wine, { Long.MAX_VALUE }) { busy }
+            PrefixStore(paths, recipe("test", RUNTIME), EmptyCoroutineContext, wine, freeSpace = { Long.MAX_VALUE }) {
+                busy
+            }
         runBlockingPrepare(store, "g1")
         File(paths.userdata("g1"), "save.dat").apply { parentFile!!.mkdirs() }.writeText("ok")
 
@@ -475,6 +480,101 @@ class PrefixStoreTest {
         assertFalse(paths.prefix("g1").exists())
         assertFalse(paths.userdata("g1").exists())
     }
+
+    @Test
+    fun `linkDirect3d also links Mesa WGL DLLs into system32 and syswow64`() {
+        val wglRuntime =
+            InstalledRuntime(
+                manifest =
+                runtime.manifest.copy(
+                    mesa =
+                    MesaInfo(
+                        version = "26.3.1",
+                        vulkanDriver = "lib/libvulkan_freedreno.so",
+                        wgl = WglInfo("lib/wine/mesa-wgl", listOf("opengl32", "libgallium_wgl")),
+                    ),
+                ),
+                dir = runtime.dir,
+            )
+        for (arch in listOf("aarch64-windows", "i386-windows")) {
+            for (dll in listOf("opengl32.dll", "libgallium_wgl.dll")) {
+                File(runtime.dir, "lib/wine/mesa-wgl/$arch/$dll").apply {
+                    parentFile!!.mkdirs()
+                }.writeText("$arch:$dll")
+            }
+        }
+        val tree = temp.newFolder("wgl-tree")
+        File(tree, "drive_c/windows/system32").mkdirs()
+        File(tree, "drive_c/windows/syswow64").mkdirs()
+
+        assertEquals(4, linkDirect3d(tree, wglRuntime))
+        for ((arch, sys) in listOf("aarch64-windows" to "system32", "i386-windows" to "syswow64")) {
+            for (dll in listOf("opengl32.dll", "libgallium_wgl.dll")) {
+                val link = File(tree, "drive_c/windows/$sys/$dll")
+                assertTrue(link.path, Files.isSymbolicLink(link.toPath()))
+                assertEquals(
+                    File(runtime.dir, "lib/wine/mesa-wgl/$arch/$dll").canonicalFile,
+                    link.canonicalFile,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `windowsVersion skips winecfg on default win10, runs only on transitions, and re-applies after reset`() =
+        runTest {
+            val applied = ArrayList<String>()
+            var failNext = false
+            val setter =
+                PrefixVersionSetter { _, _, version, _ ->
+                    if (failNext) throw IOException("winecfg boom")
+                    applied += version
+                }
+            val store =
+                PrefixStore(
+                    paths,
+                    recipe("test", RUNTIME),
+                    EmptyCoroutineContext,
+                    wine,
+                    versionSetter = setter,
+                    freeSpace = { Long.MAX_VALUE },
+                )
+
+            // Default win10 on a fresh prefix spawns nothing.
+            store.prepare("g1", runtime, gameDir, windowsVersion = "win10")
+            assertEquals(emptyList<String>(), applied)
+
+            // Transition win10 -> win7 invokes winecfg once and stamps .amphora/winver.
+            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            assertEquals(listOf("win7"), applied)
+            assertEquals("win7", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
+
+            // Re-preparing with win7 is a no-op.
+            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            assertEquals(listOf("win7"), applied)
+
+            // Failed winecfg leaves the old stamp intact so a subsequent launch retries.
+            failNext = true
+            assertThrows(IOException::class.java) {
+                runBlocking { store.prepare("g1", runtime, gameDir, windowsVersion = "winxp") }
+            }
+            assertEquals("win7", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
+
+            failNext = false
+            store.prepare("g1", runtime, gameDir, windowsVersion = "winxp")
+            assertEquals(listOf("win7", "winxp"), applied)
+            assertEquals("winxp", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
+
+            // Switching back to win10 resets the prefix registry.
+            store.prepare("g1", runtime, gameDir, windowsVersion = "win10")
+            assertEquals(listOf("win7", "winxp", "win10"), applied)
+            assertEquals("win10", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
+
+            // Resetting the prefix clears the stamp, so a non-default version is re-applied cleanly.
+            store.reset("g1")
+            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            assertEquals(listOf("win7", "winxp", "win10", "win7"), applied)
+        }
 
     private fun runBlockingPrepare(store: PrefixStore, id: String = "default") {
         runBlocking { store.prepare(id, runtime, null) }

@@ -156,7 +156,7 @@ internal fun MutableList<SettingSpec>.addWindowsSettings() {
     )
     add(
         SettingSpec(
-            id = "wine.windowsVersion",
+            id = SettingsCatalog.WINDOWS_VERSION,
             group = g,
             level = SettingLevel.Advanced,
             type =
@@ -180,8 +180,7 @@ internal fun MutableList<SettingSpec>.addWindowsSettings() {
             ),
             targets = listOf("Prefix registry"),
             targetRes = listOf(R.string.amphora_target_prefix_reg),
-            planned = "Write prefix registry before launch",
-            plannedRes = R.string.amphora_planned_winver,
+            effect = { windowsVersion = it },
         ),
     )
     add(

@@ -21,6 +21,7 @@ public object SettingsCatalog {
     public const val HUD: String = "display.hud"
     public const val DPI: String = "display.dpi"
     public const val STEAM_APP_ID: String = "wine.steamAppId"
+    public const val WINDOWS_VERSION: String = "wine.windowsVersion"
     public const val ARGS: String = "wine.args"
     public const val ENV: String = "wine.env"
     public const val DLL_OVERRIDES: String = "wine.dllOverrides"

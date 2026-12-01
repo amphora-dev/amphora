@@ -90,6 +90,7 @@ fun EffectiveConfigPanel(
             Tag(if (config.resolution == "custom") config.customResolution else config.resolution)
             Tag("scale=${config.scale}")
             Tag("dpi=${config.dpi}")
+            Tag("win=${config.windowsVersion}")
             config.steamAppId?.let { Tag("appid=$it", tone = Tone.Info) }
         }
 

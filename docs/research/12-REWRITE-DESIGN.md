@@ -298,9 +298,9 @@ FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实�
 4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、720p 全屏 HWC 退回 `CLIENT` 合成排查、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`present_wait`、HUD、UBWC 和电流的测量，见 TRACKING。
 5. **M3.3–M3.9：音频、TLS/DNS/字体、前台保活、Android fsync、P0/P1 修复、输入/手柄、UBWC 直扫与产品化（已完成，2026-11-29–30）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、原生 Android `dnsapi.so` + 宿主 `SessionNetwork` 实时 `resolv.conf` + `nsiproxy` `/proc/net/route` 回退（零 `libandroid.so`）、静态 TrueType CJK TTC（对齐微软雅黑纵向度量）、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)`、4 项 P0 与 3 项 P1 Wine 修复、D17 原生手柄与 `ANDROID_ClipCursor` 相对鼠标、高通 UBWC 硬件旋转直扫（修复 720p HWC `CLIENT` 退化）、FEX 安装器自动关 `X87ReducedPrecision`、`ndis` `getifaddrs()` 回退、分层透明点击穿透、以及 `dxvk.conf`/性能 HUD/触控板/虚拟手柄/双语 AAR 均已落地。
 6. **下一步（按证据驱动推进）**：
-   - **P0 OpenGL（Zink）+ DirectDraw / D3D1–7**：补齐 M3 最后一块图形缺口，解封 `gl.*` 与 `d3d.ddraw` 4 项设置，同时打通 WineD3D 退路。
+   - **P0 OpenGL（Zink）+ DirectDraw / D3D1–7（引擎与 SDK 已完成，待发版 `2026.11-m3.10` 与 Y700 验收）**：`amphora-engine` 新增 `mesa/wgl.bst`（Mesa 26.3.1 ARM64EC + i386 PE `opengl32.dll` + `libgallium_wgl.dll`，优先 `R8G8B8{X,A}8_UNORM` 匹配 Android AHB 交换链，零 `libandroid.so`、零 `proton-wine` 补丁），`:sdk` 已接入 `Component.OpenGl`、模板链接、`GALLIUM_DRIVER=zink` 与 `opengl32=n`，云端 ReDroid Lavapipe 8 项后端（64/32 位 GL/DX7/DDraw2D + WineD3D DX11/DX8）全部通过。待推送 `amphora-engine` 发版 `2026.11-m3.10`、更新 `recipe.json` 并在 Y700 Turnip 上复测及对比 `d3d.ddraw`（WineD3D→Zink vs d7vk）。
    - **P1 媒体、辅助库与帧节奏**：
-     - **`winegstreamer` 媒体解码 + `d3dcompiler_47`（Veloren DX12 实锤）+ `wine.windowsVersion`**：清零 `SettingsCatalog` 最后 2 项 `planned` 占位符。
+     - **`wine.windowsVersion`（已完成，2026-12-01）**：无界面 `winecfg.exe /v <ver>` + `<prefix>/.amphora/winver` 标记已落地并经云端验收；剩余 **`winegstreamer` 媒体解码 + `d3dcompiler_47`（Veloren DX12 实锤）**，以及 `d3d.ddraw` 定稿。
      - **`VK_KHR_present_wait` / `present_id` + `ASurfaceTransaction_setFrameTimeline` + 电流实测**：消除 vkd3d-proton 延迟警告，替换驱动内 `clock_nanosleep` 限帧。
    - **P2 演进与 SDK 定型**：
      - 演练一次 **Proton Experimental 新 tag rebase**（验证补丁栈可维护性）；
