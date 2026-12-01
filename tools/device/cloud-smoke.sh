@@ -39,13 +39,15 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Default cloud test set: core 18-test matrix (x86 translation, winver switching,
-# 3-arch Vulkan offscreen, and AIO vk/dx8-dx12 x 64/32-bit).
+# Default cloud test set: core 22-test matrix (x86 translation, winver switching,
+# 3-arch Vulkan offscreen, and AIO vk/gl/dx7-dx12 x 64/32-bit).
 if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ] || [ "${TESTS[0]}" = "full" ]; then
   TESTS=(
     hello64 hello32 winver
     vk-arm64 vk-x64 vk-x86
     aio64-vk aio32-vk
+    aio64-gl aio32-gl
+    aio64-dx7 aio32-dx7
     aio64-dx8 aio32-dx8
     aio64-dx9 aio32-dx9
     aio64-dx10 aio32-dx10

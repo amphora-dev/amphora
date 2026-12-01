@@ -223,7 +223,7 @@
     <string name="amphora_target_logpixels">Registry LogPixels (written by driver)</string>
 
     <!-- Settings Catalog: Direct3D -->
-    <string name="amphora_opt_wined3d_detail">Requires OpenGL (Zink) in recipe</string>
+    <string name="amphora_opt_wined3d_detail">Fallback via OpenGL (Zink)</string>
     <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 Backend</string>
     <string name="amphora_set_d3d11_summary">How Direct3D 9–11 calls are translated to Vulkan.</string>
     <string name="amphora_set_d3d11_rationale">Proton\'s default and fastest path on Vulkan. WineD3D goes through two translation layers (OpenGL → Zink) and is kept only as a per-game fallback.</string>

@@ -81,7 +81,7 @@ data class SettingSpec<T>(
 
 ### 3.3 OpenGL
 
-`gl.*` 依赖配方组件 `opengl`（`Component.OpenGl`，由 runtime 的 Mesa WGL / Zink `opengl32.dll` + `libgallium_wgl.dll` 提供，SDK 接入已完成，随 `2026.11-m3.10` 发布后自动解锁）：
+`gl.*` 依赖配方组件 `opengl`（`Component.OpenGl`，由 `2026.11-m3.10` 起 runtime 的 Mesa WGL / Zink `opengl32.dll` + `libgallium_wgl.dll` 提供，已解锁并同步开放 `d3d.d3d11` / `d3d.d3d8` 的 `WineD3D` 退路）：
 
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
@@ -160,7 +160,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 ## 5. 待定
 
-- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（Mesa WGL / Zink 引擎与 SDK 接入已完成，待 `2026.11-m3.10` 发布后在 Y700 Turnip 上实测对比 WineD3D→Zink 与 d7vk）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`；`wine.windowsVersion` 已在 2026-12-01 落地。）
+- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（Mesa WGL / Zink 已随 `2026.11-m3.10` 发布，待在 Y700 Turnip 上实测对比 WineD3D→Zink 与 d7vk）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`；`wine.windowsVersion` 与 `gl.*` / `WineD3D` 选项已在 `2026.11-m3.10` 落地。）
 - 输入组的完整清单（触控板、RTS 手势、手柄映射与相对鼠标/指针捕获，随 `m3.6`–`m3.8` 逐步落地，RTS 仍待补齐）。音频已落地为原生 `wineaaudio.drv` 与 `audio.buffer`。
 - 按游戏修正的数据内容（导入 Proton 脚本里与 Android 相关的表，以及已实测条目：如 GravityMark `d3d12.featureLevel=12_2`、安装器 `fex.x87ReducedPrecision=off`）。
 

@@ -19,9 +19,8 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     ChoiceOption(
                         key = "wined3d",
                         label = "WineD3D",
-                        detail = "Requires OpenGL (Zink) in recipe",
+                        detail = "Fallback via OpenGL (Zink)",
                         detailRes = R.string.amphora_opt_wined3d_detail,
-                        available = false,
                     ),
                 ),
             ),
@@ -60,9 +59,8 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     ChoiceOption(
                         key = "wined3d",
                         label = "WineD3D",
-                        detail = "Requires OpenGL (Zink) in recipe",
+                        detail = "Fallback via OpenGL (Zink)",
                         detailRes = R.string.amphora_opt_wined3d_detail,
-                        available = false,
                     ),
                 ),
             ),

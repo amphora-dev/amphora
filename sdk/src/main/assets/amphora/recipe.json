@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "id": "2026.11-m3.9",
+  "id": "2026.11-m3.10",
   "runtime": {
-    "name": "amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-63659524",
-    "url": "https://github.com/amphora-dev/amphora-engine/releases/download/amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-63659524/amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-63659524.tar.gz",
-    "sha256": "07d0f174e1804e0d4a2b4dd82c5cd7e21c2c003e1a60dbf18cf0987a327bf9c5",
-    "size": 198432542,
-    "files": 1736,
-    "bytes": 983855045
+    "name": "amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-d22d5684",
+    "url": "https://github.com/amphora-dev/amphora-engine/releases/download/amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-d22d5684/amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-d22d5684.tar.gz",
+    "sha256": "0ef8bd187928d1a00961863d27ba0eaae236939327e88585d48d6b779e761934",
+    "size": 208224290,
+    "files": 1740,
+    "bytes": 1026172869
   },
   "components": [
     "wine",
@@ -15,6 +15,7 @@
     "dxvk",
     "vkd3d",
     "mesa",
+    "opengl",
     "audio"
   ],
   "fixes": [

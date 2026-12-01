@@ -214,7 +214,7 @@
     <string name="amphora_target_logpixels">注册表 LogPixels（驱动写入）</string>
 
     <!-- Settings Catalog: Direct3D -->
-    <string name="amphora_opt_wined3d_detail">需要配方包含 OpenGL（Zink）</string>
+    <string name="amphora_opt_wined3d_detail">经 OpenGL（Zink）回退</string>
     <string name="amphora_set_d3d11_title">D3D9 / 10 / 11 实现</string>
     <string name="amphora_set_d3d11_summary">Direct3D 9–11 翻译到 Vulkan 的方式。</string>
     <string name="amphora_set_d3d11_rationale">Proton 的默认，Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路。</string>

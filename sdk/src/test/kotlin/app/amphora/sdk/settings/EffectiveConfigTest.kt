@@ -182,23 +182,17 @@ class EffectiveConfigTest {
     }
 
     @Test
-    fun `WineD3D effect maps DXVK DLLs to builtin while choice stays gated until OpenGL recipe lands`() {
+    fun `WineD3D choices replace engine DXVK overrides with builtin`() {
         val engine = mapOf("d3d8" to "n", "d3d9" to "n", "d3d10core" to "n", "d3d11" to "n", "dxgi" to "n")
-        val gated =
+        val config =
             build(
                 game = mapOf("d3d.d3d11" to "wined3d", "d3d.d3d8" to "wined3d"),
                 components = setOf(Component.Wine, Component.Dxvk),
                 engineDlls = engine,
             )
-        assertEquals(engine, gated.dllOverrides.associate { it.name to it.value })
-
-        val builder = ConfigBuilder(hasDxvk = true)
-        engine.forEach { (name, mode) -> builder.dll(name, mode) }
-        SettingsCatalog["d3d.d3d11"]!!.effect(builder, "wined3d")
-        SettingsCatalog["d3d.d3d8"]!!.effect(builder, "wined3d")
         assertEquals(
             mapOf("d3d8" to "b", "d3d9" to "b", "d3d10core" to "b", "d3d11" to "b", "dxgi" to "b"),
-            builder.dlls.mapValues { it.value.value },
+            config.dllOverrides.associate { it.name to it.value },
         )
     }
 
