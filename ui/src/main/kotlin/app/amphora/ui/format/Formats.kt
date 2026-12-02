@@ -18,22 +18,22 @@ public object Formats {
     private val units = arrayOf("B", "KiB", "MiB", "GiB", "TiB")
 
     public fun bytes(value: Long): String {
-        if (value < 0) return "-" + bytes(-value)
-        if (value < 1024) return "$value B"
-        var v = value.toDouble()
+        val sign = if (value < 0) "-" else ""
+        if (value in -1023L..1023L) return "$sign${abs(value)} B"
+        var v = if (value < 0) -value.toDouble() else value.toDouble()
         var unit = 0
         while (v >= 1024 && unit < units.lastIndex) {
             v /= 1024
             unit++
         }
-        return "${significant(v)} ${units[unit]}"
+        return "$sign${significant(v)} ${units[unit]}"
     }
 
     public fun rate(bytesPerSecond: Long): String = bytes(bytesPerSecond) + "/s"
 
     /** 0:42, 2:55, 1:04:09. */
     public fun clock(seconds: Long): String {
-        val s = abs(seconds)
+        val s = if (seconds == Long.MIN_VALUE) Long.MAX_VALUE else abs(seconds)
         val h = s / 3600
         val m = (s % 3600) / 60
         val sec = s % 60

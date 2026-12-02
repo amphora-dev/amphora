@@ -165,6 +165,11 @@ internal object SessionHost : WindowTree.Events {
     }
 
     @MainThread
+    fun onForeground() {
+        audio?.onForeground()
+    }
+
+    @MainThread
     fun detach(surface: SurfaceHost) {
         if (this.surface !== surface) return
         surface.letterboxTouchHandler = null
@@ -440,7 +445,7 @@ internal object SessionHost : WindowTree.Events {
         val spec = spec ?: return exit()
         val current = _ui.value ?: return exit()
         if (current.stage == Stage.Ending) return
-        if (current.stage == Stage.Failed && wine == null) return exit()
+        if (current.stage == Stage.Failed) return exit()
         if (current.virtualGamepad) {
             disconnectVirtualGamepad(OVERLAY_GAMEPAD_ID)
             _ui.update { it?.copy(virtualGamepad = false) }
@@ -465,12 +470,15 @@ internal object SessionHost : WindowTree.Events {
     /** Leaves for good: the driver cannot be started again in this process. */
     fun exit() {
         heartbeat?.cancel()
+        heartbeat = null
         gamepad?.stop()
         gamepad = null
         network?.stop()
         network = null
         audio?.release()
         audio = null
+        sessionLock?.close()
+        sessionLock = null
         // Stop SessionService synchronously BEFORE finishAndRemoveTask() / killProcess() so
         // AMS clears the service record and does not re-queue onTaskRemoved or restart :wine.
         appContext?.let(SessionService::stop)
@@ -481,12 +489,16 @@ internal object SessionHost : WindowTree.Events {
     private fun fail(message: String, error: Throwable?) {
         AmphoraLog.e(message, error)
         log?.line("failed: $message")
+        heartbeat?.cancel()
+        heartbeat = null
         gamepad?.stop()
         gamepad = null
         network?.stop()
         network = null
         audio?.release()
         audio = null
+        sessionLock?.close()
+        sessionLock = null
         appContext?.let(SessionService::stop)
         _ui.update { it?.copy(stage = Stage.Failed, failure = message, menuOpen = false) }
     }

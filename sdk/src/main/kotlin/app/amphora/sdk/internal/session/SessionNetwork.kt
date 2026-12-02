@@ -23,6 +23,7 @@ internal class SessionNetwork(
     private val log: (String) -> Unit,
 ) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    private val writeLock = Any()
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     @Volatile
@@ -62,15 +63,17 @@ internal class SessionNetwork(
     }
 
     private fun writeFrom(props: LinkProperties?) {
-        val servers = props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
-        val content = formatResolvConf(servers, props?.domains)
-        if (content == lastContent) return
-        runCatching {
-            writeTextAtomically(resolvFile, content)
-            lastContent = content
-            log("dns updated: ${servers.size} server(s)")
-        }.onFailure { e ->
-            AmphoraLog.w("failed to write ${resolvFile.path}", e)
+        synchronized(writeLock) {
+            val servers = props?.dnsServers?.mapNotNull { it.hostAddress }.orEmpty()
+            val content = formatResolvConf(servers, props?.domains)
+            if (content == lastContent) return
+            runCatching {
+                writeTextAtomically(resolvFile, content)
+                lastContent = content
+                log("dns updated: ${servers.size} server(s)")
+            }.onFailure { e ->
+                AmphoraLog.w("failed to write ${resolvFile.path}", e)
+            }
         }
     }
 

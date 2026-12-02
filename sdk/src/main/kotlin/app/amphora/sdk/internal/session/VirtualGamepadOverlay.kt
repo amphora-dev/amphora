@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -279,35 +280,47 @@ private fun VirtualPadButton(
     val strokeWidth = if (pressed) 1.5.dp else 1.dp
     val fg = if (pressed) colors.accent else colors.text.copy(alpha = 0.86f)
 
+    val currentOnPressed by rememberUpdatedState(onPressed)
+
     Box(
         modifier =
         modifier
             .clip(shape)
             .background(fill)
             .border(strokeWidth, stroke, shape)
-            .pointerInput(onPressed) {
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var activeId: PointerId? = null
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (activeId == null) {
-                            val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() && !it.isConsumed }
-                            if (down != null) {
-                                down.consume()
-                                activeId = down.id
-                                pressed = true
-                                onPressed(true)
-                            }
-                        } else {
-                            val change = event.changes.firstOrNull { it.id == activeId }
-                            if (change != null) {
-                                change.consume()
-                                if (!change.pressed) {
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (activeId == null) {
+                                val down =
+                                    event.changes.firstOrNull {
+                                        it.changedToDownIgnoreConsumed() && !it.isConsumed
+                                    }
+                                if (down != null) {
+                                    down.consume()
+                                    activeId = down.id
+                                    pressed = true
+                                    currentOnPressed(true)
+                                }
+                            } else {
+                                val change = event.changes.firstOrNull { it.id == activeId }
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
                                     activeId = null
                                     pressed = false
-                                    onPressed(false)
+                                    currentOnPressed(false)
+                                } else {
+                                    change.consume()
                                 }
                             }
+                        }
+                    } finally {
+                        if (activeId != null || pressed) {
+                            pressed = false
+                            currentOnPressed(false)
                         }
                     }
                 }
@@ -338,62 +351,73 @@ private fun VirtualAnalogStick(
     var active by remember { mutableStateOf(false) }
     var originOffset by remember { mutableStateOf(Offset.Zero) }
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val currentFloating by rememberUpdatedState(floating)
+    val currentOnVector by rememberUpdatedState(onVector)
 
     Box(
         modifier =
         modifier
             .size(size)
-            .pointerInput(floating, onVector) {
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var activeId: PointerId? = null
-                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
-                    val maxTravel = this.size.width * 0.30f
-                    val maxFloatShift = if (floating) this.size.width * 0.14f else 0f
-                    var origin = center
+                    var origin = Offset.Zero
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (activeId == null) {
-                            val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() && !it.isConsumed }
-                            if (down != null) {
-                                down.consume()
-                                activeId = down.id
-                                active = true
-                                origin =
-                                    if (floating) {
-                                        val shift = down.position - center
-                                        val dist = hypot(shift.x, shift.y)
-                                        if (dist > maxFloatShift && dist > 0f) {
-                                            center + shift * (maxFloatShift / dist)
-                                        } else {
-                                            down.position
-                                        }
-                                    } else {
-                                        center
+                    fun reset() {
+                        activeId = null
+                        active = false
+                        originOffset = Offset.Zero
+                        knobOffset = Offset.Zero
+                        currentOnVector(0f, 0f)
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                            val maxTravel = (this.size.width * 0.30f).coerceAtLeast(1f)
+                            val maxFloatShift = if (currentFloating) this.size.width * 0.14f else 0f
+                            if (activeId == null) {
+                                val down =
+                                    event.changes.firstOrNull {
+                                        it.changedToDownIgnoreConsumed() && !it.isConsumed
                                     }
-                                originOffset = origin - center
-                                val delta = down.position - origin
-                                val clamped = clampVector(delta, maxTravel)
-                                knobOffset = clamped
-                                onVector(clamped.x / maxTravel, clamped.y / maxTravel)
-                            }
-                        } else {
-                            val change = event.changes.firstOrNull { it.id == activeId }
-                            if (change != null) {
-                                change.consume()
-                                if (change.pressed) {
+                                if (down != null) {
+                                    down.consume()
+                                    activeId = down.id
+                                    active = true
+                                    origin =
+                                        if (currentFloating) {
+                                            val shift = down.position - center
+                                            val dist = hypot(shift.x, shift.y)
+                                            if (dist > maxFloatShift && dist > 0f) {
+                                                center + shift * (maxFloatShift / dist)
+                                            } else {
+                                                down.position
+                                            }
+                                        } else {
+                                            center
+                                        }
+                                    originOffset = origin - center
+                                    val clamped = clampVector(down.position - origin, maxTravel)
+                                    knobOffset = clamped
+                                    currentOnVector(clamped.x / maxTravel, clamped.y / maxTravel)
+                                }
+                            } else {
+                                val change = event.changes.firstOrNull { it.id == activeId }
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
+                                    reset()
+                                } else {
+                                    change.consume()
                                     val clamped = clampVector(change.position - origin, maxTravel)
                                     knobOffset = clamped
-                                    onVector(clamped.x / maxTravel, clamped.y / maxTravel)
-                                } else {
-                                    activeId = null
-                                    active = false
-                                    originOffset = Offset.Zero
-                                    knobOffset = Offset.Zero
-                                    onVector(0f, 0f)
+                                    currentOnVector(clamped.x / maxTravel, clamped.y / maxTravel)
                                 }
                             }
                         }
+                    } finally {
+                        if (activeId != null || active) reset()
                     }
                 }
             },
@@ -483,19 +507,20 @@ private fun VirtualDpad(
     val colors = Amphora.colors
     var hatX by remember { mutableIntStateOf(0) }
     var hatY by remember { mutableIntStateOf(0) }
+    val currentOnDirection by rememberUpdatedState(onDirection)
 
     Box(
         modifier =
         modifier
             .size(size)
-            .pointerInput(onDirection) {
+            .pointerInput(Unit) {
                 awaitPointerEventScope {
                     var activeId: PointerId? = null
-                    val center = Offset(this.size.width / 2f, this.size.height / 2f)
-                    val radius = minOf(this.size.width, this.size.height) / 2f
-                    val deadzone = radius * 0.18f
 
                     fun updateFrom(pos: Offset) {
+                        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                        val radius = minOf(this.size.width, this.size.height) / 2f
+                        val deadzone = radius * 0.18f
                         val dx = pos.x - center.x
                         val dy = pos.y - center.y
                         val dist = hypot(dx, dy)
@@ -512,33 +537,45 @@ private fun VirtualDpad(
                         if (nx != hatX || ny != hatY) {
                             hatX = nx
                             hatY = ny
-                            onDirection(nx, ny)
+                            currentOnDirection(nx, ny)
                         }
                     }
 
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (activeId == null) {
-                            val down = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() && !it.isConsumed }
-                            if (down != null) {
-                                down.consume()
-                                activeId = down.id
-                                updateFrom(down.position)
-                            }
-                        } else {
-                            val change = event.changes.firstOrNull { it.id == activeId }
-                            if (change != null) {
-                                change.consume()
-                                if (change.pressed) {
-                                    updateFrom(change.position)
+                    fun reset() {
+                        activeId = null
+                        if (hatX != 0 || hatY != 0) {
+                            hatX = 0
+                            hatY = 0
+                            currentOnDirection(0, 0)
+                        }
+                    }
+
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (activeId == null) {
+                                val down =
+                                    event.changes.firstOrNull {
+                                        it.changedToDownIgnoreConsumed() && !it.isConsumed
+                                    }
+                                if (down != null) {
+                                    down.consume()
+                                    activeId = down.id
+                                    updateFrom(down.position)
+                                }
+                            } else {
+                                val change = event.changes.firstOrNull { it.id == activeId }
+                                if (change == null || !change.pressed) {
+                                    change?.consume()
+                                    reset()
                                 } else {
-                                    activeId = null
-                                    hatX = 0
-                                    hatY = 0
-                                    onDirection(0, 0)
+                                    change.consume()
+                                    updateFrom(change.position)
                                 }
                             }
                         }
+                    } finally {
+                        if (activeId != null || hatX != 0 || hatY != 0) reset()
                     }
                 }
             },

@@ -201,6 +201,11 @@ internal class SessionActivity : ComponentActivity() {
         hideSystemBars()
     }
 
+    override fun onResume() {
+        super.onResume()
+        SessionHost.onForeground()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && ::insets.isInitialized) hideSystemBars()

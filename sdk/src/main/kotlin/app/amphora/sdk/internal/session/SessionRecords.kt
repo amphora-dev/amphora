@@ -84,6 +84,15 @@ internal class SessionLock(private val file: File) {
         }
     }
 
+    /** Releases the lock and closes the channel when the session fails or exits. */
+    @Synchronized
+    fun close() {
+        runCatching { held?.release() }
+        held = null
+        runCatching { channel?.close() }
+        channel = null
+    }
+
     /** Called in the app process (`:wine` never constructs the SDK): true while another process holds the lock. */
     @Synchronized
     fun heldByOther(): Boolean {

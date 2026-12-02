@@ -19,14 +19,16 @@ import java.nio.file.attribute.BasicFileAttributes
 internal fun writeAtomically(file: File, bytes: ByteArray) {
     val dir = file.absoluteFile.parentFile ?: throw IOException("no parent directory: $file")
     if (!dir.isDirectory && !dir.mkdirs()) throw IOException("cannot create $dir")
-    val tmp = File(dir, ".${file.name}.tmp")
-    FileOutputStream(tmp).use { out ->
-        out.write(bytes)
-        out.fd.sync()
-    }
-    if (!tmp.renameTo(file)) {
+    val tmp = File.createTempFile(".${file.name}.", ".tmp", dir)
+    try {
+        FileOutputStream(tmp).use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+        if (!tmp.renameTo(file)) throw IOException("cannot replace $file")
+    } catch (t: Throwable) {
         tmp.delete()
-        throw IOException("cannot replace $file")
+        throw t
     }
 }
 

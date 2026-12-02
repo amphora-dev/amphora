@@ -224,7 +224,7 @@
 
     <string name="amphora_set_d3d8_title">D3D8 实现</string>
     <string name="amphora_set_d3d8_summary">Direct3D 8 的实现。</string>
-    <string name="amphora_set_d3d8_rationale">待验证。Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，旧仓库 AIO dx8 在 DXVK 上通过。M3 用矩阵比两条路后定。</string>
+    <string name="amphora_set_d3d8_rationale">待验证。Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，而 DXVK 原生 D3D8 路径已通过全部测试。</string>
     <string name="amphora_target_dll_d3d8">DLL 覆盖 d3d8</string>
 
     <string name="amphora_opt_ddraw_builtin">Wine 内置</string>

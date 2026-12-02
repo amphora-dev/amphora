@@ -6,7 +6,11 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import kotlin.coroutines.ContinuationInterceptor
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -56,7 +60,15 @@ internal class Downloader(
         val offset = dest.length()
         val conn = URL(url).openConnection() as HttpURLConnection
         val job = currentCoroutineContext()[Job]
-        val abort = job?.invokeOnCompletion { conn.disconnect() }
+        val abort =
+            job?.invokeOnCompletion { cause ->
+                if (cause != null) {
+                    val dispatcher = (io[ContinuationInterceptor] as? CoroutineDispatcher) ?: Dispatchers.IO
+                    dispatcher.dispatch(EmptyCoroutineContext) {
+                        runCatching { conn.disconnect() }
+                    }
+                }
+            }
         try {
             conn.connectTimeout = 20_000
             conn.readTimeout = 30_000
@@ -68,7 +80,10 @@ internal class Downloader(
                 when (val status = conn.responseCode) {
                     HttpURLConnection.HTTP_PARTIAL -> true
                     HttpURLConnection.HTTP_OK -> false
-                    416 -> return // Range not satisfiable: the caller re-checks the length.
+                    416 -> {
+                        if (size > 0 && offset != size) dest.delete()
+                        return
+                    }
                     else -> throw HttpStatusException(status)
                 }
             if (!append) dest.delete()

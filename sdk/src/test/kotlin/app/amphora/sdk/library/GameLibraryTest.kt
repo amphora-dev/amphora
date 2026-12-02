@@ -119,7 +119,7 @@ class GameLibraryTest {
         val dir = temp.newFolder("storage", "Games")
         val exe = File(dir, "Game.exe").apply { writeBytes(pe()) }
         val link = File(temp.root, "sdcard")
-        Files.createSymbolicLink(link.toPath(), dir.parentFile.toPath())
+        Files.createSymbolicLink(link.toPath(), requireNotNull(dir.parentFile).toPath())
         val library = library(backgroundScope)
 
         val added = library.add(exe) as AddResult.Added

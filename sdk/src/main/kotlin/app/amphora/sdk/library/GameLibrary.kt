@@ -131,7 +131,20 @@ public class GameLibrary internal constructor(
                     )
                 }
             withContext(io) { extractIconNow(game, paths.cover(game.id)) }
-            mutate { it + game }
+            var existing: Game? = null
+            mutate { current ->
+                val dup = current.firstOrNull { it.exePath == path }
+                if (dup != null) {
+                    existing = dup
+                    current
+                } else {
+                    current + game
+                }
+            }
+            existing?.let {
+                paths.cover(game.id).delete()
+                return AddResult.AlreadyAdded(it)
+            }
             AddResult.Added(game)
         } catch (e: IOException) {
             AmphoraLog.e("could not add $path", e)

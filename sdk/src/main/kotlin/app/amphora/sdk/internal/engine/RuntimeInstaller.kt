@@ -95,45 +95,47 @@ internal class RuntimeInstaller(private val runtimes: File) {
         val maxBytes = artifact.bytes + MANIFEST_SLACK
         val buffer = ByteArray(256 * 1024)
         CountingInputStream(BufferedInputStream(FileInputStream(archive), 1 shl 20), onProgress).use { raw ->
-            val tar = TarReader(GZIPInputStream(raw, 64 * 1024))
-            while (true) {
-                context.ensureActive()
-                val entry = tar.next() ?: break
-                val dest = File(into, entry.path)
-                when (entry.type) {
-                    TarEntryType.Directory -> if (!dest.isDirectory &&
-                        !dest.mkdirs()
-                    ) {
-                        throw IOException("cannot create ${entry.path}")
-                    }
-                    TarEntryType.File -> {
-                        val isManifest = entry.path == RuntimeManifest.FILE_NAME
-                        if (!isManifest) {
-                            files++
-                            bytes += entry.size
-                            if (files > maxFiles ||
-                                bytes > maxBytes
-                            ) {
-                                throw RuntimeMismatchException("archive is larger than the recipe says")
-                            }
+            GZIPInputStream(raw, 64 * 1024).use { gz ->
+                val tar = TarReader(gz)
+                while (true) {
+                    context.ensureActive()
+                    val entry = tar.next() ?: break
+                    val dest = File(into, entry.path)
+                    when (entry.type) {
+                        TarEntryType.Directory -> if (!dest.isDirectory &&
+                            !dest.mkdirs()
+                        ) {
+                            throw IOException("cannot create ${entry.path}")
                         }
-                        dest.parentFile?.let {
-                            if (!it.isDirectory &&
-                                !it.mkdirs()
-                            ) {
-                                throw IOException("cannot create $it")
+                        TarEntryType.File -> {
+                            val isManifest = entry.path == RuntimeManifest.FILE_NAME
+                            if (!isManifest) {
+                                files++
+                                bytes += entry.size
+                                if (files > maxFiles ||
+                                    bytes > maxBytes
+                                ) {
+                                    throw RuntimeMismatchException("archive is larger than the recipe says")
+                                }
                             }
-                        }
-                        FileOutputStream(dest).use { out ->
-                            while (true) {
-                                val n = tar.data.read(buffer)
-                                if (n < 0) break
-                                out.write(buffer, 0, n)
+                            dest.parentFile?.let {
+                                if (!it.isDirectory &&
+                                    !it.mkdirs()
+                                ) {
+                                    throw IOException("cannot create $it")
+                                }
                             }
+                            FileOutputStream(dest).use { out ->
+                                while (true) {
+                                    val n = tar.data.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                            // Installed files are read-only; Wine never writes into its own tree.
+                            if (entry.executable) dest.setExecutable(true, true)
+                            dest.setWritable(false, false)
                         }
-                        // Installed files are read-only; Wine never writes into its own tree.
-                        if (entry.executable) dest.setExecutable(true, true)
-                        dest.setWritable(false, false)
                     }
                 }
             }
@@ -162,7 +164,13 @@ internal class RuntimeInstaller(private val runtimes: File) {
         if (manifest.abi != "arm64-v8a") fail("abi ${manifest.abi}")
         val paths =
             listOf(manifest.loader, manifest.server) + manifest.libraryPath +
-                listOfNotNull(manifest.dxvk?.dir, manifest.vkd3d?.dir, manifest.mesa?.vulkanDriver)
+                listOfNotNull(
+                    manifest.dxvk?.dir,
+                    manifest.vkd3d?.dir,
+                    manifest.mesa?.vulkanDriver,
+                    manifest.mesa?.wgl?.dir,
+                    manifest.media?.pluginDir,
+                )
         for (path in paths) {
             try {
                 TarReader.normalize(path, TarEntryType.File)

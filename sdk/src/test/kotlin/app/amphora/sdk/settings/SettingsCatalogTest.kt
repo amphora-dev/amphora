@@ -83,6 +83,8 @@ class SettingsCatalogTest {
                 SettingsCatalog.HUD,
                 SettingsCatalog.DPI,
                 SettingsCatalog.STEAM_APP_ID,
+                SettingsCatalog.WINDOWS_VERSION,
+                SettingsCatalog.AUDIO_BUFFER,
                 SettingsCatalog.ARGS,
                 SettingsCatalog.ENV,
                 SettingsCatalog.DLL_OVERRIDES,

@@ -162,7 +162,7 @@ public class SessionController internal constructor(
      */
     public suspend fun end() {
         val record = withContext(io) { records.read() } ?: return
-        ending.value = true
+        if (!ending.compareAndSet(false, true)) return
         try {
             withContext(io) {
                 SessionLog(File(record.spec.logFile)).line("end requested from the app")

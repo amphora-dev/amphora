@@ -209,6 +209,12 @@ private fun RuntimeReady(
         manifest.dxvk?.let { KeyValueRow("DXVK", "${it.version} · ${Formats.shortHash(it.commit)}") }
         manifest.vkd3d?.let { KeyValueRow("vkd3d-proton", "${it.version} · ${Formats.shortHash(it.commit)}") }
         manifest.mesa?.let { KeyValueRow(stringResource(R.string.kv_gpu_driver), "Turnip · Mesa ${it.version}") }
+        manifest.media?.let {
+            KeyValueRow(
+                stringResource(Component.Media.labelRes),
+                "GStreamer ${it.gstreamerVersion} · FFmpeg ${it.ffmpegVersion}",
+            )
+        }
         KeyValueRow(stringResource(R.string.kv_abi), "${manifest.abi} · API ${manifest.minSdk}+")
         KeyValueRow(stringResource(R.string.kv_recipe), recipeId)
         Spacer(Modifier.height(10.dp))

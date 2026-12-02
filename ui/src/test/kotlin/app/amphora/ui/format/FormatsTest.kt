@@ -19,6 +19,8 @@ class FormatsTest {
         assertEquals("15.0 MiB", Formats.bytes(15L * 1024 * 1024))
         assertEquals("153 MiB", Formats.bytes(160_218_827))
         assertEquals("-2.00 KiB", Formats.bytes(-2048))
+        assertEquals("-42 B", Formats.bytes(-42))
+        assertTrue(Formats.bytes(Long.MIN_VALUE).startsWith("-"))
         assertEquals("1.00 KiB/s", Formats.rate(1024))
     }
 
@@ -28,6 +30,7 @@ class FormatsTest {
         assertEquals("2:55", Formats.clock(175))
         assertEquals("1:04:09", Formats.clock(3849))
         assertEquals("-0:05", Formats.clock(-5))
+        assertTrue(Formats.clock(Long.MIN_VALUE).startsWith("-"))
     }
 
     @Test

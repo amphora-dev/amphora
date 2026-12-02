@@ -184,11 +184,11 @@ internal class WindowTree(
 
     override fun onSetCursor(id: Int, width: Int, height: Int, hotspotX: Int, hotspotY: Int, bits: IntArray?) {
         cursor =
-            if (bits != null && width > 0 && height > 0) {
+            if (bits != null && width > 0 && height > 0 && bits.size.toLong() >= width.toLong() * height.toLong()) {
                 PointerIcon.create(
                     Bitmap.createBitmap(bits, width, height, Bitmap.Config.ARGB_8888),
-                    hotspotX.toFloat(),
-                    hotspotY.toFloat(),
+                    hotspotX.coerceIn(0, width - 1).toFloat(),
+                    hotspotY.coerceIn(0, height - 1).toFloat(),
                 )
             } else {
                 PointerIcon.getSystemIcon(context, id)
@@ -203,7 +203,7 @@ internal class WindowTree(
         events.onGamepadRumble(id, lowFreq, highFreq, durationMs)
     }
 
-    internal fun surfaceChanged(hwnd: Int, surface: Surface, opengl: Boolean) =
+    internal fun surfaceChanged(hwnd: Int, surface: Surface?, opengl: Boolean) =
         port.surfaceChanged(hwnd, surface, opengl)
 
     /** A client view's surface is gone (the activity stopped, the view left the tree). */
@@ -303,6 +303,10 @@ internal class WineWindow(val tree: WindowTree, val hwnd: Int, parent: WineWindo
         tree.unregister(hwnd)
         parent?.children?.remove(this)
         destroyWindowGroups()
+        windowSurface?.release()
+        windowSurface = null
+        windowTexture?.release()
+        windowTexture = null
     }
 
     fun createWindowGroups(): WindowGroup {
@@ -455,8 +459,16 @@ internal class WineWindow(val tree: WindowTree, val hwnd: Int, parent: WineWindo
 
     fun setSurface(texture: SurfaceTexture?) {
         if (texture == null) {
-            windowSurface = null
-        } else if (texture !== windowTexture) {
+            if (windowSurface != null) {
+                tree.surfaceChanged(hwnd, null, false)
+                windowSurface?.release()
+                windowSurface = null
+            }
+            return
+        }
+        if (texture !== windowTexture || windowSurface == null) {
+            windowSurface?.release()
+            if (texture !== windowTexture) windowTexture?.release()
             windowTexture = texture
             windowSurface = Surface(texture)
         }
