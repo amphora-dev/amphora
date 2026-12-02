@@ -343,6 +343,32 @@ class SessionPlannerTest {
         assertEquals("opengl32=n", wglPlan.spec.env["WINEDLLOVERRIDES"])
     }
 
+    @Test
+    fun `media manifest sets GStreamer plugin path and registry cache dir`() = runTest {
+        val lib = paths.runtime(RUNTIME)
+        val withoutMedia = InstalledRuntime(manifest(), lib)
+        val withMedia =
+            InstalledRuntime(
+                manifest().copy(
+                    media = app.amphora.sdk.engine.MediaInfo(
+                        gstreamerVersion = "1.26.1",
+                        ffmpegVersion = "7.1.1",
+                        pluginDir = "lib/gstreamer-1.0",
+                    ),
+                ),
+                lib,
+            )
+        val mediaPlanner = planner(recipe(Component.Wine, Component.Media))
+
+        val plainPlan = mediaPlanner.plan(LaunchTarget.Play(game()), withoutMedia, NOW)
+        assertNull(plainPlan.spec.env["GST_PLUGIN_SYSTEM_PATH_1_0"])
+        assertNull(plainPlan.spec.env["WINE_GST_REGISTRY_DIR"])
+
+        val mediaPlan = mediaPlanner.plan(LaunchTarget.Play(game()), withMedia, NOW)
+        assertEquals(File(lib, "lib/gstreamer-1.0").path, mediaPlan.spec.env["GST_PLUGIN_SYSTEM_PATH_1_0"])
+        assertEquals(mediaPlan.cacheDir.path, mediaPlan.spec.env["WINE_GST_REGISTRY_DIR"])
+    }
+
     /** A planner over the same stored settings as [settings], for [recipe]. */
     private fun planner(recipe: Recipe = recipe()): SessionPlanner {
         val prefixes = PrefixStore(paths, recipe, EmptyCoroutineContext)

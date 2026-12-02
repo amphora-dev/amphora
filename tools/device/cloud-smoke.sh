@@ -39,11 +39,13 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Default cloud test set: core 22-test matrix (x86 translation, winver switching,
-# 3-arch Vulkan offscreen, and AIO vk/gl/dx7-dx12 x 64/32-bit).
+# Default cloud test set: core 24-test matrix (x86 translation, winver switching,
+# 64/32-bit Media Foundation + wmvcore decoding, 3-arch Vulkan offscreen, and
+# AIO vk/gl/dx7-dx12 x 64/32-bit).
 if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ] || [ "${TESTS[0]}" = "full" ]; then
   TESTS=(
     hello64 hello32 winver
+    media64 media32
     vk-arm64 vk-x64 vk-x86
     aio64-vk aio32-vk
     aio64-gl aio32-gl
@@ -194,6 +196,9 @@ adb -s "$SERIAL" shell '
 sudo rm -rf "$CI_DATA_DIR/media/0/Download/amphora-test"
 adb -s "$SERIAL" shell "mkdir -p /sdcard/Download/amphora-test"
 adb -s "$SERIAL" push "$CI_ASSETS_DIR/x86" "$CI_ASSETS_DIR/vk" "$CI_ASSETS_DIR/aio" /sdcard/Download/amphora-test/ >/dev/null
+if [ -d "$CI_ASSETS_DIR/media" ]; then
+  adb -s "$SERIAL" push "$CI_ASSETS_DIR/media" /sdcard/Download/amphora-test/ >/dev/null
+fi
 # Lavapipe (CPU software Vulkan) hits DXVK's 5s submission timeout on D3D8/D3D9 GPL
 # compilation; disable GPL only inside this ephemeral cloud CI test harness.
 adb -s "$SERIAL" shell "printf 'dxvk.enableGraphicsPipelineLibrary = False\n' > /sdcard/Download/amphora-test/aio/dxvk.conf"

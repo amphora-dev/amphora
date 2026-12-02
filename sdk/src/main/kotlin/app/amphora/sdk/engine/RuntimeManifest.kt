@@ -22,6 +22,8 @@ public data class RuntimeManifest(
     val vkd3d: D3dInfo? = null,
     /** The GPU driver; null in runtimes that use the system's. */
     val mesa: MesaInfo? = null,
+    /** Media decoding (GStreamer + FFmpeg); null in runtimes without it. */
+    val media: MediaInfo? = null,
     /** Paths relative to the runtime root. */
     val loader: String,
     val server: String,
@@ -93,3 +95,15 @@ public data class FexInfo(val version: String, val commit: String) {
         public const val CONFIG_DIR: String = "share/fex-emu"
     }
 }
+
+/**
+ * Media decoding components shipped in the runtime: GStreamer plugins under
+ * [pluginDir] (including `gst-libav`) and shared LGPL FFmpeg libraries.
+ */
+@Serializable
+public data class MediaInfo(
+    val gstreamerVersion: String,
+    val ffmpegVersion: String,
+    /** GStreamer 1.0 plugin directory, relative to the runtime root. */
+    val pluginDir: String = "lib/gstreamer-1.0",
+)

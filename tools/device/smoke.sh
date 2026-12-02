@@ -6,11 +6,11 @@
 #                       on the three architectures, one Direct3D back end per bitness
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
 #   smoke.sh full       everything: quick + all AIO back ends (vk, gl, dx7-dx12 x 64/32) +
-#                       audio64/32, tls64/32, dns64/32, input64/32, font (zh_CN + CJK),
+#                       audio64/32, media64/32, tls64/32, dns64/32, input64/32, font (zh_CN + CJK),
 #                       cow (D13), maps (H6), winver, fsyncstress (D16), p0test (ARM64EC P0)
 #   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 aio64-<api>
-#                       aio32-<api> audio64 audio32 tls64 tls32 dns64 dns32 input64 input32
-#                       font cow maps winver fsyncstress p0test
+#                       aio32-<api> audio64 audio32 media64 media32 tls64 tls32 dns64 dns32
+#                       input64 input32 font cow maps winver fsyncstress p0test
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -319,6 +319,8 @@ one() {
     vk-x86) program vk-x86 vk/vktest32.exe "" ;;
     audio64) program audio64 audio/audiotest64.exe "" exits ;;
     audio32) program audio32 audio/audiotest32.exe "" exits ;;
+    media64) program media64 media/mediatest64.exe "" exits ;;
+    media32) program media32 media/mediatest32.exe "" exits ;;
     tls64) program tls64 tls/tlstest64.exe "${TLS_ARGS:-}" exits ;;
     tls32) program tls32 tls/tlstest32.exe "${TLS_ARGS:-}" exits ;;
     dns64) program dns64 dns/dnstest64.exe "${DNS_ARGS:-}" exits ;;
@@ -343,7 +345,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk gl dx7 dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(audio64 audio32 tls64 tls32 dns64 dns32 input64 input32 font cow maps winver fsyncstress p0test) ;;
+    tests+=(audio64 audio32 media64 media32 tls64 tls32 dns64 dns32 input64 input32 font cow maps winver fsyncstress p0test) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac

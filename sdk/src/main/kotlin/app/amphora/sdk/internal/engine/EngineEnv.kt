@@ -54,6 +54,12 @@ internal fun engineEnv(
         // current drive (D: for a game), so it gets the Z: form.
         put("FEX_APP_CONFIG_LOCATION", dosPath(File(runtime.dir, FexInfo.CONFIG_DIR)) + "\\")
     }
+    runtime.manifest.media?.let { media ->
+        put("GST_PLUGIN_SYSTEM_PATH_1_0", File(runtime.dir, media.pluginDir).path)
+        if (cacheDir != null) {
+            put("WINE_GST_REGISTRY_DIR", cacheDir.path)
+        }
+    }
 }
 
 /**

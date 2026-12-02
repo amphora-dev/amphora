@@ -220,6 +220,8 @@ internal object SettingsGenerators {
         "WINE_ANDROID_VULKAN_HAL",
         "FEX_APP_CONFIG_LOCATION",
         "MESA_SHADER_CACHE_DIR",
+        "GST_PLUGIN_SYSTEM_PATH_1_0",
+        "WINE_GST_REGISTRY_DIR",
     )
 
     fun engineEnvGen(): Gen<Map<String, String>> = Gen { random ->

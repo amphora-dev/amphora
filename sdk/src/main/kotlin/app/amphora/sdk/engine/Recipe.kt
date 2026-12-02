@@ -69,6 +69,9 @@ public enum class Component(
 
     @SerialName("audio")
     Audio("Audio", R.string.amphora_component_audio, "M3"),
+
+    @SerialName("media")
+    Media("Media", R.string.amphora_component_media, "M3"),
 }
 
 /** A per-game setting fix we maintain (13 §2, layer 3). */

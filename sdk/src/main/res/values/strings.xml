@@ -51,6 +51,7 @@
     <string name="amphora_component_mesa">Mesa (Turnip)</string>
     <string name="amphora_component_opengl">OpenGL (Zink)</string>
     <string name="amphora_component_audio">Audio</string>
+    <string name="amphora_component_media">Media</string>
 
     <string name="amphora_phase_downloading">Downloading</string>
     <string name="amphora_phase_verifying">Verifying</string>

@@ -6,3 +6,4 @@ local.properties
 *.iml
 *.exe
 .kotlin/
+tools/mediatest/out/

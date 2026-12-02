@@ -46,6 +46,7 @@
     <string name="amphora_component_mesa">Mesa（Turnip）</string>
     <string name="amphora_component_opengl">OpenGL（Zink）</string>
     <string name="amphora_component_audio">音频</string>
+    <string name="amphora_component_media">媒体解码</string>
 
     <string name="amphora_phase_downloading">下载</string>
     <string name="amphora_phase_verifying">校验</string>
