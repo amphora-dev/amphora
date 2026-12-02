@@ -181,6 +181,8 @@ int main(int argc, char **argv)
     if (!vk) goto done;
 
     PFN_vkGetInstanceProcAddr pGIPA = (PFN_vkGetInstanceProcAddr)(void *)GetProcAddress(vk, "vkGetInstanceProcAddr");
+    check(pGIPA != NULL, "vkGetInstanceProcAddr resolved");
+    if (!pGIPA) goto done;
     PFN_vkCreateInstance pCreateInstance = (PFN_vkCreateInstance)pGIPA(VK_NULL_HANDLE, "vkCreateInstance");
     check(pCreateInstance != NULL, "vkCreateInstance resolved");
     if (!pCreateInstance) goto done;
@@ -216,6 +218,16 @@ int main(int argc, char **argv)
     LOAD_I(vkGetPhysicalDeviceSurfaceFormatsKHR);
     LOAD_I(vkGetPhysicalDeviceSurfaceCapabilities2KHR);
 #undef LOAD_I
+    check(p_vkEnumeratePhysicalDevices && p_vkEnumerateDeviceExtensionProperties &&
+          p_vkGetPhysicalDeviceFeatures2 && p_vkCreateDevice && p_vkGetDeviceProcAddr &&
+          p_vkCreateWin32SurfaceKHR && p_vkDestroySurfaceKHR &&
+          p_vkGetPhysicalDeviceSurfaceFormatsKHR && p_vkGetPhysicalDeviceSurfaceCapabilities2KHR,
+          "instance Vulkan entry points resolved");
+    if (!p_vkEnumeratePhysicalDevices || !p_vkEnumerateDeviceExtensionProperties ||
+        !p_vkGetPhysicalDeviceFeatures2 || !p_vkCreateDevice || !p_vkGetDeviceProcAddr ||
+        !p_vkCreateWin32SurfaceKHR || !p_vkDestroySurfaceKHR ||
+        !p_vkGetPhysicalDeviceSurfaceFormatsKHR || !p_vkGetPhysicalDeviceSurfaceCapabilities2KHR)
+        goto done;
 
     uint32_t gpu_count = 1;
     VkPhysicalDevice gpu = VK_NULL_HANDLE;
@@ -294,7 +306,7 @@ int main(int argc, char **argv)
         check(fn1 == NULL, "vkGetDeviceProcAddr(vkWaitForPresentKHR) == NULL when disabled");
         check(fn2 == NULL, "vkGetDeviceProcAddr(vkWaitForPresent2KHR) == NULL when disabled");
         PFN_vkDestroyDevice pDestroyPlain = (PFN_vkDestroyDevice)p_vkGetDeviceProcAddr(plain_dev, "vkDestroyDevice");
-        pDestroyPlain(plain_dev, NULL);
+        if (pDestroyPlain) pDestroyPlain(plain_dev, NULL);
     }
 
     /* Create device WITH present_id + present_wait + present_id2 + present_wait2 */
@@ -326,7 +338,9 @@ int main(int argc, char **argv)
 #undef LOAD_D
     check(p_vkWaitForPresentKHR != NULL, "vkWaitForPresentKHR resolved when enabled");
     check(p_vkWaitForPresent2KHR != NULL, "vkWaitForPresent2KHR resolved when enabled");
-    if (!p_vkWaitForPresentKHR || !p_vkWaitForPresent2KHR) goto done;
+    if (!p_vkWaitForPresentKHR || !p_vkWaitForPresent2KHR || !p_vkCreateSwapchainKHR ||
+        !p_vkDestroySwapchainKHR || !p_vkAcquireNextImageKHR || !p_vkQueuePresentKHR)
+        goto done;
 
     VkQueue queue = VK_NULL_HANDLE;
     p_vkGetDeviceQueue(dev, 0, 0, &queue);
@@ -336,8 +350,12 @@ int main(int argc, char **argv)
     p_vkGetPhysicalDeviceSurfaceFormatsKHR(gpu, surface, &fmt_count, &sfmt);
 
     VkSemaphoreCreateInfo sem_ci = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, NULL, 0 };
-    VkSemaphore acq_sem = VK_NULL_HANDLE;
-    p_vkCreateSemaphore(dev, &sem_ci, NULL, &acq_sem);
+    VkSemaphore acq_sems[4] = {0};
+    for (int i = 0; i < 4; i++) {
+        res = p_vkCreateSemaphore(dev, &sem_ci, NULL, &acq_sems[i]);
+        if (res != VK_SUCCESS) { check(0, "vkCreateSemaphore[%d] -> %d", i, res); goto done; }
+    }
+    unsigned sem_idx = 0;
 
     /* 1. FIFO + VK_KHR_present_id / VK_KHR_present_wait */
     VkSwapchainKHR sc1 = create_swapchain(p_vkCreateSwapchainKHR, dev, surface, sfmt.format, sfmt.colorSpace,
@@ -349,11 +367,12 @@ int main(int argc, char **argv)
     check(res == VK_TIMEOUT, "vkWaitForPresentKHR(future, timeout=0) == VK_TIMEOUT (got %d)", res);
 
     for (uint64_t id = 10; id <= 30; id += 10) {
+        VkSemaphore sem = acq_sems[sem_idx++ & 3u];
         uint32_t idx = 0;
-        res = p_vkAcquireNextImageKHR(dev, sc1, 5000000000ULL, acq_sem, VK_NULL_HANDLE, &idx);
+        res = p_vkAcquireNextImageKHR(dev, sc1, 5000000000ULL, sem, VK_NULL_HANDLE, &idx);
         if (res < 0) { check(0, "FIFO acquire id=%llu -> %d", (unsigned long long)id, res); break; }
         VkPresentIdKHR pid = { VK_STRUCTURE_TYPE_PRESENT_ID_KHR, NULL, 1, &id };
-        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid, 1, &acq_sem, 1, &sc1, &idx, NULL };
+        VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid, 1, &sem, 1, &sc1, &idx, NULL };
         res = p_vkQueuePresentKHR(queue, &pi);
         if (res < 0) { check(0, "FIFO present id=%llu -> %d", (unsigned long long)id, res); break; }
     }
@@ -365,18 +384,29 @@ int main(int argc, char **argv)
     /* 2. Concurrent waiter thread + oldSwapchain retirement */
     struct waiter_ctx wctx = { p_vkWaitForPresentKHR, dev, sc1, 999999, 5000000000ULL, VK_SUCCESS, 0 };
     HANDLE th = CreateThread(NULL, 0, waiter_thread, &wctx, 0, NULL);
-    Sleep(80);
+    check(th != NULL, "CreateThread(waiter_thread)");
+    if (th) Sleep(80);
     VkSwapchainKHR sc2 = create_swapchain(
         p_vkCreateSwapchainKHR, dev, surface, sfmt.format, sfmt.colorSpace, extent,
         VK_PRESENT_MODE_MAILBOX_KHR,
         VK_SWAPCHAIN_CREATE_PRESENT_ID_2_BIT_KHR | VK_SWAPCHAIN_CREATE_PRESENT_WAIT_2_BIT_KHR,
         sc1);
-    WaitForSingleObject(th, 5000);
-    CloseHandle(th);
-    check(wctx.result == VK_ERROR_OUT_OF_DATE_KHR && wctx.elapsed_ms < 2000,
-          "retired oldSwapchain woke concurrent waiter with VK_ERROR_OUT_OF_DATE_KHR (got %d in %lu ms)",
-          wctx.result, (unsigned long)wctx.elapsed_ms);
-    p_vkDestroySwapchainKHR(dev, sc1, NULL);
+    DWORD wait_res = th ? WaitForSingleObject(th, 5000) : WAIT_OBJECT_0;
+    if (th) {
+        if (wait_res == WAIT_OBJECT_0) {
+            CloseHandle(th);
+            check(wctx.result == VK_ERROR_OUT_OF_DATE_KHR && wctx.elapsed_ms < 2000,
+                  "retired oldSwapchain woke concurrent waiter with VK_ERROR_OUT_OF_DATE_KHR (got %d in %lu ms)",
+                  wctx.result, (unsigned long)wctx.elapsed_ms);
+            p_vkDestroySwapchainKHR(dev, sc1, NULL);
+        } else {
+            check(0, "waiter_thread did not exit within 5s (wait_res=%lu); skipping sc1 destroy",
+                  (unsigned long)wait_res);
+            CloseHandle(th);
+        }
+    } else {
+        p_vkDestroySwapchainKHR(dev, sc1, NULL);
+    }
 
     /* 3. MAILBOX + VK_KHR_present_id2 / VK_KHR_present_wait2 */
     if (sc2) {
@@ -385,13 +415,19 @@ int main(int argc, char **argv)
         check(res == VK_TIMEOUT, "vkWaitForPresent2KHR(future, 0) == VK_TIMEOUT (got %d)", res);
 
         for (uint64_t id = 1; id <= 10; id++) {
+            VkSemaphore sem = acq_sems[sem_idx++ & 3u];
             uint32_t idx = 0;
-            res = p_vkAcquireNextImageKHR(dev, sc2, 5000000000ULL, acq_sem, VK_NULL_HANDLE, &idx);
+            res = p_vkAcquireNextImageKHR(dev, sc2, 5000000000ULL, sem, VK_NULL_HANDLE, &idx);
             if (res < 0) { check(0, "MAILBOX acquire id=%llu -> %d", (unsigned long long)id, res); break; }
             VkPresentId2KHR pid2 = { VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR, NULL, 1, &id };
-            VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid2, 1, &acq_sem, 1, &sc2, &idx, NULL };
+            VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid2, 1, &sem, 1, &sc2, &idx, NULL };
             res = p_vkQueuePresentKHR(queue, &pi);
             if (res < 0) { check(0, "MAILBOX present id=%llu -> %d", (unsigned long long)id, res); break; }
+            if (id >= 4) {
+                VkPresentWait2InfoKHR wi = { VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR, NULL, id - 3, 5000000000ULL };
+                res = p_vkWaitForPresent2KHR(dev, sc2, &wi);
+                if (res != VK_SUCCESS) { check(0, "MAILBOX wait id=%llu -> %d", (unsigned long long)(id - 3), res); break; }
+            }
         }
         VkPresentWait2InfoKHR wi10 = { VK_STRUCTURE_TYPE_PRESENT_WAIT_2_INFO_KHR, NULL, 10, 5000000000ULL };
         res = p_vkWaitForPresent2KHR(dev, sc2, &wi10);
@@ -407,11 +443,12 @@ int main(int argc, char **argv)
         if (sc3) {
             DWORD t0 = GetTickCount();
             for (uint64_t id = 1; id <= 30; id++) {
+                VkSemaphore sem = acq_sems[sem_idx++ & 3u];
                 uint32_t idx = 0;
-                res = p_vkAcquireNextImageKHR(dev, sc3, 5000000000ULL, acq_sem, VK_NULL_HANDLE, &idx);
+                res = p_vkAcquireNextImageKHR(dev, sc3, 5000000000ULL, sem, VK_NULL_HANDLE, &idx);
                 if (res < 0) { check(0, "IMMEDIATE acquire id=%llu -> %d", (unsigned long long)id, res); break; }
                 VkPresentId2KHR pid2 = { VK_STRUCTURE_TYPE_PRESENT_ID_2_KHR, NULL, 1, &id };
-                VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid2, 1, &acq_sem, 1, &sc3, &idx, NULL };
+                VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, &pid2, 1, &sem, 1, &sc3, &idx, NULL };
                 res = p_vkQueuePresentKHR(queue, &pi);
                 if (res < 0) { check(0, "IMMEDIATE present id=%llu -> %d", (unsigned long long)id, res); break; }
                 if (id > 2) {
@@ -430,7 +467,8 @@ int main(int argc, char **argv)
     }
 
     p_vkDeviceWaitIdle(dev);
-    p_vkDestroySemaphore(dev, acq_sem, NULL);
+    for (int i = 0; i < 4; i++)
+        p_vkDestroySemaphore(dev, acq_sems[i], NULL);
     p_vkDestroyDevice(dev, NULL);
     p_vkDestroySurfaceKHR(inst, surface, NULL);
     DestroyWindow(hwnd);

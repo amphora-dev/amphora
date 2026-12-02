@@ -25,7 +25,7 @@ Amphora：在 Android 上跑 Windows 游戏的引擎，按 SDK 设计。本仓�
 adb -s HA262AAH install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s HA262AAH logcat           # 包名 app.amphora
 tools/device/smoke.sh            # 设备上的快测，约 20 秒：FEX、三个架构的 Vulkan、64 位 dx11、32 位 dx9
-tools/device/smoke.sh full       # 完整 30 项：含 AIO 全后端 × 64/32 位、audio64/32、tls64/32、dns64/32、input64/32、font、cow、maps、fsyncstress、p0test，约 130–160 秒
+tools/device/smoke.sh full       # 完整 39 项：含 AIO 全后端 × 64/32 位、presentwait64/32、audio64/32、media64/32、tls64/32、dns64/32、input64/32、font、cow、maps、winver、fsyncstress、p0test
 tools/device/aio.sh 64 dx11      # 一个后端的跑分（8 秒）；其余脚本见 tools/README.md
 ```
 

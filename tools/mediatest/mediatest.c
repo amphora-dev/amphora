@@ -2,8 +2,8 @@
  * mediatest.c — Windows Media Foundation (winedmo + winegstreamer) and
  * wmvcore (asfdemux + gst-libav) decoding test for Amphora (64-bit & 32-bit).
  *
- * Looks for sample clips next to the executable (or in a directory passed as
- * argv[1]):
+ * Looks for sample clips next to the executable (or in a directory passed via
+ * --dir <path>):
  *   - h264_aac.mp4 : MP4 (H.264 video + AAC audio) via IMFSourceReader
  *   - wmv_wma.wmv  : ASF/WMV (WMV2 video + WMAv2 audio) via IMFSourceReader
  *                    and wmvcore.dll WMCreateSyncReader
@@ -282,13 +282,19 @@ static void test_wmvcore_sync_reader(const wchar_t *dir, const wchar_t *filename
     pWMCreateSyncReader = mod ? (PFN_WMCreateSyncReader)GetProcAddress(mod, "WMCreateSyncReader") : NULL;
     check(pWMCreateSyncReader != NULL, "wmvcore.load", mod ? "WMCreateSyncReader ok" : "LoadLibrary failed");
     if (!pWMCreateSyncReader)
+    {
+        if (mod) FreeLibrary(mod);
         return;
+    }
 
     hr = pWMCreateSyncReader(NULL, 0, &reader);
     snprintf(msg, sizeof(msg), "hr=0x%08lx", (unsigned long)hr);
     check(SUCCEEDED(hr) && reader != NULL, "wmvcore.create", msg);
     if (FAILED(hr) || !reader)
+    {
+        FreeLibrary(mod);
         return;
+    }
 
     join_path_w(path, MAX_PATH, dir, filename);
     hr = IWMSyncReader_Open(reader, path);
@@ -330,6 +336,7 @@ static void test_wmvcore_sync_reader(const wchar_t *dir, const wchar_t *filename
         IWMSyncReader_Close(reader);
     }
     IWMSyncReader_Release(reader);
+    FreeLibrary(mod);
 }
 
 int main(int argc, char **argv)
@@ -337,7 +344,7 @@ int main(int argc, char **argv)
     wchar_t dir[MAX_PATH];
     const char *dir_arg = NULL;
     const char *log_path = NULL;
-    HRESULT hr;
+    HRESULT com_hr, hr;
     int i;
 
     for (i = 1; i < argc; i++)
@@ -365,8 +372,8 @@ int main(int argc, char **argv)
         if (slash) *slash = 0;
     }
 
-    hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
-    check(SUCCEEDED(hr), "com.init", "");
+    com_hr = CoInitializeEx(NULL, COINIT_MULTITHREADED);
+    check(SUCCEEDED(com_hr), "com.init", "");
 
     hr = MFStartup(MF_VERSION, MFSTARTUP_FULL);
     {
@@ -384,7 +391,8 @@ int main(int argc, char **argv)
         MFShutdown();
     }
 
-    CoUninitialize();
+    if (SUCCEEDED(com_hr))
+        CoUninitialize();
 
     log_line("RESULT %s (pass=%d fail=%d)\n", g_fail == 0 ? "PASS" : "FAIL", g_pass, g_fail);
     if (g_log)
