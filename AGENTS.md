@@ -14,7 +14,7 @@ Amphora：在 Android 上跑 Windows 游戏的引擎，按 SDK 设计。本仓�
 |---|---|
 | `amphora-steam`（本仓库） | `:sdk` 引擎、`:ui` 设计系统、`:app` 薄壳；设计文档；`tools/` 设备测试工具 |
 | `amphora-engine` | BuildStream 构建 Wine、FEX、DXVK、vkd3d-proton、Turnip，CI 在 main 上发 runtime Release；见那边的 `AGENTS.md` |
-| `wine-arm64ec` | Wine 源码，分支 `amphora/exp-11.0-20261027b`（Valve Experimental + 我们的补丁），推到 `amphora-dev/proton-wine` |
+| `wine-arm64ec` | Wine 源码，分支 `amphora/exp-11.0-20261123b`（Valve Experimental + 我们的补丁），推到 `amphora-dev/proton-wine` |
 
 ## 命令
 
