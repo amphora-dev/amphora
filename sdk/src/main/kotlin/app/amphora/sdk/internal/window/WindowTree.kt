@@ -475,11 +475,8 @@ internal class WineWindow(val tree: WindowTree, val hwnd: Int, parent: WineWindo
 
     fun setSurface(texture: SurfaceTexture?) {
         if (texture == null) {
-            if (windowSurface != null) {
-                tree.surfaceChanged(hwnd, null, false)
-                windowSurface?.release()
-                windowSurface = null
-            }
+            windowSurface?.release()
+            windowSurface = null
             return
         }
         if (texture !== windowTexture || windowSurface == null) {

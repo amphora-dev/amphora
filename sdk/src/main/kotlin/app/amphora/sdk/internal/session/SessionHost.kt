@@ -549,8 +549,8 @@ internal object SessionHost : WindowTree.Events {
         network = null
         audio?.release()
         audio = null
-        sessionLock?.close()
-        sessionLock = null
+        // Keep sessionLock held while Stage.Failed is shown: :wine is still alive and
+        // SessionHost.active remains true until exit() terminates the process.
         appContext?.let(SessionService::stop)
         _ui.update { it?.copy(stage = Stage.Failed, failure = message, menuOpen = false) }
     }
