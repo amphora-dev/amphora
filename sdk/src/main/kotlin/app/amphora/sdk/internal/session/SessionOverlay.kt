@@ -1,13 +1,18 @@
 package app.amphora.sdk.internal.session
 
 import android.content.Context
+import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -40,16 +47,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.amphora.sdk.R
 import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.TouchMode
@@ -72,6 +86,7 @@ import app.amphora.ui.components.Wordmark
 import app.amphora.ui.format.Formats
 import app.amphora.ui.theme.Amphora
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -93,6 +108,12 @@ internal interface OverlayActions {
     fun setTouchMode(mode: TouchMode)
 
     fun setVirtualGamepad(enabled: Boolean)
+
+    fun setGamepadScale(scale: GamepadScale)
+
+    fun setGamepadOpacity(opacity: GamepadOpacity)
+
+    fun sendShortcutKey(keyCode: Int, metaState: Int = 0)
 }
 
 /** Everything the session shows on top of (or instead of) the Wine desktop. */
@@ -280,10 +301,32 @@ private fun EndingScreen(ui: SessionUi) {
     }
 }
 
+private enum class SessionMenuTab { Controls, Display, Session }
+
+private data class MenuTelemetry(val rssMiB: Long? = null, val batteryTempC: Float? = null)
+
 @Composable
 private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
     val colors = Amphora.colors
     val context = LocalContext.current
+    var activeTab by remember { mutableStateOf(SessionMenuTab.Controls) }
+    var confirmEnd by remember { mutableStateOf(false) }
+
+    LaunchedEffect(ui.menuOpen) {
+        if (!ui.menuOpen) confirmEnd = false
+    }
+
+    val telemetry by produceState(MenuTelemetry(), ui.menuOpen) {
+        if (!ui.menuOpen) return@produceState
+        val pkg = context.packageName
+        while (isActive) {
+            val temp = readBatteryTempC(context)
+            val rss = withContext(Dispatchers.IO) { readWineRssMiB(hostPackage = pkg) }
+            value = MenuTelemetry(rssMiB = rss, batteryTempC = temp)
+            delay(1000)
+        }
+    }
+
     AnimatedVisibility(ui.menuOpen, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
         Box(
             Modifier
@@ -302,39 +345,37 @@ private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
                 Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(16.dp)
-                    .width(360.dp)
+                    .width(388.dp)
                     .fillMaxHeight()
                     .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                contentPadding = PaddingValues(20.dp),
+                contentPadding = PaddingValues(18.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SectionLabel(stringResource(R.string.amphora_session_label))
                     Spacer(Modifier.weight(1f))
                     StatusPill(stringResource(R.string.amphora_pill_running), Tone.Ok, pulse = true)
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     ui.title,
                     style = MaterialTheme.typography.titleLarge,
                     color = colors.text,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "${ui.desktop.width}×${ui.desktop.height} · ${ui.dpi} DPI",
-                        style = Amphora.type.monoSmall,
-                        color = colors.textMuted,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        Formats.clock(elapsedSeconds(ui.runningSince ?: ui.startedAt)),
-                        style = Amphora.type.monoSmall,
-                        color = colors.text,
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
+                TelemetryStrip(ui = ui, telemetry = telemetry)
+                Spacer(Modifier.height(12.dp))
+                Segmented(
+                    options = SessionMenuTab.entries,
+                    selected = activeTab,
+                    onSelect = {
+                        activeTab = it
+                        confirmEnd = false
+                    },
+                    label = { tabLabel(context, it) },
+                )
+                Spacer(Modifier.height(12.dp))
                 Hairline()
                 Column(
                     modifier =
@@ -345,99 +386,330 @@ private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
                         .padding(vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    QuickControlBlock(stringResource(R.string.amphora_kv_scaling)) {
-                        Segmented(
-                            options = ScaleMode.entries,
-                            selected = ui.scale,
-                            onSelect = actions::setScale,
-                            label = { scaleLabel(context, it) },
-                        )
-                    }
-                    QuickControlBlock(stringResource(R.string.amphora_menu_hud)) {
-                        Segmented(
-                            options = HudMode.entries,
-                            selected = ui.hud,
-                            onSelect = actions::setHud,
-                            label = { hudLabel(context, it) },
-                        )
-                    }
-                    QuickControlBlock(stringResource(R.string.amphora_menu_touch)) {
-                        Segmented(
-                            options = TouchMode.entries,
-                            selected = ui.touchMode,
-                            onSelect = actions::setTouchMode,
-                            label = { touchLabel(context, it) },
-                        )
-                    }
-                    Hairline()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.amphora_menu_virtual_gamepad),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.text,
-                            )
-                            val controllerBadge =
-                                if (ui.physicalGamepads > 0) {
-                                    pluralStringResource(
-                                        R.plurals.amphora_menu_controllers_connected,
-                                        ui.physicalGamepads,
-                                        ui.physicalGamepads,
-                                    )
-                                } else {
-                                    stringResource(R.string.amphora_menu_controllers_none)
-                                }
-                            Tag(
-                                text = controllerBadge,
-                                tone = if (ui.physicalGamepads > 0) Tone.Ok else Tone.Neutral,
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        AmphoraSwitch(
-                            checked = ui.virtualGamepad,
-                            onCheckedChange = actions::setVirtualGamepad,
-                        )
+                    when (activeTab) {
+                        SessionMenuTab.Controls -> ControlsTab(ui = ui, actions = actions)
+                        SessionMenuTab.Display -> DisplayTab(ui = ui, actions = actions)
+                        SessionMenuTab.Session -> SessionTab(ui = ui)
                     }
                 }
                 Hairline()
-                Spacer(Modifier.height(14.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AmphoraButton(
-                        stringResource(R.string.amphora_btn_resume),
-                        onClick = actions::resume,
-                        kind = ButtonKind.Primary,
-                        icon = Icons.Outlined.PlayArrow,
+                Spacer(Modifier.height(12.dp))
+                if (confirmEnd) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    AmphoraButton(
-                        stringResource(R.string.amphora_btn_keyboard),
-                        onClick = actions::keyboard,
-                        icon = Icons.Outlined.Keyboard,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AmphoraButton(
+                            stringResource(R.string.amphora_btn_cancel),
+                            onClick = { confirmEnd = false },
+                            kind = ButtonKind.Ghost,
+                            icon = Icons.Outlined.Close,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AmphoraButton(
+                            stringResource(R.string.amphora_btn_confirm_end),
+                            onClick = actions::end,
+                            kind = ButtonKind.Danger,
+                            icon = Icons.Outlined.PowerSettingsNew,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                    )
-                    AmphoraButton(
-                        stringResource(R.string.amphora_btn_end_session),
-                        onClick = actions::end,
-                        kind = ButtonKind.Danger,
-                        icon = Icons.Outlined.PowerSettingsNew,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AmphoraButton(
+                            stringResource(R.string.amphora_btn_resume),
+                            onClick = actions::resume,
+                            kind = ButtonKind.Primary,
+                            icon = Icons.Outlined.PlayArrow,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AmphoraButton(
+                            stringResource(R.string.amphora_btn_end_session),
+                            onClick = { confirmEnd = true },
+                            kind = ButtonKind.Danger,
+                            icon = Icons.Outlined.PowerSettingsNew,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.amphora_menu_back_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.textFaint,
+            }
+        }
+    }
+}
+
+@Composable
+private fun TelemetryStrip(ui: SessionUi, telemetry: MenuTelemetry) {
+    val colors = Amphora.colors
+    val shape = RoundedCornerShape(8.dp)
+    val metricsText =
+        buildList {
+            add("${ui.desktop.width}×${ui.desktop.height}")
+            telemetry.rssMiB?.let { add("$it MiB") }
+            telemetry.batteryTempC?.let { add(String.format(Locale.US, "%.1f°C", it)) }
+        }.joinToString(" · ")
+    Row(
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surfaceSunken)
+            .border(1.dp, colors.hairline, shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = metricsText,
+            style = Amphora.type.monoSmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = Formats.clock(elapsedSeconds(ui.runningSince ?: ui.startedAt)),
+            style = Amphora.type.monoSmall.copy(fontWeight = FontWeight.Medium),
+            color = colors.text,
+        )
+    }
+}
+
+@Composable
+private fun ControlsTab(ui: SessionUi, actions: OverlayActions) {
+    val colors = Amphora.colors
+    val context = LocalContext.current
+
+    QuickControlBlock(stringResource(R.string.amphora_menu_touch)) {
+        Segmented(
+            options = TouchMode.entries,
+            selected = ui.touchMode,
+            onSelect = actions::setTouchMode,
+            label = { touchLabel(context, it) },
+        )
+    }
+
+    Hairline()
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Text(
+                stringResource(R.string.amphora_menu_virtual_gamepad),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.text,
+            )
+            val controllerBadge =
+                if (ui.physicalGamepads > 0) {
+                    pluralStringResource(
+                        R.plurals.amphora_menu_controllers_connected,
+                        ui.physicalGamepads,
+                        ui.physicalGamepads,
+                    )
+                } else {
+                    stringResource(R.string.amphora_menu_controllers_none)
+                }
+            Tag(
+                text = controllerBadge,
+                tone = if (ui.physicalGamepads > 0) Tone.Ok else Tone.Neutral,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        AmphoraSwitch(
+            checked = ui.virtualGamepad,
+            onCheckedChange = actions::setVirtualGamepad,
+        )
+    }
+
+    AnimatedVisibility(
+        visible = ui.virtualGamepad,
+        enter = expandVertically(tween(180)) + fadeIn(tween(180)),
+        exit = shrinkVertically(tween(150)) + fadeOut(tween(150)),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickControlBlock(stringResource(R.string.amphora_menu_gamepad_size)) {
+                Segmented(
+                    options = GamepadScale.entries,
+                    selected = ui.gamepadScale,
+                    onSelect = actions::setGamepadScale,
+                    label = { gamepadScaleLabel(context, it) },
+                )
+            }
+            QuickControlBlock(stringResource(R.string.amphora_menu_gamepad_opacity)) {
+                Segmented(
+                    options = GamepadOpacity.entries,
+                    selected = ui.gamepadOpacity,
+                    onSelect = actions::setGamepadOpacity,
+                    label = { it.label },
                 )
             }
         }
     }
+
+    Hairline()
+
+    QuickControlBlock(stringResource(R.string.amphora_menu_quick_keys)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            QuickKeyCap("Esc", Modifier.weight(1f)) { actions.sendShortcutKey(KeyEvent.KEYCODE_ESCAPE) }
+            QuickKeyCap("Tab", Modifier.weight(1f)) { actions.sendShortcutKey(KeyEvent.KEYCODE_TAB) }
+            QuickKeyCap("Enter", Modifier.weight(1.15f)) { actions.sendShortcutKey(KeyEvent.KEYCODE_ENTER) }
+            QuickKeyCap("F11", Modifier.weight(1f)) { actions.sendShortcutKey(KeyEvent.KEYCODE_F11) }
+            QuickKeyCap("Alt+Tab", Modifier.weight(1.45f)) {
+                actions.sendShortcutKey(KeyEvent.KEYCODE_TAB, KeyEvent.META_ALT_ON)
+            }
+        }
+    }
+
+    AmphoraButton(
+        stringResource(R.string.amphora_btn_keyboard),
+        onClick = actions::keyboard,
+        icon = Icons.Outlined.Keyboard,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun QuickKeyCap(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val colors = Amphora.colors
+    val view = LocalView.current
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier =
+        modifier
+            .height(34.dp)
+            .clip(shape)
+            .background(colors.surfaceRaised)
+            .border(1.dp, colors.hairlineStrong, shape)
+            .clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = Amphora.type.monoSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            color = colors.text,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun DisplayTab(ui: SessionUi, actions: OverlayActions) {
+    val colors = Amphora.colors
+    val context = LocalContext.current
+
+    QuickControlBlock(stringResource(R.string.amphora_kv_scaling)) {
+        Segmented(
+            options = ScaleMode.entries,
+            selected = ui.scale,
+            onSelect = actions::setScale,
+            label = { scaleLabel(context, it) },
+        )
+    }
+
+    QuickControlBlock(stringResource(R.string.amphora_menu_hud)) {
+        Segmented(
+            options = HudMode.entries,
+            selected = ui.hud,
+            onSelect = actions::setHud,
+            label = { hudLabel(context, it) },
+        )
+    }
+
+    Hairline()
+
+    QuickControlBlock(stringResource(R.string.amphora_menu_active_stack)) {
+        val shape = RoundedCornerShape(10.dp)
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(colors.surfaceSunken)
+                .border(1.dp, colors.hairline, shape)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            StackRow(
+                key = stringResource(R.string.amphora_kv_runtime),
+                value = ui.runtime,
+            )
+            Hairline()
+            StackRow(
+                key = stringResource(R.string.amphora_kv_desktop),
+                value = "${ui.desktop.width}×${ui.desktop.height} · ${ui.dpi} DPI",
+            )
+            Hairline()
+            StackRow(
+                key = stringResource(R.string.amphora_kv_graphics),
+                value = "Turnip UBWC · SurfaceControl",
+            )
+            Hairline()
+            StackRow(
+                key = stringResource(R.string.amphora_kv_sync_audio),
+                value = "Android fsync · AAudio",
+            )
+        }
+    }
+}
+
+@Composable
+private fun StackRow(key: String, value: String) {
+    val colors = Amphora.colors
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = key,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textMuted,
+            maxLines = 1,
+        )
+        SelectionContainer(Modifier.weight(1f)) {
+            Text(
+                text = value,
+                style = Amphora.type.monoSmall,
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionTab(ui: SessionUi) {
+    val colors = Amphora.colors
+    val logTail = rememberLogTail(ui.logFile, lines = 16)
+
+    QuickControlBlock(stringResource(R.string.amphora_log_tail)) {
+        CodeWell(
+            lines = logTail,
+            maxLines = 16,
+            placeholder = stringResource(R.string.amphora_log_waiting),
+        )
+    }
+
+    Text(
+        stringResource(R.string.amphora_menu_back_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.textFaint,
+    )
 }
 
 @Composable
@@ -447,6 +719,22 @@ private fun QuickControlBlock(label: String, content: @Composable () -> Unit) {
         content()
     }
 }
+
+private fun tabLabel(context: Context, tab: SessionMenuTab): String = context.getString(
+    when (tab) {
+        SessionMenuTab.Controls -> R.string.amphora_menu_tab_controls
+        SessionMenuTab.Display -> R.string.amphora_menu_tab_display
+        SessionMenuTab.Session -> R.string.amphora_menu_tab_session
+    },
+)
+
+private fun gamepadScaleLabel(context: Context, scale: GamepadScale): String = context.getString(
+    when (scale) {
+        GamepadScale.Compact -> R.string.amphora_menu_gamepad_size_compact
+        GamepadScale.Standard -> R.string.amphora_menu_gamepad_size_standard
+        GamepadScale.Large -> R.string.amphora_menu_gamepad_size_large
+    },
+)
 
 private fun scaleLabel(context: Context, mode: ScaleMode): String = context.getString(
     when (mode) {

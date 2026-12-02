@@ -63,6 +63,20 @@ internal enum class HudMode(val key: String) {
     }
 }
 
+/** On-screen virtual gamepad sizing multiplier. */
+internal enum class GamepadScale(val factor: Float) {
+    Compact(0.85f),
+    Standard(1.0f),
+    Large(1.15f),
+}
+
+/** On-screen virtual gamepad surface opacity preset. */
+internal enum class GamepadOpacity(val surfaceAlpha: Float, val label: String) {
+    Subtle(0.35f, "35%"),
+    Balanced(0.55f, "55%"),
+    Bold(0.75f, "75%"),
+}
+
 internal data class SessionUi(
     val title: String,
     val stage: Stage,
@@ -72,6 +86,8 @@ internal data class SessionUi(
     val hud: HudMode = HudMode.Off,
     val touchMode: TouchMode = TouchMode.Direct,
     val virtualGamepad: Boolean = false,
+    val gamepadScale: GamepadScale = GamepadScale.Standard,
+    val gamepadOpacity: GamepadOpacity = GamepadOpacity.Balanced,
     val physicalGamepads: Int = 0,
     val dpi: Int,
     val runtime: String,
@@ -328,7 +344,7 @@ internal object SessionHost : WindowTree.Events {
     }
 
     override fun onPointerCapture(capture: Boolean) {
-        log?.line("amphora: pointer capture=$capture")
+        log?.line("pointer capture=$capture")
         _pointerCapture.value = capture
     }
 
@@ -338,6 +354,10 @@ internal object SessionHost : WindowTree.Events {
 
     override fun onFramePresented() {
         surface?.recordPresent()
+    }
+
+    override fun onPresentMetricsReset() {
+        surface?.resetPresentMetrics()
     }
 
     override fun onTrackpadCursor(state: TrackpadCursorState) {
@@ -408,6 +428,38 @@ internal object SessionHost : WindowTree.Events {
         } else {
             disconnectVirtualGamepad(OVERLAY_GAMEPAD_ID)
             _ui.update { it?.copy(virtualGamepad = false) }
+        }
+    }
+
+    @MainThread
+    fun setGamepadScale(scale: GamepadScale) {
+        _ui.update { it?.copy(gamepadScale = scale) }
+    }
+
+    @MainThread
+    fun setGamepadOpacity(opacity: GamepadOpacity) {
+        _ui.update { it?.copy(gamepadOpacity = opacity) }
+    }
+
+    /** Sends a synthetic PC shortcut keypress (press + brief hold + release) to the Wine desktop. */
+    @MainThread
+    fun sendShortcutKey(keyCode: Int, metaState: Int = 0) {
+        val tree = tree ?: return
+        val hwnd = tree.desktop?.hwnd ?: return
+        val altHeld = (metaState and KeyEvent.META_ALT_ON) != 0
+        val now = System.currentTimeMillis()
+        if (altHeld) {
+            tree.key(hwnd, KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ALT_LEFT, 0, metaState))
+        }
+        tree.key(hwnd, KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        scope.launch {
+            delay(SHORTCUT_RELEASE_MS)
+            val currentTree = this@SessionHost.tree ?: return@launch
+            val upTime = System.currentTimeMillis()
+            currentTree.key(hwnd, KeyEvent(now, upTime, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+            if (altHeld) {
+                currentTree.key(hwnd, KeyEvent(now, upTime, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ALT_LEFT, 0, 0))
+            }
         }
     }
 
@@ -520,4 +572,5 @@ internal object SessionHost : WindowTree.Events {
     private const val EXIT_GRACE_MS = 4_000L
     private const val OVERLAY_GAMEPAD_ID = -100
     private const val OVERLAY_GAMEPAD_NAME = "Amphora Virtual Controller"
+    private const val SHORTCUT_RELEASE_MS = 45L
 }

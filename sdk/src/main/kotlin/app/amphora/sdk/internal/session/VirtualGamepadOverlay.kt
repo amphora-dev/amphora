@@ -1,10 +1,12 @@
 package app.amphora.sdk.internal.session
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,8 @@ import kotlin.math.hypot
  */
 @Composable
 internal fun VirtualGamepadOverlay(
+    scaleFactor: Float = 1.0f,
+    surfaceAlpha: Float = 0.55f,
     onUpdate: (
         buttons: Int,
         lx: Int,
@@ -64,76 +69,94 @@ internal fun VirtualGamepadOverlay(
     ) -> Unit,
 ) {
     val pad = remember(onUpdate) { VirtualPadState(onUpdate) }
+    val palette = remember(surfaceAlpha) { PadPalette.of(surfaceAlpha) }
     DisposableEffect(pad) {
         onDispose { pad.reset() }
     }
 
-    Box(
+    // Layout follows Moonlight Android's 72-unit height grid (u = height / 72) with
+    // vertical thumb-arc edge clusters so controls feel natural on both phones and 8–11"
+    // tablets while keeping the center 3D viewport unobstructed.
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
+        val unitDp = ((maxHeight.value / 72f) * scaleFactor).coerceIn(4.6f, 10.6f)
+        fun u(units: Float): Dp = (units * unitDp).dp
+
         // Top-left shoulders: LT / LB (offset below top-left HUD safe area)
         Row(
-            modifier = Modifier.align(Alignment.TopStart).padding(top = 42.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(top = u(7f)),
+            horizontalArrangement = Arrangement.spacedBy(u(1.6f)),
         ) {
-            ShoulderButton("LT") { pressed -> pad.setLeftTrigger(pressed) }
-            ShoulderButton("LB") { pressed -> pad.setButton(SessionGamepad.BTN_LB, pressed) }
+            ShoulderButton("LT", unitDp, palette) { pressed -> pad.setLeftTrigger(pressed) }
+            ShoulderButton("LB", unitDp, palette) { pressed -> pad.setButton(SessionGamepad.BTN_LB, pressed) }
         }
 
         // Top-right shoulders: RB / RT
         Row(
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = 42.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = u(7f)),
+            horizontalArrangement = Arrangement.spacedBy(u(1.6f)),
         ) {
-            ShoulderButton("RB") { pressed -> pad.setButton(SessionGamepad.BTN_RB, pressed) }
-            ShoulderButton("RT") { pressed -> pad.setRightTrigger(pressed) }
+            ShoulderButton("RB", unitDp, palette) { pressed -> pad.setButton(SessionGamepad.BTN_RB, pressed) }
+            ShoulderButton("RT", unitDp, palette) { pressed -> pad.setRightTrigger(pressed) }
         }
 
-        // Top-center system pills: VIEW / MENU
-        Row(
-            modifier = Modifier.align(Alignment.TopCenter),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CenterPillButton("VIEW") { pressed -> pad.setButton(SessionGamepad.BTN_BACK, pressed) }
-            CenterPillButton("MENU") { pressed -> pad.setButton(SessionGamepad.BTN_START, pressed) }
-        }
+        // Left thumb arc: D-pad stacked cleanly above floating Left Analog Stick + L3
+        VirtualDpad(
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = u(2.5f), bottom = u(26.5f)),
+            size = u(18.5f),
+            onDirection = { hx, hy -> pad.setHat(hx, hy) },
+        )
+        VirtualAnalogStick(
+            label = "L",
+            floating = true,
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = u(0.5f), bottom = u(0.5f)),
+            size = u(24.5f),
+            labelSp = unitDp * 1.9f,
+            onVector = { nx, ny -> pad.setLeftStick(nx, ny) },
+        )
+        AuxPillButton(
+            label = "L3",
+            unitDp = unitDp,
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = u(26f), bottom = u(2f)),
+        ) { pressed -> pad.setButton(SessionGamepad.BTN_L3, pressed) }
 
-        // Bottom-left cluster: Floating left analog stick + 8-way D-pad
-        Row(
-            modifier = Modifier.align(Alignment.BottomStart),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            VirtualAnalogStick(
-                label = "L",
-                floating = true,
-                onVector = { nx, ny -> pad.setLeftStick(nx, ny) },
-            )
-            VirtualDpad(
-                modifier = Modifier.padding(bottom = 8.dp),
-                onDirection = { hx, hy -> pad.setHat(hx, hy) },
-            )
-        }
+        // Right thumb arc: ABXY diamond at natural right-thumb rest + Right Stick tucked diagonally inward + R3
+        AbxyDiamond(
+            unitDp = unitDp,
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = u(1f), bottom = u(14f)),
+            onButton = { bit, pressed -> pad.setButton(bit, pressed) },
+        )
+        VirtualAnalogStick(
+            label = "R",
+            floating = false,
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = u(23.5f), bottom = u(0.5f)),
+            size = u(21.5f),
+            labelSp = unitDp * 1.9f,
+            onVector = { nx, ny -> pad.setRightStick(nx, ny) },
+        )
+        AuxPillButton(
+            label = "R3",
+            unitDp = unitDp,
+            palette = palette,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = u(9.5f), bottom = u(2f)),
+        ) { pressed -> pad.setButton(SessionGamepad.BTN_R3, pressed) }
 
-        // Bottom-right cluster: Right analog stick + ABXY diamond
+        // Bottom-center system pills: VIEW / MENU (Moonlight/Winlator convention; keeps top viewport clear)
         Row(
-            modifier = Modifier.align(Alignment.BottomEnd),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = u(1.5f)),
+            horizontalArrangement = Arrangement.spacedBy(u(2.2f)),
         ) {
-            VirtualAnalogStick(
-                label = "R",
-                floating = false,
-                modifier = Modifier.padding(bottom = 6.dp),
-                size = 120.dp,
-                onVector = { nx, ny -> pad.setRightStick(nx, ny) },
-            )
-            AbxyDiamond(
-                onButton = { bit, pressed -> pad.setButton(bit, pressed) },
-            )
+            CenterPillButton("VIEW", unitDp, palette) { pressed -> pad.setButton(SessionGamepad.BTN_BACK, pressed) }
+            CenterPillButton("MENU", unitDp, palette) { pressed -> pad.setButton(SessionGamepad.BTN_START, pressed) }
         }
     }
 }
@@ -222,44 +245,100 @@ private class VirtualPadState(private val emit: (Int, Int, Int, Int, Int, Int, I
 }
 
 @Composable
-private fun AbxyDiamond(onButton: (bit: Int, pressed: Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val buttonSize = 48.dp
-    val clusterSize = 148.dp
+private fun AbxyDiamond(
+    unitDp: Float,
+    palette: PadPalette,
+    onButton: (bit: Int, pressed: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val buttonSize = (9.2f * unitDp).dp
+    val clusterSize = (27f * unitDp).dp
+    val fontSp = unitDp * 2.4f
     Box(modifier.size(clusterSize)) {
-        FaceButton("Y", buttonSize, Modifier.align(Alignment.TopCenter)) { onButton(SessionGamepad.BTN_Y, it) }
-        FaceButton("X", buttonSize, Modifier.align(Alignment.CenterStart)) { onButton(SessionGamepad.BTN_X, it) }
-        FaceButton("B", buttonSize, Modifier.align(Alignment.CenterEnd)) { onButton(SessionGamepad.BTN_B, it) }
-        FaceButton("A", buttonSize, Modifier.align(Alignment.BottomCenter)) { onButton(SessionGamepad.BTN_A, it) }
+        FaceButton("Y", buttonSize, fontSp, palette, Modifier.align(Alignment.TopCenter)) {
+            onButton(SessionGamepad.BTN_Y, it)
+        }
+        FaceButton("X", buttonSize, fontSp, palette, Modifier.align(Alignment.CenterStart)) {
+            onButton(SessionGamepad.BTN_X, it)
+        }
+        FaceButton("B", buttonSize, fontSp, palette, Modifier.align(Alignment.CenterEnd)) {
+            onButton(SessionGamepad.BTN_B, it)
+        }
+        FaceButton("A", buttonSize, fontSp, palette, Modifier.align(Alignment.BottomCenter)) {
+            onButton(SessionGamepad.BTN_A, it)
+        }
     }
 }
 
 @Composable
-private fun FaceButton(label: String, size: Dp, modifier: Modifier = Modifier, onPressed: (Boolean) -> Unit) {
+private fun FaceButton(
+    label: String,
+    size: Dp,
+    fontSizeSp: Float,
+    palette: PadPalette,
+    modifier: Modifier = Modifier,
+    onPressed: (Boolean) -> Unit,
+) {
     VirtualPadButton(
         label = label,
         shape = CircleShape,
+        palette = palette,
+        fontSizeSp = fontSizeSp,
         modifier = modifier.size(size),
         onPressed = onPressed,
     )
 }
 
 @Composable
-private fun ShoulderButton(label: String, modifier: Modifier = Modifier, onPressed: (Boolean) -> Unit) {
+private fun ShoulderButton(
+    label: String,
+    unitDp: Float,
+    palette: PadPalette,
+    modifier: Modifier = Modifier,
+    onPressed: (Boolean) -> Unit,
+) {
     VirtualPadButton(
         label = label,
-        shape = RoundedCornerShape(10.dp),
-        modifier = modifier.size(width = 62.dp, height = 34.dp),
+        shape = RoundedCornerShape((1.4f * unitDp).dp),
+        palette = palette,
+        fontSizeSp = unitDp * 2.1f,
+        modifier = modifier.size(width = (11.2f * unitDp).dp, height = (6.4f * unitDp).dp),
         onPressed = onPressed,
     )
 }
 
 @Composable
-private fun CenterPillButton(label: String, modifier: Modifier = Modifier, onPressed: (Boolean) -> Unit) {
+private fun AuxPillButton(
+    label: String,
+    unitDp: Float,
+    palette: PadPalette,
+    modifier: Modifier = Modifier,
+    onPressed: (Boolean) -> Unit,
+) {
     VirtualPadButton(
         label = label,
         shape = RoundedCornerShape(50),
-        modifier = modifier.size(width = 58.dp, height = 28.dp),
-        fontSizeSp = 10f,
+        palette = palette,
+        modifier = modifier.size(width = (8.4f * unitDp).dp, height = (5.0f * unitDp).dp),
+        fontSizeSp = unitDp * 1.75f,
+        onPressed = onPressed,
+    )
+}
+
+@Composable
+private fun CenterPillButton(
+    label: String,
+    unitDp: Float,
+    palette: PadPalette,
+    modifier: Modifier = Modifier,
+    onPressed: (Boolean) -> Unit,
+) {
+    VirtualPadButton(
+        label = label,
+        shape = RoundedCornerShape(50),
+        palette = palette,
+        modifier = modifier.size(width = (10.2f * unitDp).dp, height = (5.0f * unitDp).dp),
+        fontSizeSp = unitDp * 1.7f,
         onPressed = onPressed,
     )
 }
@@ -268,17 +347,19 @@ private fun CenterPillButton(label: String, modifier: Modifier = Modifier, onPre
 private fun VirtualPadButton(
     label: String,
     shape: Shape,
+    palette: PadPalette,
     modifier: Modifier = Modifier,
-    fontSizeSp: Float = 12f,
+    fontSizeSp: Float = 14f,
     onPressed: (Boolean) -> Unit,
 ) {
     val colors = Amphora.colors
+    val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
 
-    val fill = if (pressed) colors.accent.copy(alpha = 0.34f) else PAD_SURFACE
-    val stroke = if (pressed) colors.accent else PAD_HAIRLINE
-    val strokeWidth = if (pressed) 1.5.dp else 1.dp
-    val fg = if (pressed) colors.accent else colors.text.copy(alpha = 0.86f)
+    val fill = if (pressed) colors.accent.copy(alpha = 0.36f) else palette.surface
+    val stroke = if (pressed) colors.accent else palette.hairline
+    val strokeWidth = if (pressed) 1.75.dp else 1.dp
+    val fg = if (pressed) colors.accent else colors.text.copy(alpha = palette.labelAlpha)
 
     val currentOnPressed by rememberUpdatedState(onPressed)
 
@@ -303,6 +384,7 @@ private fun VirtualPadButton(
                                     down.consume()
                                     activeId = down.id
                                     pressed = true
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                     currentOnPressed(true)
                                 }
                             } else {
@@ -343,9 +425,11 @@ private fun VirtualPadButton(
 private fun VirtualAnalogStick(
     label: String,
     floating: Boolean,
+    palette: PadPalette,
     onVector: (nx: Float, ny: Float) -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 140.dp,
+    size: Dp = 156.dp,
+    labelSp: Float = 12f,
 ) {
     val colors = Amphora.colors
     var active by remember { mutableStateOf(false) }
@@ -429,9 +513,9 @@ private fun VirtualAnalogStick(
             val knobRadius = this.size.minDimension * 0.16f
 
             // Base ring
-            drawCircle(color = PAD_SURFACE, radius = outerRadius, center = baseCenter)
+            drawCircle(color = palette.surface, radius = outerRadius, center = baseCenter)
             drawCircle(
-                color = if (active) colors.accent.copy(alpha = 0.65f) else PAD_HAIRLINE,
+                color = if (active) colors.accent.copy(alpha = 0.65f) else palette.hairline,
                 radius = outerRadius,
                 center = baseCenter,
                 style = Stroke(width = (if (active) 1.5.dp else 1.dp).toPx()),
@@ -441,7 +525,7 @@ private fun VirtualAnalogStick(
             val tickInner = outerRadius - 6.dp.toPx()
             val tickOuter = outerRadius - 2.dp.toPx()
             val tickStroke = 1.dp.toPx()
-            val tickColor = PAD_HAIRLINE
+            val tickColor = palette.hairline
             drawLine(
                 tickColor,
                 Offset(baseCenter.x, baseCenter.y - tickOuter),
@@ -477,12 +561,12 @@ private fun VirtualAnalogStick(
                 )
             }
             drawCircle(
-                color = if (active) colors.accent.copy(alpha = 0.42f) else PAD_KNOB_IDLE,
+                color = if (active) colors.accent.copy(alpha = 0.42f) else palette.knobIdle,
                 radius = knobRadius,
                 center = knobCenter,
             )
             drawCircle(
-                color = if (active) colors.accent else colors.textMuted.copy(alpha = 0.55f),
+                color = if (active) colors.accent else colors.textMuted.copy(alpha = palette.labelAlpha * 0.65f),
                 radius = knobRadius,
                 center = knobCenter,
                 style = Stroke(width = 1.5.dp.toPx()),
@@ -491,8 +575,8 @@ private fun VirtualAnalogStick(
         if (!active) {
             Text(
                 text = label,
-                style = Amphora.type.monoSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Medium),
-                color = colors.textMuted.copy(alpha = 0.72f),
+                style = Amphora.type.monoSmall.copy(fontSize = labelSp.sp, fontWeight = FontWeight.Medium),
+                color = colors.textMuted.copy(alpha = palette.labelAlpha * 0.82f),
             )
         }
     }
@@ -500,6 +584,7 @@ private fun VirtualAnalogStick(
 
 @Composable
 private fun VirtualDpad(
+    palette: PadPalette,
     onDirection: (hatX: Int, hatY: Int) -> Unit,
     modifier: Modifier = Modifier,
     size: Dp = 114.dp,
@@ -592,13 +677,13 @@ private fun VirtualDpad(
 
             fun drawArm(left: Float, top: Float, width: Float, height: Float, lit: Boolean) {
                 drawRoundRect(
-                    color = if (lit) colors.accent.copy(alpha = 0.38f) else PAD_SURFACE,
+                    color = if (lit) colors.accent.copy(alpha = 0.38f) else palette.surface,
                     topLeft = Offset(left, top),
                     size = Size(width, height),
                     cornerRadius = corner,
                 )
                 drawRoundRect(
-                    color = if (lit) colors.accent else PAD_HAIRLINE,
+                    color = if (lit) colors.accent else palette.hairline,
                     topLeft = Offset(left, top),
                     size = Size(width, height),
                     cornerRadius = corner,
@@ -613,12 +698,26 @@ private fun VirtualDpad(
             drawArm(w - armL - 2.dp.toPx(), cy - armW / 2f, armL, armW, hatX > 0)
 
             // Center pivot disc
-            drawCircle(color = PAD_SURFACE, radius = armW * 0.38f, center = Offset(cx, cy))
+            drawCircle(color = palette.surface, radius = armW * 0.38f, center = Offset(cx, cy))
             drawCircle(
-                color = PAD_HAIRLINE,
+                color = palette.hairline,
                 radius = armW * 0.38f,
                 center = Offset(cx, cy),
                 style = Stroke(width = strokePx),
+            )
+        }
+    }
+}
+
+private data class PadPalette(val surface: Color, val knobIdle: Color, val hairline: Color, val labelAlpha: Float) {
+    companion object {
+        fun of(surfaceAlpha: Float): PadPalette {
+            val a = surfaceAlpha.coerceIn(0.20f, 0.85f)
+            return PadPalette(
+                surface = Color(0xFF131518).copy(alpha = a),
+                knobIdle = Color(0xFF1B1E22).copy(alpha = (a + 0.16f).coerceIn(0.32f, 0.92f)),
+                hairline = Color.White.copy(alpha = (a * 0.45f).coerceIn(0.14f, 0.45f)),
+                labelAlpha = (a + 0.36f).coerceIn(0.60f, 0.96f),
             )
         }
     }
@@ -630,7 +729,4 @@ private fun clampVector(delta: Offset, maxRadius: Float): Offset {
     return if (dist <= maxRadius || dist == 0f) delta else delta * (maxRadius / dist)
 }
 
-private val PAD_SURFACE = Color(0x8C131518) // #131518 @ 55%
-private val PAD_KNOB_IDLE = Color(0xB31B1E22) // #1B1E22 @ 70%
-private val PAD_HAIRLINE = Color(0x2EFFFFFF) // #FFFFFF @ 18%
 private const val DPAD_SECTOR_THRESHOLD = 0.38f

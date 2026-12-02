@@ -106,9 +106,14 @@ internal class SessionActivity : ComponentActivity() {
                 isVisible = false
                 setContent {
                     val ui by SessionHost.ui.collectAsStateWithLifecycle()
-                    if (ui?.virtualGamepadVisible == true) {
+                    val currentUi = ui
+                    if (currentUi?.virtualGamepadVisible == true) {
                         AmphoraTheme {
-                            VirtualGamepadOverlay(onUpdate = SessionHost::updateOverlayGamepad)
+                            VirtualGamepadOverlay(
+                                scaleFactor = currentUi.gamepadScale.factor,
+                                surfaceAlpha = currentUi.gamepadOpacity.surfaceAlpha,
+                                onUpdate = SessionHost::updateOverlayGamepad,
+                            )
                         }
                     }
                 }
@@ -193,6 +198,15 @@ internal class SessionActivity : ComponentActivity() {
             override fun setTouchMode(mode: TouchMode) = SessionHost.setTouchMode(mode)
 
             override fun setVirtualGamepad(enabled: Boolean) = SessionHost.setVirtualGamepad(enabled)
+
+            override fun setGamepadScale(scale: GamepadScale) = SessionHost.setGamepadScale(scale)
+
+            override fun setGamepadOpacity(opacity: GamepadOpacity) = SessionHost.setGamepadOpacity(opacity)
+
+            override fun sendShortcutKey(keyCode: Int, metaState: Int) {
+                SessionHost.closeMenu()
+                surface.post { SessionHost.sendShortcutKey(keyCode, metaState) }
+            }
         }
 
     /** Back to raw keys, and the bars the keyboard brought along go away again. */

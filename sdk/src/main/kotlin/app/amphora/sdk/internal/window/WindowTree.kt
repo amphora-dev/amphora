@@ -62,11 +62,15 @@ internal class WindowTree(
         /** A Wine surface committed a new frame. */
         fun onFramePresented() = Unit
 
+        /** Reset host GDI frame metrics when a native Vulkan/GL client swapchain attaches. */
+        fun onPresentMetricsReset() = Unit
+
         /** Trackpad virtual cursor moved or changed drag state. */
         fun onTrackpadCursor(state: TrackpadCursorState) = Unit
     }
 
     private val windows = HashMap<Int, WineWindow>()
+    private val activeClientSurfaces = HashSet<Int>()
     private var messageWindow: WineWindow? = null
     private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
     private val touchIds = IntArray(MAX_TRACKPAD_POINTERS)
@@ -126,6 +130,7 @@ internal class WindowTree(
 
     internal fun unregister(hwnd: Int) {
         windows.remove(hwnd)
+        activeClientSurfaces.remove(hwnd)
     }
 
     // WineDriver.Listener: called on the main thread.
@@ -203,11 +208,20 @@ internal class WindowTree(
         events.onGamepadRumble(id, lowFreq, highFreq, durationMs)
     }
 
-    internal fun surfaceChanged(hwnd: Int, surface: Surface?, opengl: Boolean) =
+    internal fun surfaceChanged(hwnd: Int, surface: Surface?, opengl: Boolean) {
+        if (opengl && surface != null && activeClientSurfaces.add(hwnd)) {
+            events.onPresentMetricsReset()
+        } else if (opengl && surface == null) {
+            activeClientSurfaces.remove(hwnd)
+        }
         port.surfaceChanged(hwnd, surface, opengl)
+    }
 
     /** A client view's surface is gone (the activity stopped, the view left the tree). */
-    internal fun clientSurfaceLost(hwnd: Int) = port.surfaceChanged(hwnd, null, true)
+    internal fun clientSurfaceLost(hwnd: Int) {
+        activeClientSurfaces.remove(hwnd)
+        port.surfaceChanged(hwnd, null, true)
+    }
 
     internal fun motion(hwnd: Int, action: Int, x: Int, y: Int, buttons: Int, vscroll: Int): Boolean =
         port.motion(hwnd, action, x, y, buttons, vscroll)
@@ -224,7 +238,9 @@ internal class WindowTree(
     }
 
     internal fun framePresented() {
-        events.onFramePresented()
+        // When a Vulkan/OpenGL ClientView is active, WineView only repaints GDI chrome (e.g.
+        // a 10 Hz title bar) while 3D frames bypass TextureView via ASurfaceTransaction.
+        if (activeClientSurfaces.isEmpty()) events.onFramePresented()
     }
 
     internal fun handleTrackpadTouch(hwnd: Int, event: MotionEvent): Boolean {

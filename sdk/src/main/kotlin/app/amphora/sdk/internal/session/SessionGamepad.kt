@@ -140,7 +140,7 @@ internal class SessionGamepad(
         }
         pendingRumble.remove(deviceId)?.let(handler::removeCallbacks)
         port.disconnect(deviceId)
-        log("amphora: gamepad removed id=$deviceId")
+        log("gamepad removed id=$deviceId")
         notifyPhysicalCount()
     }
 
@@ -228,7 +228,7 @@ internal class SessionGamepad(
             return false
         }
         devices[id] = TrackedDevice(id = id, virtual = true, hasRumble = hasRumble)
-        log("amphora: virtual gamepad connected id=$id name=$name rumble=$hasRumble")
+        log("virtual gamepad connected id=$id name=$name rumble=$hasRumble")
         return true
     }
 
@@ -264,14 +264,14 @@ internal class SessionGamepad(
         val tracked = devices.remove(id) ?: return
         pendingRumble.remove(id)?.let(handler::removeCallbacks)
         port.disconnect(id)
-        log("amphora: virtual gamepad disconnected id=${tracked.id}")
+        log("virtual gamepad disconnected id=${tracked.id}")
     }
 
     // Rumble callback from Wine (non-blocking coalescing)
 
     fun onRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
         val tracked = devices[id] ?: return
-        log("amphora: gamepad rumble id=$id low=$lowFreq high=$highFreq dur=$durationMs")
+        log("gamepad rumble id=$id low=$lowFreq high=$highFreq dur=$durationMs")
         if (tracked.virtual || !tracked.hasRumble) return
 
         pendingRumble.remove(id)?.let(handler::removeCallbacks)
@@ -322,7 +322,7 @@ internal class SessionGamepad(
                 rightTriggerAxis = rightTrig,
                 hasAnalogTriggers = leftTrig >= 0 || rightTrig >= 0,
             )
-        log("amphora: gamepad connected id=${device.id} vid=${vid.toString(16)} pid=${pid.toString(16)} name=$name")
+        log("gamepad connected id=${device.id} vid=${vid.toString(16)} pid=${pid.toString(16)} name=$name")
         notifyPhysicalCount()
     }
 

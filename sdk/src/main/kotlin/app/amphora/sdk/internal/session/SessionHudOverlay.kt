@@ -301,7 +301,7 @@ private fun hudScaleLabel(mode: ScaleMode): String = stringResource(
     },
 )
 
-private fun readBatteryTempC(context: Context): Float? {
+internal fun readBatteryTempC(context: Context): Float? {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
     val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
     return if (tenths > 0) tenths / 10f else null

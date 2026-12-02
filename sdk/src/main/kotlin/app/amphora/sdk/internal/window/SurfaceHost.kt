@@ -170,6 +170,10 @@ internal class SurfaceHost(context: Context) : ViewGroup(context) {
         presents.recordPresent(timestampNs)
     }
 
+    fun resetPresentMetrics() {
+        presents.reset()
+    }
+
     fun presentMetrics(nowNs: Long = System.nanoTime()): PresentMetrics = presents.snapshot(nowNs)
 
     fun show(view: View) {
