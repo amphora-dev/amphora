@@ -18,7 +18,7 @@
 
 **Amphora** 是一个在 Android 上原生运行 Windows x86/x64 游戏的运行时 SDK——无 glibc 容器、无 `proot`/`chroot`、无 X11 服务、无 PulseAudio 守护进程。它将多个底层组件整合成原生 Android 引擎：直接面向 **Android Bionic** 交叉编译的 Valve **Proton 11**（`aarch64` + `arm64ec`）、内嵌于 Wine 的 **FEX-Emu**（`libarm64ecfex` / `libwow64fex`）、**DXVK 3.1.1** 与 **vkd3d-proton**、**Mesa Turnip 26.3.1** KGSL Vulkan HAL、每 `HWND` 独立零拷贝 **`SurfaceControl` + `AHardwareBuffer`** 交换链（支持高通 UBWC 内联硬件旋转直扫）、绕过 Android seccomp 封禁 `futex_waitv` 的净室 **640 KiB 无锁 Android fsync** 引擎、原生 **AAudio 回调音频驱动**（`wineaaudio.drv`），以及原生 **`winebus/bus_android.c`** `memfd`/seqlock 手柄与 `ClipCursor` 相对鼠标子系统——全部封装为可嵌入的 Android SDK（`:sdk` AAR），并附带一个仅调用公开 API 的 Jetpack Compose 薄壳（`:app`）。
 
-> **当前进度（`2026.11-m3.9`）**：里程碑 1–3（Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链）、原生 AAudio（`wineaaudio.drv`）、GnuTLS 3.8.11 + Android 14+ Conscrypt CA、原生 Android DNS（`dnsapi.so` + 宿主 `SessionNetwork` + `nsiproxy` 路由回退）、静态 CJK 字体（雅黑纵向度量）、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄与 `ClipCursor` 指针捕获、FEX 安装器 `AppOverrides`、`dxvk.conf`、实时 HUD、触控板/虚拟手柄叠加层与双语 AAR 均已完成并在真机验证。OpenGL（Zink）、`winegstreamer` 与 Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
+> **当前进度（`2026.12-m3.14`）**：里程碑 1–3（基于 Proton Experimental `20261123b` 的 Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链 + `VK_KHR_present_wait{,2}` 与 **Mesa WGL/Zink OpenGL**）、原生 AAudio（`wineaaudio.drv`）、**GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 媒体解码栈**（`winegstreamer` + `winedmo`）、GnuTLS 3.8.11 + Android 14+ Conscrypt CA、原生 Android DNS（`dnsapi.so` + 宿主 `SessionNetwork` + `nsiproxy` 路由回退）、静态 CJK 字体（雅黑纵向度量）、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄与 `ClipCursor` 指针捕获、FEX 安装器 `AppOverrides`、`dxvk.conf`、实时 HUD、三标签会话菜单、触控板与 Moonlight 网格虚拟手柄叠加层及双语 AAR 均已完成并在真机验证。Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
 
 ---
 
@@ -105,7 +105,7 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 
 - **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 的 1,699 条链接约 4.5 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
 - **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
-- **自动化测试矩阵**：真机 **30/30** 冒烟套件（`tools/device/smoke.sh full`，约 133 秒，覆盖 FEX 64/32、三架构 Vulkan、64/32 位 AIO `vk`/`dx8`–`dx12`、`audio64/32`、`tls64/32`、`dns64/32`、`input64/32`、CJK `font`、严格 `cow`、`maps` 零 `libandroid.so`、`fsyncstress` 与 `p0test`）+ **320+** 项 JVM 单元测试与属性测试（覆盖 `:sdk`、`:app`、`:ui`）。
+- **自动化测试矩阵**：真机 **39 项**完整冒烟套件（`tools/device/smoke.sh full`，覆盖 FEX 64/32、三架构 Vulkan、64/32 位 AIO `vk`/`gl`/`dx7`–`dx12`、`presentwait64/32`、`audio64/32`、`media64/32`、`tls64/32`、`dns64/32`、`input64/32`、CJK `font`、严格 `cow`、`maps` 零 `libandroid.so`、`winver`、`fsyncstress` 与 `p0test`）+ **336 项** JVM 单元测试与属性测试（`:sdk` 299、`:app` 26、`:ui` 11）。
 
 ---
 
@@ -152,7 +152,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 # 快速冒烟（约 20 秒）：FEX 64/32、三架构 Vulkan 离屏、64 位 DX11、32 位 DX9
 tools/device/smoke.sh
 
-# 完整 30 项矩阵（约 130 秒）：全后端 64/32 AIO、音频、TLS/HTTPS、DNS、手柄/鼠标、CJK 字体、COW、maps、fsync 压测与 P0 回归
+# 完整 39 项矩阵：全后端 64/32 AIO（含 GL/DX7）、presentwait、音频、媒体解码、TLS/HTTPS、DNS、手柄/鼠标、CJK 字体、COW、maps、winver、fsync 压测与 P0 回归
 tools/device/smoke.sh full
 
 # 单后端图形微基准（8 秒）
@@ -188,12 +188,13 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 | [`ui/`](ui/) | 黑曜石与赤陶色 Jetpack Compose 设计系统（`app.amphora.ui`） |
 | [`app/`](app/) | 仅依赖 `:sdk` 公开 API 的参考薄壳（`app.amphora`） |
 | [`tools/`](tools/) | 设备端测试程序与自动化脚本（`smoke.sh`、`aio.sh`、`vktest`、`fextest`、`audiotest`、`tlstest`、`dnstest`、`inputtest`、`fonttest`、`cowtest`、`synctest`） |
-| [`docs/`](docs/) | 实时进度与实测证据（[`TRACKING.md`](docs/TRACKING.md)）、架构决策（[`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)）、设置目录（[`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)）与品牌视觉资产（[`docs/assets/`](docs/assets/)） |
+| [`docs/`](docs/) | 实时进度与实测证据（[`TRACKING.md`](docs/TRACKING.md)）、架构决策（[`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)）、设置目录（[`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)）与品牌/博客视觉资产（[`docs/assets/`](docs/assets/)） |
+| [`.kiro/`](.kiro/) | Kiro 架构转向规则（D1–D17）、3 项移植技能、3 条自动化 v1 保存钩子与正式规格（`settings-pbt`、`bilingual-i18n`） |
 
 ### 配套仓库
 
 - [`amphora-dev/amphora-engine`](https://github.com/amphora-dev/amphora-engine) — 可复现的 BuildStream 配方，由 CI 构建并发布设备端 runtime（Wine、FEX、DXVK、vkd3d-proton、Mesa Turnip、GnuTLS、Noto CJK）
-- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental（`amphora/exp-11.0-20261027b`）及 Bionic、`wineandroid.drv`、`wineaaudio.drv`、Android fsync 与 `winebus/bus_android.c` 补丁
+- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental（`amphora/exp-11.0-20261123b`）及 Bionic、`wineandroid.drv`（UBWC 与 `VK_KHR_present_wait{,2}`）、`wineaaudio.drv`、`winegstreamer`/`winedmo`、Android fsync 与 `winebus/bus_android.c` 补丁
 - [`amphora-dev/buildstream-sdk`](https://github.com/amphora-dev/buildstream-sdk) — 宿主 SDK、Android NDK r29 与 `llvm-mingw` 交叉工具链
 - [`amphora-dev/content_manifest`](https://github.com/amphora-dev/content_manifest) — 上游组件提交版本与校验和清单
 
