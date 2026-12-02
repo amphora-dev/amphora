@@ -105,7 +105,7 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 
 - **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; ~4.5 MiB with WoW64 + DXVK/vkd3d-proton's 1,699 links). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
 - **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC`, `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix**: **30/30** on-device smoke tests (`tools/device/smoke.sh full`, ~133s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `dns64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `fsyncstress`, and `p0test`) + **320+** JVM unit and property-based tests across `:sdk`, `:app`, and `:ui`.
+- **Automated Test Matrix**: **30/30** on-device smoke tests (`tools/device/smoke.sh full`, ~121s covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`dx8`–`dx12`, `audio64/32`, `tls64/32`, `dns64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `fsyncstress`, and `p0test`) + **330** JVM unit and property-based tests across `:sdk`, `:app`, and `:ui`.
 
 ---
 
@@ -188,7 +188,8 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 | [`ui/`](ui/) | Obsidian & fired-clay Jetpack Compose design system (`app.amphora.ui`) |
 | [`app/`](app/) | Thin reference shell (`app.amphora`) consuming only `:sdk` public APIs |
 | [`tools/`](tools/) | On-device test binaries & harnesses (`smoke.sh`, `aio.sh`, `vktest`, `fextest`, `audiotest`, `tlstest`, `dnstest`, `inputtest`, `fonttest`, `cowtest`, `synctest`) |
-| [`docs/`](docs/) | Live status & verified evidence ([`TRACKING.md`](docs/TRACKING.md)), architecture decisions ([`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)), settings catalog ([`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)), and brand assets ([`docs/assets/`](docs/assets/)) |
+| [`docs/`](docs/) | Live status & verified evidence ([`TRACKING.md`](docs/TRACKING.md)), architecture decisions ([`12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)), settings catalog ([`13-SETTINGS-CATALOG.md`](docs/research/13-SETTINGS-CATALOG.md)), and brand/blog assets ([`docs/assets/`](docs/assets/)) |
+| [`.kiro/`](.kiro/) | Kiro steering rules (D1–D17), 3 domain porting skills, 3 automated v1 hooks, and formal specs (`settings-pbt`, `bilingual-i18n`) |
 
 ### Companion Repositories
 
