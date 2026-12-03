@@ -39,14 +39,17 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-# Default cloud test set: core 24-test matrix (x86 translation, winver switching,
-# 64/32-bit Media Foundation + wmvcore decoding, 3-arch Vulkan offscreen, and
-# AIO vk/gl/dx7-dx12 x 64/32-bit).
+# Default cloud test set: 31-test zero-internet regression matrix (x86 translation,
+# winver switching, D13 COW, CJK fonts, H6 maps cleanliness, D16 fsync stress, ARM64EC P0,
+# 64/32-bit Media Foundation + wmvcore decoding, 3-arch Vulkan offscreen,
+# VK_KHR_present_wait{,2}, and AIO vk/gl/dx7-dx12 x 64/32-bit).
 if [ "${#TESTS[@]}" -eq 0 ] || [ "${TESTS[0]}" = "cloud" ] || [ "${TESTS[0]}" = "full" ]; then
   TESTS=(
     hello64 hello32 winver
+    cow font maps fsyncstress p0test
     media64 media32
     vk-arm64 vk-x64 vk-x86
+    presentwait64 presentwait32
     aio64-vk aio32-vk
     aio64-gl aio32-gl
     aio64-dx7 aio32-dx7
@@ -95,8 +98,8 @@ CI_LOCK="/data/redroid/ci-work/ci.lock"
 LVP_RELEASE_URL="https://github.com/amphora-dev/amphora-engine/releases/download/ci-lavapipe-mesa-26.3.1-r2"
 LVP_SHA256_LIB="2f459a54b293a2275abd5e5948d51c275d0e7a0c25e38f6dda0df04b401d758d"
 LVP_SHA256_HAL="524b782923946e6b6630db5340d352cd87fc33b9e62d09d41776cced602fb928"
-ASSETS_TAR_URL="https://github.com/amphora-dev/amphora/releases/download/ci-test-assets-v1/ci-test-assets-v1.tar.gz"
-ASSETS_TAR_SHA256="1d086a0151a09053a414d73c57d1bee7887420282ace7b996016740e136d6e52"
+ASSETS_TAR_URL="https://github.com/amphora-dev/amphora/releases/download/ci-test-assets-v2/ci-test-assets-v2.tar.gz"
+ASSETS_TAR_SHA256="4b7d53eda35d68a812c0a5694bdf6797a3074f6a7a2d3ca1440fe31d222753ac"
 AIO_RELEASE_URL="https://cnb.cool/atowerlight/aio-graphics-test/-/releases/download/amphora"
 AIO_SHA256_64="236c5539869f942a218ba6f8486b0d395eb562dee8be612702c0f868cbf09623"
 AIO_SHA256_32="107dfbe80837e20b01118dde2da12fce63fd91ee30424ad2c5e63b836a48e1f0"
@@ -137,13 +140,15 @@ ensure_file() {
 ensure_file "$LVP_RELEASE_URL/libvulkan_lvp.so" "$LVP_SHA256_LIB" "$CI_LVP_DIR/libvulkan_lvp.so"
 ensure_file "$LVP_RELEASE_URL/vulkan.lvp.so" "$LVP_SHA256_HAL" "$CI_LVP_DIR/vulkan.lvp.so"
 
-# Test binaries: x86/vk from ci-test-assets-v1, AIO from the Amphora CNB fork (v2.3.1 + D3D8/watchdog fixes).
+# Test binaries: x86/vk/media/audio/cow/font/bench from ci-test-assets-v2, AIO from the Amphora CNB fork.
 if [ "$(cat "$CI_ASSETS_DIR/.ci-test-assets.sha256" 2>/dev/null || true)" != "$ASSETS_TAR_SHA256" ] \
    || [ ! -f "$CI_ASSETS_DIR/x86/hello64.exe" ] \
-   || [ ! -f "$CI_ASSETS_DIR/vk/vktest-arm64.exe" ]; then
-  ensure_file "$ASSETS_TAR_URL" "$ASSETS_TAR_SHA256" "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz"
-  tar -xzf "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz" -C "$CI_ASSETS_DIR"
-  rm -f "$CI_ASSETS_DIR/ci-test-assets-v1.tar.gz"
+   || [ ! -f "$CI_ASSETS_DIR/vk/presentwait64.exe" ] \
+   || [ ! -f "$CI_ASSETS_DIR/media/mediatest64.exe" ] \
+   || [ ! -f "$CI_ASSETS_DIR/cow/cowtest64.exe" ]; then
+  ensure_file "$ASSETS_TAR_URL" "$ASSETS_TAR_SHA256" "$CI_ASSETS_DIR/ci-test-assets-v2.tar.gz"
+  tar -xzf "$CI_ASSETS_DIR/ci-test-assets-v2.tar.gz" -C "$CI_ASSETS_DIR"
+  rm -f "$CI_ASSETS_DIR/ci-test-assets-v2.tar.gz"
   printf '%s\n' "$ASSETS_TAR_SHA256" > "$CI_ASSETS_DIR/.ci-test-assets.sha256"
 fi
 ensure_file "$AIO_RELEASE_URL/AIO-Graphics-Test-64bit.exe" "$AIO_SHA256_64" "$CI_ASSETS_DIR/aio/AIO-Graphics-Test-64bit.exe" 755
@@ -195,10 +200,11 @@ adb -s "$SERIAL" shell '
 # AIO benchmark results under /sdcard/Download/amphora-test/aio/ without permission issues.
 sudo rm -rf "$CI_DATA_DIR/media/0/Download/amphora-test"
 adb -s "$SERIAL" shell "mkdir -p /sdcard/Download/amphora-test"
-adb -s "$SERIAL" push "$CI_ASSETS_DIR/x86" "$CI_ASSETS_DIR/vk" "$CI_ASSETS_DIR/aio" /sdcard/Download/amphora-test/ >/dev/null
-if [ -d "$CI_ASSETS_DIR/media" ]; then
-  adb -s "$SERIAL" push "$CI_ASSETS_DIR/media" /sdcard/Download/amphora-test/ >/dev/null
-fi
+for d in x86 vk aio media audio cow font bench; do
+  if [ -d "$CI_ASSETS_DIR/$d" ]; then
+    adb -s "$SERIAL" push "$CI_ASSETS_DIR/$d" /sdcard/Download/amphora-test/ >/dev/null
+  fi
+done
 # Lavapipe (CPU software Vulkan) hits DXVK's 5s submission timeout on D3D8/D3D9 GPL
 # compilation; disable GPL only inside this ephemeral cloud CI test harness.
 adb -s "$SERIAL" shell "printf 'dxvk.enableGraphicsPipelineLibrary = False\n' > /sdcard/Download/amphora-test/aio/dxvk.conf"

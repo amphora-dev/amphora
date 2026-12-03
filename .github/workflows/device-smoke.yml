@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       suite:
-        description: "Test suite: cloud (24 tests), quick (7 tests), or space-separated test names"
+        description: "Test suite: cloud (31 tests), quick (7 tests), or space-separated test names"
         type: string
         default: "cloud"
       bench:
