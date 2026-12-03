@@ -50,15 +50,36 @@ program() {
         if [ -z "$exits" ]; then report "$name" "$t0" ok "$verdict"
         elif "$RUN" wait-exit 15; then report "$name" "$t0" ok "$verdict, exited by itself"
         else
-          local alive
-          alive="$(adb -s "$S" shell 'run-as app.amphora sh -c "for p in /proc/[0-9]*; do [ -r \"\$p/cmdline\" ] || continue; c=\$(tr \"\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null || true); case \"\$c\" in *.exe*|*wineserver*|*amphora:wine*) echo \"\$c\" ;; esac; done"' 2>/dev/null | tr -d '\r' | tr '\n' '|' | sed 's/|$//')"
-          report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s${alive:+ (alive: $alive)}"
+          adb -s "$S" shell 'run-as app.amphora sh -c "
+            for p in /proc/[0-9]*; do
+              [ -r \"\$p/cmdline\" ] || continue
+              c=\$(tr \"\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null || true)
+              case \"\$c\" in *.exe*|*wineserver*|*amphora:wine*)
+                pid=\${p#/proc/}
+                echo \"PID \$pid: \$c\"
+                for t in \"\$p\"/task/*; do
+                  tid=\${t##*/}
+                  comm=\$(cat \"\$t/comm\" 2>/dev/null || true)
+                  wchan=\$(cat \"\$t/wchan\" 2>/dev/null || true)
+                  echo \"  tid=\$tid comm=\$comm wchan=\$wchan\"
+                done
+              ;; esac
+            done
+          "' 2>/dev/null | tr -d '\r' > "/tmp/smoke-fail-${name}.log" || true
+          adb -s "$S" logcat -d -v time 2>/dev/null \
+            | grep -E 'DEBUG|FATAL|AndroidRuntime|tombstone|SIGSEGV|SIGABRT|wineandroid|wine:|Amphora|libc|FEX' \
+            | tail -n 120 >> "/tmp/smoke-fail-${name}.log" || true
+          report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s"
         fi ;;
       *) report "$name" "$t0" fail "$verdict" ;;
     esac
   else
     local tail_log
     tail_log="$("$RUN" cat cache/smoke.log 2>/dev/null | tr -d '\r' | tail -n 3 | tr '\n' '|' | sed 's/|$//')"
+    adb -s "$S" logcat -d -v time 2>/dev/null \
+      | grep -E 'DEBUG|FATAL|AndroidRuntime|tombstone|SIGSEGV|SIGABRT|wineandroid|wine:|Amphora|libc|FEX' \
+      | grep -v -E '(dequeue|queue)Buffer_ioctl' \
+      | tail -n 200 > "/tmp/smoke-fail-${name}.log" || true
     report "$name" "$t0" fail "no verdict; ${tail_log:-empty smoke.log}; $("$RUN" log 3 | tail -n 1)"
   fi
   "$RUN" end
