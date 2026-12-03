@@ -54,7 +54,9 @@ program() {
       *) report "$name" "$t0" fail "$verdict" ;;
     esac
   else
-    report "$name" "$t0" fail "no verdict; $("$RUN" log 3 | tail -n 1)"
+    local tail_log
+    tail_log="$("$RUN" cat cache/smoke.log 2>/dev/null | tr -d '\r' | tail -n 3 | tr '\n' '|' | sed 's/|$//')"
+    report "$name" "$t0" fail "no verdict; ${tail_log:-empty smoke.log}; $("$RUN" log 3 | tail -n 1)"
   fi
   "$RUN" end
 }
