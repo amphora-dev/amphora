@@ -1,13 +1,17 @@
 package app.amphora.logs
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
 import app.amphora.R
+import app.amphora.sdk.logs.DiagnosticReport
 import app.amphora.sdk.logs.LogFile
 import app.amphora.sdk.session.SessionState
+import java.io.File
 import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -97,6 +101,32 @@ class LogViewModel(private val graph: AppGraph, val id: String) : ViewModel() {
         reloads.value++
     }
 
+    fun buildDiagnosticReport(onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val file = graph.sdk.logs.file(id)
+            val logText =
+                withContext(Dispatchers.IO) {
+                    val tail = graph.sdk.logs.tail(id, MAX_LINES, MAX_BYTES).joinToString("\n")
+                    if (file.length() > MAX_BYTES) {
+                        val head = readHead(file, HEAD_BYTES)
+                        if (head.isEmpty()) tail else "$head\n$tail"
+                    } else {
+                        tail
+                    }
+                }
+            val device =
+                runCatching { graph.sdk.device() }.getOrNull()?.let { info ->
+                    val details = listOfNotNull(info.soc, info.gpu, "Android ${info.android}").joinToString(", ")
+                    "${info.manufacturer} ${info.model} ($details)"
+                } ?: "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+            val report =
+                withContext(Dispatchers.Default) {
+                    DiagnosticReport.format(logText, recipeId = graph.sdk.recipe.id, deviceSummary = device)
+                }
+            onReady(report)
+        }
+    }
+
     /** Null when the file has not changed since [previous]. */
     private suspend fun read(previous: LogText?): LogText? {
         val file = graph.sdk.logs.file(id)
@@ -113,5 +143,20 @@ class LogViewModel(private val graph: AppGraph, val id: String) : ViewModel() {
     private companion object {
         const val MAX_LINES = 5_000
         const val MAX_BYTES = 1 shl 20
+        const val HEAD_BYTES = 32 * 1024
+
+        fun readHead(file: File, maxBytes: Int): String = try {
+            RandomAccessFile(file, "r").use { raf ->
+                val count = raf.length().coerceAtMost(maxBytes.toLong()).toInt()
+                if (count <= 0) return ""
+                val buf = ByteArray(count)
+                raf.readFully(buf)
+                val decoded = buf.decodeToString()
+                val cut = decoded.lastIndexOf('\n')
+                if (cut > 0 && raf.length() > count) decoded.substring(0, cut) else decoded
+            }
+        } catch (_: IOException) {
+            ""
+        }
     }
 }

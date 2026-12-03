@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
@@ -85,6 +86,7 @@ fun LogScreen(id: String, onBack: () -> Unit) {
     }
 
     val copyLabel = stringResource(R.string.log_copy_label)
+    val reportLabel = stringResource(R.string.log_report_label)
     val linesCount =
         text?.let {
             val base = pluralStringResource(R.plurals.log_lines_count, it.lines.size, it.lines.size)
@@ -113,6 +115,9 @@ fun LogScreen(id: String, onBack: () -> Unit) {
             IconAction(Icons.Outlined.Refresh, stringResource(R.string.btn_reload), model::reload)
             IconAction(Icons.Outlined.ContentCopy, stringResource(R.string.btn_copy), {
                 copy(copyLabel, shown.joinToString("\n") { it.value })
+            })
+            IconAction(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.log_copy_report), {
+                model.buildDiagnosticReport { copy(reportLabel, it) }
             })
             IconAction(Icons.Outlined.Share, stringResource(R.string.btn_share), {
                 share(context, graph.sdk.logs.shareUri(id), name.name) { graph.messages.show(it, Message.Tone.Error) }

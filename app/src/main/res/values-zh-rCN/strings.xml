@@ -347,6 +347,8 @@
     <string name="log_share_chooser">分享日志</string>
     <string name="log_share_no_app">没有能接收文件的应用</string>
     <string name="log_read_error">E 读不了日志：%1$s</string>
+    <string name="log_copy_report">复制诊断报告</string>
+    <string name="log_report_label">诊断报告</string>
 
     <!-- System -->
     <string name="system_title">系统</string>

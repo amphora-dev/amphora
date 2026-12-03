@@ -362,6 +362,8 @@
     <string name="log_share_chooser">Share log</string>
     <string name="log_share_no_app">No app available to receive files</string>
     <string name="log_read_error">E Cannot read log: %1$s</string>
+    <string name="log_copy_report">Copy diagnostic report</string>
+    <string name="log_report_label">Diagnostic report</string>
 
     <!-- System -->
     <string name="system_title">System</string>
