@@ -73,8 +73,8 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                 summary = "Implementation used for Direct3D 8.",
                 summaryRes = R.string.amphora_set_d3d8_summary,
                 rationale =
-                "Under evaluation. Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while " +
-                    "DXVK's native D3D8 path already passes our test suite.",
+                "Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while " +
+                    "DXVK's native D3D8 path is faster and passes our 64/32-bit Turnip suite.",
                 rationaleRes = R.string.amphora_set_d3d8_rationale,
             ),
             targets = listOf("DLL override: d3d8"),
@@ -129,14 +129,49 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                 summary = "Implementation used for legacy DirectX 1–7 titles.",
                 summaryRes = R.string.amphora_set_ddraw_summary,
                 rationale =
-                "Under evaluation (M3). Proton uses Wine's built-in implementation; we will benchmark " +
-                    "built-in vs. d7vk before finalizing options.",
+                "Proton uses Wine's built-in implementation; on Y700 Turnip, WineD3D → Zink runs " +
+                    "64/32-bit DX7 at 4.7k–5.5k fps without bundling extra 32-bit wrappers.",
                 rationaleRes = R.string.amphora_set_ddraw_rationale,
             ),
             targets = listOf("ddraw.dll symlink & DLL override"),
             targetRes = listOf(R.string.amphora_target_ddraw),
-            planned = "M3: finalized after graphics matrix testing",
-            plannedRes = R.string.amphora_planned_ddraw,
+            requires = Component.OpenGl,
+        ),
+    )
+    add(
+        SettingSpec(
+            id = "d3d.compilerThreads",
+            group = g,
+            level = SettingLevel.Advanced,
+            type =
+            SettingType.Choice(
+                listOf(
+                    ChoiceOption("4", "4 (Balanced)", R.string.amphora_opt_compiler_balanced),
+                    ChoiceOption("2", "2 (Low thermal)", R.string.amphora_opt_compiler_low),
+                    ChoiceOption("6", "6"),
+                    ChoiceOption("auto", "Unlimited (DXVK default)", R.string.amphora_opt_compiler_unlimited),
+                ),
+            ),
+            default = "4",
+            scope = SettingScope.Both,
+            doc =
+            SettingDoc(
+                title = "Shader Compiler Threads",
+                titleRes = R.string.amphora_set_compiler_threads_title,
+                summary = "Maximum background threads DXVK uses to compile shaders.",
+                summaryRes = R.string.amphora_set_compiler_threads_summary,
+                rationale =
+                "On 8-core mobile SoCs, DXVK's default spawns 9 compiler threads that saturate all cores, " +
+                    "throttle thermals, and starve render and audio threads. Capping at 4 cuts CPU contention " +
+                    "while keeping shader compilation fast.",
+                rationaleRes = R.string.amphora_set_compiler_threads_rationale,
+                verify = "DXVK: Using N compiler threads in session logs.",
+                verifyRes = R.string.amphora_set_compiler_threads_verify,
+            ),
+            targets = listOf("dxvk.conf: dxvk.numCompilerThreads"),
+            targetRes = listOf(R.string.amphora_target_dxvk_compiler_threads),
+            requires = Component.Dxvk,
+            effect = { if (it != "auto") dxvk("dxvk.numCompilerThreads", it) },
         ),
     )
     add(
@@ -282,8 +317,8 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                 summary = "Video memory capacity exposed to the game.",
                 summaryRes = R.string.amphora_set_vram_summary,
                 rationale =
-                "Under evaluation. Mobile SoCs share unified RAM; reporting too much VRAM can make games " +
-                    "over-allocate and trigger Android's low-memory killer.",
+                "Turnip reports unified memory with live VK_EXT_memory_budget so Auto adapts safely " +
+                    "to Android's memory headroom. Set a lower cap per game if a title over-allocates.",
                 rationaleRes = R.string.amphora_set_vram_rationale,
             ),
             targets = listOf("dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory"),

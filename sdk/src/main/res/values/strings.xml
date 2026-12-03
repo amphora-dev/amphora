@@ -248,7 +248,7 @@
 
     <string name="amphora_set_d3d8_title">D3D8 Backend</string>
     <string name="amphora_set_d3d8_summary">Implementation used for Direct3D 8.</string>
-    <string name="amphora_set_d3d8_rationale">Under evaluation. Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while DXVK\'s native D3D8 path already passes our test suite.</string>
+    <string name="amphora_set_d3d8_rationale">Proton defaults D3D8 to WineD3D, but here WineD3D adds a Zink layer while DXVK\'s native D3D8 path is faster and passes our 64/32-bit Turnip suite.</string>
     <string name="amphora_target_dll_d3d8">DLL override: d3d8</string>
 
     <string name="amphora_opt_ddraw_builtin">Wine Built-in</string>
@@ -257,9 +257,17 @@
     <string name="amphora_opt_ddraw_cnc_detail">Classic 2D games, 32-bit only</string>
     <string name="amphora_set_ddraw_title">DirectDraw / D3D1–7 Backend</string>
     <string name="amphora_set_ddraw_summary">Implementation used for legacy DirectX 1–7 titles.</string>
-    <string name="amphora_set_ddraw_rationale">Under evaluation (M3). Proton uses Wine\'s built-in implementation; we will benchmark built-in vs. d7vk before finalizing options.</string>
+    <string name="amphora_set_ddraw_rationale">Proton uses Wine\'s built-in implementation; on Y700 Turnip, WineD3D → Zink runs 64/32-bit DX7 at 4.7k–5.5k fps without bundling extra 32-bit wrappers.</string>
     <string name="amphora_target_ddraw">ddraw.dll symlink &amp; DLL override</string>
-    <string name="amphora_planned_ddraw">M3: finalized after graphics matrix testing</string>
+
+    <string name="amphora_opt_compiler_balanced">4 (Balanced)</string>
+    <string name="amphora_opt_compiler_low">2 (Low thermal)</string>
+    <string name="amphora_opt_compiler_unlimited">Unlimited (DXVK default)</string>
+    <string name="amphora_set_compiler_threads_title">Shader Compiler Threads</string>
+    <string name="amphora_set_compiler_threads_summary">Maximum background threads DXVK uses to compile shaders.</string>
+    <string name="amphora_set_compiler_threads_rationale">On 8-core mobile SoCs, DXVK\'s default spawns 9 compiler threads that saturate all cores, throttle thermals, and starve render and audio threads. Capping at 4 cuts CPU contention while keeping shader compilation fast.</string>
+    <string name="amphora_set_compiler_threads_verify">DXVK: Using N compiler threads in session logs.</string>
+    <string name="amphora_target_dxvk_compiler_threads">dxvk.conf: dxvk.numCompilerThreads</string>
 
     <string name="amphora_opt_aniso_app">Application-controlled</string>
     <string name="amphora_set_aniso_title">Anisotropic Filtering</string>
@@ -280,7 +288,7 @@
 
     <string name="amphora_set_vram_title">Reported VRAM</string>
     <string name="amphora_set_vram_summary">Video memory capacity exposed to the game.</string>
-    <string name="amphora_set_vram_rationale">Under evaluation. Mobile SoCs share unified RAM; reporting too much VRAM can make games over-allocate and trigger Android\'s low-memory killer.</string>
+    <string name="amphora_set_vram_rationale">Turnip reports unified memory with live VK_EXT_memory_budget so Auto adapts safely to Android\'s memory headroom. Set a lower cap per game if a title over-allocates.</string>
     <string name="amphora_target_dxvk_vram">dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory</string>
 
     <string name="amphora_set_d3d12_fl_title">D3D12 Feature Level</string>

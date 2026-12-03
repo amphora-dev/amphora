@@ -289,17 +289,23 @@ class SessionPlannerTest {
         ) { SCREEN }
         val game = game(prefixId = "g1")
 
-        // Defaults emit nothing
+        // Defaults emit mobile compiler thread cap (dxvk.numCompilerThreads = 4)
         val defaultPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
-        assertNull(defaultPlan.spec.env["DXVK_CONFIG_FILE"])
-        assertNull(defaultPlan.dxvkConfigFile)
+        val expectedFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
+        val expectedDos = "Z:" + expectedFile.absolutePath.replace('/', '\\')
+        assertEquals(expectedDos, defaultPlan.spec.env["DXVK_CONFIG_FILE"])
+        assertEquals(expectedFile, defaultPlan.dxvkConfigFile)
+
+        // Setting d3d.compilerThreads=auto with no other overrides leaves dxvk.conf unused
+        dxvkSettings.setGame(game, "d3d.compilerThreads", "auto")
+        val unlimitedPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
+        assertNull(unlimitedPlan.spec.env["DXVK_CONFIG_FILE"])
+        assertNull(unlimitedPlan.dxvkConfigFile)
 
         // Setting overrides emits DXVK_CONFIG_FILE pointing to prefix amphora-dxvk.conf
         dxvkSettings.setGame(game, "d3d.anisotropy", "16")
         dxvkSettings.setGame(game, "d3d.vendor", "amd")
         val plan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
-        val expectedFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
-        val expectedDos = "Z:" + expectedFile.absolutePath.replace('/', '\\')
         assertEquals(expectedDos, plan.spec.env["DXVK_CONFIG_FILE"])
         assertEquals(expectedFile, plan.dxvkConfigFile)
 

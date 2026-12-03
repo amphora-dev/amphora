@@ -407,11 +407,18 @@ class EffectiveConfigTest {
     }
 
     @Test
-    fun `dxvk conf settings stay empty at defaults and emit keys when customized`() {
+    fun `dxvk conf settings default to 4 compiler threads and emit keys when customized`() {
         val withDxvk = setOf(Component.Wine, Component.Dxvk)
         val defaults = build(components = withDxvk)
-        assertEquals(emptyList<ConfigEntry>(), defaults.dxvkConfig)
-        assertEquals("", defaults.dxvkConfText())
+        assertEquals(
+            listOf(ConfigEntry("dxvk.numCompilerThreads", "4", "d3d.compilerThreads")),
+            defaults.dxvkConfig,
+        )
+        assertEquals("dxvk.numCompilerThreads = 4\n", defaults.dxvkConfText())
+
+        val unlimited = build(global = mapOf("d3d.compilerThreads" to "auto"), components = withDxvk)
+        assertEquals(emptyList<ConfigEntry>(), unlimited.dxvkConfig)
+        assertEquals("", unlimited.dxvkConfText())
 
         val customized = build(
             global = mapOf("d3d.anisotropy" to "8"),
@@ -424,6 +431,7 @@ class EffectiveConfigTest {
         )
         assertEquals(
             listOf(
+                ConfigEntry("dxvk.numCompilerThreads", "4", "d3d.compilerThreads"),
                 ConfigEntry("d3d9.samplerAnisotropy", "8", "d3d.anisotropy"),
                 ConfigEntry("d3d11.samplerAnisotropy", "8", "d3d.anisotropy"),
                 ConfigEntry("dxgi.maxFrameLatency", "1", "d3d.maxFrameLatency"),

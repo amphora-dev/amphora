@@ -239,7 +239,7 @@
 
     <string name="amphora_set_d3d8_title">D3D8 实现</string>
     <string name="amphora_set_d3d8_summary">Direct3D 8 的实现。</string>
-    <string name="amphora_set_d3d8_rationale">待验证。Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，而 DXVK 原生 D3D8 路径已通过全部测试。</string>
+    <string name="amphora_set_d3d8_rationale">Proton 默认把 D3D8 交给 WineD3D；我们这里 WineD3D 要多走一层 Zink，而 DXVK 原生 D3D8 路径更快且已通过 Y700 Turnip 64/32 位实测。</string>
     <string name="amphora_target_dll_d3d8">DLL 覆盖 d3d8</string>
 
     <string name="amphora_opt_ddraw_builtin">Wine 内置</string>
@@ -248,9 +248,17 @@
     <string name="amphora_opt_ddraw_cnc_detail">2D 老游戏，仅 32 位</string>
     <string name="amphora_set_ddraw_title">DirectDraw / D3D1–7 实现</string>
     <string name="amphora_set_ddraw_summary">最老一代 DirectX 的实现。</string>
-    <string name="amphora_set_ddraw_rationale">待验证（M3）。Proton 用 Wine 内置；M3 用矩阵比较 Wine 内置和 d7vk，再定默认值和保留哪几个。</string>
+    <string name="amphora_set_ddraw_rationale">Proton 用 Wine 内置实现；Y700 Turnip 上 WineD3D → Zink 跑 64/32 位 DX7 可达 4.7k–5.5k fps，无需额外打包 32 位转译器。</string>
     <string name="amphora_target_ddraw">ddraw.dll 链接与 DLL 覆盖</string>
-    <string name="amphora_planned_ddraw">M3：图形矩阵后定</string>
+
+    <string name="amphora_opt_compiler_balanced">4（均衡）</string>
+    <string name="amphora_opt_compiler_low">2（低温）</string>
+    <string name="amphora_opt_compiler_unlimited">不限（DXVK 默认）</string>
+    <string name="amphora_set_compiler_threads_title">着色器编译线程数</string>
+    <string name="amphora_set_compiler_threads_summary">DXVK 后台编译着色器最多使用的线程数。</string>
+    <string name="amphora_set_compiler_threads_rationale">在 8 核移动 SoC 上，DXVK 默认会开 9 个编译线程打满全部核心，引发温控降频并饿死渲染和音频线程；默认限制为 4 可大幅减轻争抢同时保持编译速度。</string>
+    <string name="amphora_set_compiler_threads_verify">会话日志中的 DXVK: Using N compiler threads。</string>
+    <string name="amphora_target_dxvk_compiler_threads">dxvk.conf：dxvk.numCompilerThreads</string>
 
     <string name="amphora_opt_aniso_app">游戏决定</string>
     <string name="amphora_set_aniso_title">各向异性过滤</string>
@@ -271,7 +279,7 @@
 
     <string name="amphora_set_vram_title">报告的显存</string>
     <string name="amphora_set_vram_summary">游戏看到的显存大小。</string>
-    <string name="amphora_set_vram_rationale">待验证。统一内存，显存就是系统内存；报太大，游戏按高画质分配，可能被 Android 杀进程。M3 先看 Turnip 在 Y700 上报多少再定。</string>
+    <string name="amphora_set_vram_rationale">Turnip 按统一内存上报并通过 VK_EXT_memory_budget 动态同步 Android 实时可用预算，「自动」默认安全可用；个别游戏过度分配时按游戏下调上限。</string>
     <string name="amphora_target_dxvk_vram">dxvk.conf：dxgi.maxDeviceMemory、dxgi.maxSharedMemory</string>
 
     <string name="amphora_set_d3d12_fl_title">D3D12 特性级别</string>

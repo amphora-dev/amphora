@@ -69,12 +69,13 @@ data class SettingSpec<T>(
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
 | D3D9 / 10 / 11 实现 | DXVK / WineD3D | DXVK | Proton 的默认；Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路 | 全 / 游 | DLL 覆盖（`d3d9`、`d3d10core`、`d3d11`、`dxgi`）；对应 Proton 的 `PROTON_USE_WINED3D` |
-| D3D8 实现 | DXVK / WineD3D | DXVK | Proton 默认把 D3D8 交给 WineD3D（`dxvkd3d8` 修正才用 DXVK）；我们这里 WineD3D 要多走 Zink（且尚未构建），M3 已在 Turnip 上验证 64/32 位 DX8 经 DXVK 全部通过 | 全 / 游 | DLL 覆盖 `d3d8` |
-| DirectDraw / D3D1–7 实现 | Wine 内置（WineD3D → Zink）/ d7vk / DxWrapper / cnc-ddraw | 待验证（M3） | Proton 用 Wine 内置。旧仓库默认 DxWrapper（转 D3D9 → DXVK），另有 d7vk（直接转 Vulkan）和 cnc-ddraw（2D 老游戏，自带 287 个按游戏配置）；这三个只有 32 位。旧仓库在 Y700 上 64 位 dx7 走 WineD3D → Zink 能出画。M3 用矩阵比 Wine 内置和 d7vk，再定默认值和留几个 | 游 | `ddraw.dll` 链接与 DLL 覆盖 |
+| D3D8 实现 | DXVK / WineD3D | DXVK | Proton 默认把 D3D8 交给 WineD3D（`dxvkd3d8` 修正才用 DXVK）；我们这里 WineD3D 要多走一层 Zink，Y700 Turnip 上 64/32 位 DX8 经 DXVK 已全部验证通过 | 全 / 游 | DLL 覆盖 `d3d8` |
+| DirectDraw / D3D1–7 实现 | Wine 内置（WineD3D → Zink）/ d7vk / DxWrapper / cnc-ddraw | Wine 内置（WineD3D → Zink） | Proton 用 Wine 内置。Y700 Turnip 上 64/32 位 DX7 经 WineD3D → Zink 实测达 5,483 / 4,762 fps（AIO 8s，33% 画面），无需额外打包 32 位转译器；d7vk / DxWrapper / cnc-ddraw 保持占位按需评估 | 游 | `ddraw.dll` 链接与 DLL 覆盖 |
+| 着色器编译线程数（高级） | 4（均衡）/ 2（低温）/ 6 / 不限（DXVK 默认） | 4（均衡） | 在 8 核移动 SoC 上，DXVK 默认拉起 9 个编译线程打满全部核心（FFXIV 实测 696% CPU），既引发 42.5°C 温控降频又饿死渲染和音频线程；默认限 4 线程将 CPU 压回 107–170%、65s 帧率从 54.7 升至 66.0 FPS（+20.7%）且音频 0 欠载 | 全 / 游 | `dxvk.numCompilerThreads` |
 | 各向异性过滤 | 游戏决定 / 2× / 4× / 8× / 16× | 游戏决定 | 强制高倍数在移动 GPU 上吃带宽；需要时按游戏开 | 全 / 游 | `d3d9.samplerAnisotropy`、`d3d11.samplerAnisotropy` |
 | 最大帧延迟（高级） | 自动 / 1 / 2 / 3 | 自动 | 由 DXVK 按交换链决定；1 降低输入延迟但可能掉帧 | 游 | `dxgi.maxFrameLatency`、`d3d9.maxFrameLatency` |
 | 向游戏报告的显卡（高级） | 真实（Qualcomm Adreno）/ AMD / NVIDIA | 真实 | 伪装成 NVIDIA 会让游戏走 NVAPI / DLSS 路径，伪装成 AMD 会走厂商专用路径；只给拒绝未知厂商的游戏按游戏伪装 | 游 | `dxgi.customVendorId` / `customDeviceId` |
-| 报告的显存（高级） | 自动 / 2 / 4 / 6 / 8 GB | 自动（待验证） | 统一内存，显存就是系统内存。报太大，游戏按高画质分配，可能被 Android 杀进程；M3 先看 Turnip 在 Y700 上报多少再定 | 游 | `dxgi.maxDeviceMemory`、`dxgi.maxSharedMemory` |
+| 报告的显存（高级） | 自动 / 2 / 4 / 6 / 8 GB | 自动 | Y700（14.80 GB RAM）实测 Turnip 26.3.1 上报 `Heap 0: 11.9 GiB`（GravityMark 读到 `11.10 GB`）并启用 `VK_EXT_memory_budget`，FFXIV 运行时 DXVK 动态追踪 Android 实时预算（约 5.0–5.4 GB）；默认「自动」安全可用，个别过度分配的游戏按游戏下调上限 | 游 | `dxgi.maxDeviceMemory`、`dxgi.maxSharedMemory` |
 | D3D12 特性级别（高级） | 自动 / 11_0 / 12_0 / 12_1 / 12_2 | 自动（真的不设） | vkd3d-proton 按设备能力报告；个别游戏在高级别下出错时按游戏降（Proton 也这样做）。旧仓库的"自动"其实固定成 12_1（§6.2） | 游 | `VKD3D_FEATURE_LEVEL` |
 | D3D12 着色器模型（高级） | 自动 / 6_0 … 6_9 | 自动 | 由 vkd3d-proton 按驱动能力决定；强制驱动不支持的版本，游戏可能起不来 | 游 | `VKD3D_SHADER_MODEL` |
 | D3D12 光线追踪（高级） | 自动 / 关 / 强制 | 自动 | vkd3d-proton 自己判断驱动是否安全支持 DXR；强制会跳过它的检查 | 游 | `VKD3D_CONFIG`（`nodxr` / `dxr`） |
@@ -160,7 +161,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 ## 5. 待定
 
-- 带"待验证"的默认值：DirectDraw / D3D1–7 实现（Mesa WGL / Zink 已随 `2026.11-m3.10` 发布，待在 Y700 Turnip 上实测对比 WineD3D→Zink 与 d7vk）、报告的显存、Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`；`wine.windowsVersion` 与 `gl.*` / `WineD3D` 选项已在 `2026.11-m3.10` 落地。）
+- 带"待验证"的默认值：Windows 组件（`d3dcompiler_47` 原生覆盖路径）。（同步方式已在 `2026.11-m3.5` / D16 定为 `自动` 开启 Android fsync；D3D8 已在 M3 验证默认 `DXVK`；`wine.windowsVersion` 与 `gl.*` / `WineD3D` 选项已在 `2026.11-m3.10` 落地；`d3d.ddraw`、`d3d.vram` 与 `d3d.compilerThreads` 已在 `2026.12-m3.15` 经 Y700 Turnip 实测拍板。）
 - 输入组的完整清单（触控板、RTS 手势、手柄映射与相对鼠标/指针捕获，随 `m3.6`–`m3.8` 逐步落地，RTS 仍待补齐）。音频已落地为原生 `wineaaudio.drv` 与 `audio.buffer`。
 - 按游戏修正的数据内容（导入 Proton 脚本里与 Android 相关的表，以及已实测条目：如 GravityMark `d3d12.featureLevel=12_2`、安装器 `fex.x87ReducedPrecision=off`）。
 
