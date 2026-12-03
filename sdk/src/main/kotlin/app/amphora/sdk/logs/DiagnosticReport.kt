@@ -32,6 +32,7 @@ public object DiagnosticReport {
         "MESA_SHADER_CACHE_MAX_SIZE" to "1024M",
         "FEX_DISKCACHE" to "1",
         "WINEDEBUG" to "-all",
+        "WINEDEBUG" to "-all,err+module,err+mscoree,err+vulkan",
         "MESA_SHADER_CACHE_DISABLE" to "false",
         "DXVK_LOG_LEVEL" to "none",
         "VKD3D_DEBUG" to "none",

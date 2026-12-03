@@ -22,7 +22,7 @@ class EffectiveConfigTest {
     fun `settings generate variables with the setting as origin`() {
         val config = build()
         val wineDebug = config.env.single { it.name == "WINEDEBUG" }
-        assertEquals(ConfigEntry("WINEDEBUG", "-all", SettingsCatalog.WINE_LOG), wineDebug)
+        assertEquals(ConfigEntry("WINEDEBUG", DEFAULT_WINEDEBUG, SettingsCatalog.WINE_LOG), wineDebug)
         assertFalse(wineDebug.fromEngine)
         assertEquals("en_US.UTF-8", config.envMap()["LC_ALL"])
         assertEquals("en_US.UTF-8", config.envMap()["LANG"])
@@ -45,7 +45,7 @@ class EffectiveConfigTest {
         )
         val effective = config.envMap()
         assertEquals("/prefix", effective["WINEPREFIX"])
-        assertEquals("-all", effective["WINEDEBUG"])
+        assertEquals(DEFAULT_WINEDEBUG, effective["WINEDEBUG"])
         assertEquals("d3d11=", effective["WINEDLLOVERRIDES"])
         assertEquals("70", effective["SteamGameId"])
         assertEquals(ConfigEntry("MY_FLAG", "1", SettingsCatalog.ENV), config.env.last())
@@ -291,10 +291,10 @@ class EffectiveConfigTest {
     @Test
     fun `Wine log levels map to WINEDEBUG`() {
         fun wineDebug(vararg values: Pair<String, String>) = build(global = mapOf(*values)).envMap()["WINEDEBUG"]
-        assertEquals("-all", wineDebug())
+        assertEquals(DEFAULT_WINEDEBUG, wineDebug())
         assertEquals("-all,err+all", wineDebug(SettingsCatalog.WINE_LOG to "err"))
         assertEquals("-all,err+all,warn+all", wineDebug(SettingsCatalog.WINE_LOG to "warn"))
-        assertEquals("-all", wineDebug(SettingsCatalog.WINE_LOG to "custom"))
+        assertEquals(DEFAULT_WINEDEBUG, wineDebug(SettingsCatalog.WINE_LOG to "custom"))
     }
 
     @Test
@@ -347,7 +347,7 @@ class EffectiveConfigTest {
         val lines = config.describe().lines()
         assertEquals("# env", lines.first())
         assertTrue(lines.toString(), "WINEPREFIX=/prefix    # engine" in lines)
-        assertTrue(lines.toString(), "WINEDEBUG=-all    # debug.wineLog" in lines)
+        assertTrue(lines.toString(), "WINEDEBUG=$DEFAULT_WINEDEBUG    # debug.wineLog" in lines)
         val rejected = lines.indexOf("# rejected (engine-owned)")
         assertTrue(lines.toString(), rejected > 0)
         assertEquals("# HOME=/root", lines[rejected + 1])

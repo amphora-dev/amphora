@@ -181,6 +181,9 @@ internal fun MutableList<SettingSpec>.addStorageSettings() {
     )
 }
 
+/** Fatal-only channels kept on in default "off" mode: zero output during normal runs. */
+internal const val DEFAULT_WINEDEBUG: String = "-all,err+module,err+mscoree,err+vulkan"
+
 internal fun MutableList<SettingSpec>.addDebugSettings() {
     val g = SettingGroup.Debug
     add(
@@ -215,10 +218,10 @@ internal fun MutableList<SettingSpec>.addDebugSettings() {
             targets = listOf("WINEDEBUG"),
             effect = {
                 when (it) {
-                    "off" -> env("WINEDEBUG", "-all")
+                    "off" -> env("WINEDEBUG", DEFAULT_WINEDEBUG)
                     "err" -> env("WINEDEBUG", "-all,err+all")
                     "warn" -> env("WINEDEBUG", "-all,err+all,warn+all")
-                    "custom" -> env("WINEDEBUG", wineDebugCustom.ifEmpty { "-all" })
+                    "custom" -> env("WINEDEBUG", wineDebugCustom.ifEmpty { DEFAULT_WINEDEBUG })
                 }
             },
         ),
