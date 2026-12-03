@@ -53,7 +53,7 @@ program() {
           adb -s "$S" shell 'run-as app.amphora sh -c "
             for p in /proc/[0-9]*; do
               [ -r \"\$p/cmdline\" ] || continue
-              c=\$(tr \"\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null || true)
+              c=\$(tr \"\\000\" \" \" < \"\$p/cmdline\" 2>/dev/null || true)
               case \"\$c\" in *.exe*|*wineserver*|*amphora:wine*)
                 pid=\${p#/proc/}
                 echo \"PID \$pid: \$c\"
@@ -65,10 +65,13 @@ program() {
                 done
               ;; esac
             done
-          "' 2>/dev/null | tr -d '\r' > "/tmp/smoke-fail-${name}.log" || true
-          adb -s "$S" logcat -d -v time 2>/dev/null \
-            | grep -E 'DEBUG|FATAL|AndroidRuntime|tombstone|SIGSEGV|SIGABRT|wineandroid|wine:|Amphora|libc|FEX' \
-            | tail -n 120 >> "/tmp/smoke-fail-${name}.log" || true
+          "' 2>/dev/null | tr -d '\000\r' > "/tmp/smoke-fail-${name}.log" || true
+          local stuck_pid
+          stuck_pid="$(grep -a '^PID ' "/tmp/smoke-fail-${name}.log" | grep -v 'explorer\.exe' | grep -m1 "$(basename "$exe")" | awk '{print $2}' | tr -d ':')"
+          if [ -n "$stuck_pid" ]; then
+            echo "=== debuggerd -b $stuck_pid ===" >> "/tmp/smoke-fail-${name}.log"
+            adb -s "$S" shell "debuggerd -b $stuck_pid" 2>&1 | tr -d '\r' >> "/tmp/smoke-fail-${name}.log" || true
+          fi
           report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s"
         fi ;;
       *) report "$name" "$t0" fail "$verdict" ;;
