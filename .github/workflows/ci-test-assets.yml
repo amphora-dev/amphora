@@ -1,0 +1,122 @@
+# Reproducibly builds and publishes Windows PE test binaries and synthetic
+# media clips as a prerelease asset (ci-test-assets-vN) for tools/device/cloud-smoke.sh.
+name: ci-test-assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to create or update (e.g. ci-test-assets-v2)"
+        type: string
+        required: true
+        default: "ci-test-assets-v2"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchain dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libvulkan-dev curl xz-utils
+
+      - name: Download llvm-mingw
+        run: |
+          ver="20250402"
+          tarball="llvm-mingw-${ver}-ucrt-ubuntu-20.04-x86_64.tar.xz"
+          curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/${ver}/${tarball}" -o "/tmp/${tarball}"
+          tar -xf "/tmp/${tarball}" -C /tmp
+          echo "/tmp/llvm-mingw-${ver}-ucrt-ubuntu-20.04-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Compile test binaries and synthetic media clips
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/stage"
+          OUT="$RUNNER_TEMP/out"
+          mkdir -p "$STAGE"/{x86,vk,media,audio,cow,font,bench/sync} "$OUT"
+
+          # Isolate Vulkan headers so system Linux stdint.h never shadows mingw headers.
+          VK_INC="$RUNNER_TEMP/vkinc"
+          mkdir -p "$VK_INC"
+          ln -s /usr/include/vulkan "$VK_INC/vulkan"
+          [ -d /usr/include/vk_video ] && ln -s /usr/include/vk_video "$VK_INC/vk_video" || true
+
+          # x86 translation (hello)
+          x86_64-w64-mingw32-clang -O2 -Wall -o "$STAGE/x86/hello64.exe" tools/fextest/hello.c -luser32
+          i686-w64-mingw32-clang   -O2 -Wall -o "$STAGE/x86/hello32.exe" tools/fextest/hello.c -luser32
+
+          # Vulkan offscreen (3 archs) + VK_KHR_present_wait{,2} (64/32-bit)
+          aarch64-w64-mingw32-clang -O2 -Wall -I"$VK_INC" -o "$STAGE/vk/vktest-arm64.exe" tools/vktest/vktest.c -luser32
+          x86_64-w64-mingw32-clang  -O2 -Wall -I"$VK_INC" -o "$STAGE/vk/vktest64.exe"     tools/vktest/vktest.c -luser32
+          i686-w64-mingw32-clang    -O2 -Wall -I"$VK_INC" -o "$STAGE/vk/vktest32.exe"     tools/vktest/vktest.c -luser32
+          x86_64-w64-mingw32-clang  -O2 -Wall -Werror -I"$VK_INC" -o "$STAGE/vk/presentwait64.exe" tools/vktest/presentwait.c -luser32
+          i686-w64-mingw32-clang    -O2 -Wall -Werror -I"$VK_INC" -o "$STAGE/vk/presentwait32.exe" tools/vktest/presentwait.c -luser32
+
+          # Media decoding + synthetic sample clips
+          x86_64-w64-mingw32-clang -O2 -Wall -Werror -o "$STAGE/media/mediatest64.exe" tools/mediatest/mediatest.c \
+            -lole32 -lmfplat -lmfreadwrite -lmfuuid -luuid -lm
+          i686-w64-mingw32-clang   -O2 -Wall -Werror -o "$STAGE/media/mediatest32.exe" tools/mediatest/mediatest.c \
+            -lole32 -lmfplat -lmfreadwrite -lmfuuid -luuid -lm
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i testsrc=duration=1:size=160x120:rate=30 \
+            -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 \
+            -c:v libx264 -pix_fmt yuv420p -profile:v baseline -c:a aac -b:a 64k -movflags +faststart \
+            "$STAGE/media/h264_aac.mp4"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i testsrc=duration=1:size=160x120:rate=30 \
+            -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 \
+            -c:v wmv2 -b:v 200k -c:a wmav2 -b:a 64k \
+            "$STAGE/media/wmv_wma.wmv"
+          ffmpeg -y -hide_banner -loglevel error \
+            -f lavfi -i sine=frequency=440:duration=1:sample_rate=44100 \
+            -c:a libmp3lame -b:a 64k \
+            "$STAGE/media/test.mp3"
+
+          # Audio (used by audio64/32 and maps)
+          x86_64-w64-mingw32-clang -O2 -Wall -o "$STAGE/audio/audiotest64.exe" tools/audiotest/audiotest.c -lole32 -ldsound -lwinmm -luuid -lm
+          i686-w64-mingw32-clang   -O2 -Wall -o "$STAGE/audio/audiotest32.exe" tools/audiotest/audiotest.c -lole32 -ldsound -lwinmm -luuid -lm
+
+          # Thin-prefix COW, CJK font, Android fsync stress, and ARM64EC P0 regression
+          x86_64-w64-mingw32-clang -O2 -Wall -Werror -o "$STAGE/cow/cowtest64.exe"            tools/cowtest/cowtest.c
+          x86_64-w64-mingw32-clang -O2 -Wall -Werror -o "$STAGE/font/fonttest64.exe"          tools/fonttest/fonttest.c -lgdi32
+          x86_64-w64-mingw32-clang -O2 -Wall         -o "$STAGE/bench/sync/fsyncstress64.exe" tools/synctest/fsyncstress.c
+          x86_64-w64-mingw32-clang -O2 -Wall         -o "$STAGE/bench/sync/p0test64.exe"      tools/synctest/p0test.c
+
+          TAG="${{ inputs.tag }}"
+          TARBALL="${TAG}.tar.gz"
+          tar --sort=name --mtime='@1764720000' --owner=0 --group=0 --numeric-owner \
+            -czf "$OUT/$TARBALL" -C "$STAGE" .
+          (cd "$OUT" && sha256sum "$TARBALL" > SHA256SUMS && cat SHA256SUMS)
+          tar -tzvf "$OUT/$TARBALL"
+
+      - name: Publish prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          OUT="$RUNNER_TEMP/out"
+          TARBALL="${TAG}.tar.gz"
+          NOTES="Reproducible Windows PE test binaries and synthetic media clips built from \`${GITHUB_SHA::12}\` for \`tools/device/cloud-smoke.sh\` and device smoke testing:
+          - \`x86/hello{64,32}.exe\`
+          - \`vk/vktest-{arm64,64,32}.exe\`, \`vk/presentwait{64,32}.exe\`
+          - \`media/mediatest{64,32}.exe\` + synthetic \`h264_aac.mp4\`, \`wmv_wma.wmv\`, \`test.mp3\`
+          - \`audio/audiotest{64,32}.exe\`
+          - \`cow/cowtest64.exe\`
+          - \`font/fonttest64.exe\`
+          - \`bench/sync/{fsyncstress64,p0test64}.exe\`"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$OUT/$TARBALL" "$OUT/SHA256SUMS" --clobber
+            gh release edit "$TAG" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$OUT/$TARBALL" "$OUT/SHA256SUMS" \
+              --prerelease \
+              --title "CI Test Assets (${TAG})" \
+              --notes "$NOTES"
+          fi

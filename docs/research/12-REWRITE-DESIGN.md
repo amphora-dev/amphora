@@ -19,7 +19,7 @@
 | D9  | 测试设备       | 暂时就用现有设备：Y700 `HA262AAH`（A830）                                                                                                                                              | dsh 第 3 轮 |
 | D10 | 设计文档       | 写在新仓库（即本文）。旧仓库的文档改动只留在本地，不推送（2026-11-08 改）                                                                                                              | dsh 第 3 轮；2026-11-08 |
 | D11 | 旧代码         | **不再建设旧代码。** 配套的基础建设项目（proton-wine、amphora-engine、content_manifest、Turnip 构建）不用考虑对旧代码的兼容，全按新设计改；验证也在新实现上做，旧仓库只看记录、不再跑。旧 App 在线读 content_manifest main 上的清单，改了就会坏，这一点接受，不打快照 | 2026-11-08 |
-| D12 | Wine 版本      | 跟 **Proton Experimental**，锁具体 tag，现在是 `experimental-11.0-20261027b`（原 P1，§3.2）                                                                                            | 2026-11-08 |
+| D12 | Wine 版本      | 跟 **Proton Experimental**，锁具体 tag，当前为 `experimental-11.0-20261123b`（原 P1，§3.2；2026-11-08 初定 `20261027b`，2026-12-02 升级）                                             | 2026-11-08；2026-12-02 |
 | D13 | 前缀           | 每个游戏一个**薄前缀**：内容寻址只读仓库 + 符号链接 + wineserver 写时复制；M1 的写时复制测试不通过就退回 Proton 式整份复制（原 P2，§3.3） | 2026-11-08 |
 | D14 | 出画           | 保留每 HWND 一层；交换链**重写**进 `wineandroid.drv`，宿主用 ASurfaceTransaction 送显，不移植旧的 BufferQueue 代理（原 P3，§3.1） | 2026-11-08 |
 | D15 | 设置覆盖层级   | 配方默认 < 用户全局 < 我们维护的按游戏修正 < 用户按游戏；修正盖过全局时界面要提示原因（13 §2）                                                                                     | 2026-11-08 |
@@ -131,7 +131,7 @@ dsh 第 3 轮在助手回复前被中断，之后的 Claude Code 接续会话 `1
 - **FIFO 和不限帧。** 事务默认不排队：前一张还没上屏就交新的，前一张会被丢掉。FIFO 用 `ASurfaceTransaction_setEnableBackPressure`（API 31）让合成器每张都显示，图像用完时程序自然被挡住。MAILBOX / IMMEDIATE 由宿主把关：合成器手里最多一个事务，等它的时候新帧覆盖旧帧，被覆盖的图像带着自己的渲染 fence 立刻还给程序，所以帧率不受刷新率限制，也不会每秒向合成器发几千个事务。
 - **宿主的层。** client 视图从 TextureView 换成 SurfaceView，原生端用 `ASurfaceControl_createFromWindow` 在它里面建子层（API 29，不需要 Kotlin 侧的 `setBuffer`，那个要 API 33 而且没法从 fd 造 `SyncFence`）。SurfaceView 跟着桌面视图一起被缩放，子层继承，实测位置和大小都对。SurfaceView 靠在 App 窗口上"打洞"显示，所以 client 组提到窗口整体视图之上；它不收输入，触摸落到下面的整体视图。`:sdk` 仍然没有 native 代码，宿主端的原生逻辑在 `wineandroid.so` 里。
 - **没有层的时候**（切后台、视图还没有 Surface）：帧先扣在宿主，每 100 ms 还一帧，程序不会空转；层回来时把最新的一帧放上去。
-- **还没做的**：第 2 条里的 present wait / present id、`setFrameTimeline` 的固定帧率、GDI 窗口走同一条路；第 3 条（只给需要的窗口分配层）现在是原样沿用上游的视图树；第 4 条里 HWC 已确认是 `DEVICE` 合成，UBWC 和电流没量。
+- **还没做的**：第 2 条里的 `setFrameTimeline` 固定帧率、GDI 窗口走同一条路（`VK_KHR_present_id{,2}` / `present_wait{,2}` 已在 `2026.11-m3.11` 落地）；第 3 条（只给需要的窗口分配层）现在是原样沿用上游的视图树；第 4 条里 HWC `DEVICE` 合成与高通 UBWC 直扫（`2026.11-m3.7`）均已验证，剩电流测量。
 
 **驱动和 Direct3D 的落地（2026-11-22，同一天稍后）。**
 
@@ -295,7 +295,7 @@ FFXIV Dawntrail Benchmark 在 `2026.11-m3.4`（纯 `wineserver` 同步）上实�
 1. **里程碑 1 已完成**（进度见 [`../TRACKING.md`](../TRACKING.md)）：出画、写时复制、桌面尺寸、DPI 设置（非 100% 时任务栏不跟着变，见 TRACKING）、薄前缀（2026-11-15，落地时的两处改动见 §3.3 末尾）。Wine 分支已推到 `amphora-dev/proton-wine`，构建已在 amphora-engine 的 CI 上（2026-11-08）。
 2. **设置清单**：按 [`13`](13-SETTINGS-CATALOG.md) 的结构定稿，先把"默认值来自 Recipe、四层覆盖（D15）"的数据模型落进 SDK。数据模型和四层解析已在 `:sdk`（`SettingsCatalog`，2026-11-12）；App 也已提前改成只用 SDK 公开 API 的壳（§2.3 第 4 步的 App 部分），SDK 接口还没定型。
 3. **M2：FEX**（进度见 TRACKING）：64 位和 32 位 x86 已在 Y700 上跑通（2026-11-15）；FEX 用 Proton tag 里钉的提交（`1c4f04b`，FEX-2610-101），正式 runtime 由 CI 发布（`…-fex-1c4f04b`），在设备上从 Release 下载安装后两个都通过。中间（2026-11-15 到 11-22）用过 FEX-2611.1 加一个上游修复：那是预防性的升级，没有设备上测到的问题作依据，tag 的版本当时就是通过的，所以改了回来。**规则：组件的版本跟 tag；要偏离（更新的版本、额外的上游修复），得先在设备上测到它修的问题，并把这个问题记进 TRACKING。**这样出了问题才能直接和 Steam 上的表现对照。FEX 磁盘缓存默认开，按 FEX 构建分目录，旧构建的由 FEX 自己清掉。M2 完成。
-4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）。还没做的：OpenGL（Zink）、720p 全屏 HWC 退回 `CLIENT` 合成排查、DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`present_wait`、HUD、UBWC 和电流的测量，见 TRACKING。
+4. **M3：图形栈**（进度见 TRACKING）：Wine 带 Vulkan、交换链、Turnip、DXVK、vkd3d-proton、帧率设置都已在 Y700 上跑通，runtime 由 CI 发布（2026-11-22，§3.1 末尾两段"落地"）；后续在 `m3.7`–`m3.11` 又陆续补齐了 720p UBWC 硬件直扫、性能 HUD、OpenGL（Zink）与 `VK_KHR_present_wait{,2}`。仍未做的：DXVK 和 vkd3d-proton 的 ARM64X 构建（要 Valve 的 llvm-mingw）、`setFrameTimeline` 与电流测量，见 TRACKING。
 5. **M3.3–M3.9：音频、TLS/DNS/字体、前台保活、Android fsync、P0/P1 修复、输入/手柄、UBWC 直扫与产品化（已完成，2026-11-29–30）**：原生 `wineaaudio.drv` + `SessionAudio`、GnuTLS 3.8.11 + Conscrypt CA、原生 Android `dnsapi.so` + 宿主 `SessionNetwork` 实时 `resolv.conf` + `nsiproxy` `/proc/net/route` 回退（零 `libandroid.so`）、静态 TrueType CJK TTC（对齐微软雅黑纵向度量）、每游戏着色器缓存、多级目录 `D:`、前台服务 `SessionService`、H6 平台库碰撞检查、D16 Android fsync、COW `MoveFileEx(REPLACE_EXISTING)`、4 项 P0 与 3 项 P1 Wine 修复、D17 原生手柄与 `ANDROID_ClipCursor` 相对鼠标、高通 UBWC 硬件旋转直扫（修复 720p HWC `CLIENT` 退化）、FEX 安装器自动关 `X87ReducedPrecision`、`ndis` `getifaddrs()` 回退、分层透明点击穿透、以及 `dxvk.conf`/性能 HUD/触控板/虚拟手柄/双语 AAR 均已落地。
 6. **下一步（按证据驱动推进）**：
    - **P0 OpenGL（Zink）+ DirectDraw / D3D1–7（`2026.11-m3.10` 已发布并经云端 22/22 验收，待 Y700 Turnip 复测）**：`amphora-engine` `5a3dbe4`（CI `46654581150`）已发布 `amphora-wine-11.0-4ceb8b9e7f42-fex-1c4f04b-gfx-d22d5684`（Mesa 26.3.1 ARM64EC + i386 PE `opengl32.dll` + `libgallium_wgl.dll`，优先 `R8G8B8{X,A}8_UNORM` 匹配 Android AHB 交换链，零 `libandroid.so`、零 `proton-wine` 补丁）；`recipe.json` 已升至 `2026.11-m3.10` 并加入 `"opengl"` 组件，放开 `gl.*` 与 `wined3d` 选项。云端 ReDroid 15 Lavapipe 实测 22/22 全通过（含 64/32 位 GL/DX7），待 Y700 Turnip 上复测 `smoke.sh full`（35 项）及对比 `d3d.ddraw`（WineD3D→Zink vs d7vk）。
