@@ -17,6 +17,9 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
                     // The runtime is arm64-v8a only.
                     ndk { abiFilters += "arm64-v8a" }
                 }
+                androidResources {
+                    localeFilters += setOf("en", "zh-rCN")
+                }
                 // One committed debug keystore (Android's public default credentials):
                 // the generated ~/.android/debug.keystore differs per machine, and an
                 // APK signed elsewhere cannot be installed over another one.

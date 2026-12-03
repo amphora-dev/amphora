@@ -37,12 +37,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -212,14 +206,14 @@ private fun BootStatus(ui: SessionUi, modifier: Modifier, actions: OverlayAction
                 stringResource(R.string.amphora_btn_close),
                 onClick = actions::close,
                 kind = ButtonKind.Primary,
-                icon = Icons.Outlined.Close,
+                icon = OverlayIcons.Close,
             )
         } else {
             AmphoraButton(
                 stringResource(R.string.amphora_btn_cancel),
                 onClick = actions::end,
                 kind = ButtonKind.Ghost,
-                icon = Icons.Outlined.Close,
+                icon = OverlayIcons.Close,
             )
         }
     }
@@ -233,7 +227,7 @@ private fun StepRow(label: String, state: StepState) {
     Row(Modifier.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
             when (state) {
-                StepState.Done -> Icon(Icons.Outlined.Check, null, tint = colors.ok, modifier = Modifier.size(16.dp))
+                StepState.Done -> Icon(OverlayIcons.Check, null, tint = colors.ok, modifier = Modifier.size(16.dp))
                 StepState.Active -> StatusDot(Tone.Accent, pulse = true, size = 7.dp)
                 StepState.Failed -> StatusDot(Tone.Danger, size = 7.dp)
                 StepState.Pending, StepState.Unknown -> StatusDot(Tone.Neutral, size = 5.dp)
@@ -403,14 +397,14 @@ private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
                             stringResource(R.string.amphora_btn_cancel),
                             onClick = { confirmEnd = false },
                             kind = ButtonKind.Ghost,
-                            icon = Icons.Outlined.Close,
+                            icon = OverlayIcons.Close,
                             modifier = Modifier.weight(1f),
                         )
                         AmphoraButton(
                             stringResource(R.string.amphora_btn_confirm_end),
                             onClick = actions::end,
                             kind = ButtonKind.Danger,
-                            icon = Icons.Outlined.PowerSettingsNew,
+                            icon = OverlayIcons.PowerSettingsNew,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -423,14 +417,14 @@ private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
                             stringResource(R.string.amphora_btn_resume),
                             onClick = actions::resume,
                             kind = ButtonKind.Primary,
-                            icon = Icons.Outlined.PlayArrow,
+                            icon = OverlayIcons.PlayArrow,
                             modifier = Modifier.weight(1f),
                         )
                         AmphoraButton(
                             stringResource(R.string.amphora_btn_end_session),
                             onClick = { confirmEnd = true },
                             kind = ButtonKind.Danger,
-                            icon = Icons.Outlined.PowerSettingsNew,
+                            icon = OverlayIcons.PowerSettingsNew,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -573,7 +567,7 @@ private fun ControlsTab(ui: SessionUi, actions: OverlayActions) {
     AmphoraButton(
         stringResource(R.string.amphora_btn_keyboard),
         onClick = actions::keyboard,
-        icon = Icons.Outlined.Keyboard,
+        icon = OverlayIcons.Keyboard,
         modifier = Modifier.fillMaxWidth(),
     )
 }

@@ -12,6 +12,7 @@ junit4 = "4.13.2"
 spotless = "8.0.0"
 # Used by Spotless in the root build script.
 ktlint = "1.7.1"
+tukaaniXz = "1.9"
 
 [libraries]
 # Gradle plugins, on the build-logic classpath.
@@ -40,6 +41,7 @@ androidx-compose-material-icons-extended = { group = "androidx.compose.material"
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
+tukaani-xz = { group = "org.tukaani", name = "xz", version.ref = "tukaaniXz" }
 
 junit4 = { group = "junit", name = "junit", version.ref = "junit4" }
 

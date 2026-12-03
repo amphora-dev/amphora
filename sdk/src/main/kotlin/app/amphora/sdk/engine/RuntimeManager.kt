@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
  * Owns the runtime the recipe pins: finds it on disk, installs it (download
  * or side-loaded archive → verify → extract → check), and removes it.
  *
- * Side-loading: an archive named `<runtime>.tar.gz` in the app's external
+ * Side-loading: an archive named `<runtime>.tar.xz` in the app's external
  * files directory (`/sdcard/Android/data/<package>/files/`) is used instead of
  * downloading. It is verified exactly like a download.
  */
@@ -160,10 +160,10 @@ public class RuntimeManager internal constructor(
     }
 
     private fun sideloaded(): File? = paths.sideload
-        ?.let { File(it, "${artifact.name}.tar.gz") }
+        ?.let { File(it, artifact.archiveName) }
         ?.takeIf { it.isFile && it.length() == artifact.size }
 
-    private fun partial(): File = File(paths.downloads, "${artifact.name}.tar.gz.part")
+    private fun partial(): File = File(paths.downloads, "${artifact.archiveName}.part")
 
     private fun inspect(): RuntimeState {
         installer.installed(artifact)?.let { return RuntimeState.Ready(it) }
@@ -249,7 +249,7 @@ public class RuntimeManager internal constructor(
         installer.stale(keep = artifact.name).forEach { dir ->
             runCatching { deleteTree(dir) }.onFailure { AmphoraLog.w("cannot remove $dir", it) }
         }
-        paths.downloads.listFiles()?.filter { it.name != "${artifact.name}.tar.gz.part" }?.forEach { it.delete() }
+        paths.downloads.listFiles()?.filter { it.name != "${artifact.archiveName}.part" }?.forEach { it.delete() }
     }
 
     /** Publishes progress at most every 100 ms, with a smoothed rate. */

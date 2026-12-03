@@ -12,10 +12,10 @@ import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerializationException
+import org.tukaani.xz.XZInputStream
 
 /** The archive or the tree it produced does not match what the recipe pins. */
 internal class RuntimeMismatchException(message: String) : IOException(message)
@@ -95,8 +95,8 @@ internal class RuntimeInstaller(private val runtimes: File) {
         val maxBytes = artifact.bytes + MANIFEST_SLACK
         val buffer = ByteArray(256 * 1024)
         CountingInputStream(BufferedInputStream(FileInputStream(archive), 1 shl 20), onProgress).use { raw ->
-            GZIPInputStream(raw, 64 * 1024).use { gz ->
-                val tar = TarReader(gz)
+            XZInputStream(raw).use { xz ->
+                val tar = TarReader(xz)
                 while (true) {
                     context.ensureActive()
                     val entry = tar.next() ?: break

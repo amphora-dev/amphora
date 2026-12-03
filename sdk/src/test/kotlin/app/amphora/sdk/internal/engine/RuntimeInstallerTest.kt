@@ -11,7 +11,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.attribute.PosixFilePermission
-import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +21,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
 class RuntimeInstallerTest {
     @get:Rule
@@ -170,7 +171,7 @@ class RuntimeInstallerTest {
     }
 
     @Test
-    fun `a file that is not gzip is refused`() = runTest {
+    fun `a file that is not xz is refused`() = runTest {
         val bogus = temp.newFile().apply { writeText("not an archive") }
         assertTrue(installError(bogus) is IOException)
         assertNothingInstalled()
@@ -254,7 +255,7 @@ class RuntimeInstallerTest {
 
     private fun artifact(files: Int = PAYLOAD.size, bytes: Long = PAYLOAD_BYTES, name: String = NAME) = RuntimeArtifact(
         name = name,
-        url = "https://example.invalid/$name.tar.gz",
+        url = "https://example.invalid/$name.tar.xz",
         sha256 = "0".repeat(64),
         size = 1,
         files = files,
@@ -274,7 +275,7 @@ class RuntimeInstallerTest {
         bytes = PAYLOAD_BYTES,
     )
 
-    /** A gzipped runtime archive: directories, [files], the manifest (unless null), then [extra] entries. */
+    /** An xz-compressed runtime archive: directories, [files], the manifest (unless null), then [extra] entries. */
     private fun archive(
         manifest: RuntimeManifest? = goodManifest(),
         files: Map<String, String> = PAYLOAD,
@@ -288,7 +289,7 @@ class RuntimeInstallerTest {
         tar.extra()
         tar.end()
         val file = temp.newFile()
-        GZIPOutputStream(file.outputStream()).use { it.write(tar.bytes()) }
+        XZOutputStream(file.outputStream(), LZMA2Options(1)).use { it.write(tar.bytes()) }
         return file
     }
 

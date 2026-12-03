@@ -198,7 +198,7 @@ private fun SideloadHint(artifact: RuntimeArtifact, dir: File) {
     val colors = Amphora.colors
     val copy = rememberCopier()
     val copyLabel = stringResource(R.string.adb_command_copy_label)
-    val command = "adb push ${artifact.name}.tar.gz ${adbPath(dir)}"
+    val command = "adb push ${artifact.archiveName} ${adbPath(dir)}"
     Text(
         stringResource(R.string.runtime_sideload_hint),
         style = MaterialTheme.typography.bodySmall,
@@ -213,7 +213,7 @@ private fun SideloadHint(artifact: RuntimeArtifact, dir: File) {
         CodeWell(
             listOf(
                 "$ adb push \\",
-                "    ${artifact.name}.tar.gz \\",
+                "    ${artifact.archiveName} \\",
                 "    ${adbPath(dir)}",
             ),
             modifier = Modifier.weight(1f),

@@ -20,7 +20,7 @@ class RecipeTest {
               "id": "test-1",
               "runtime": {
                 "name": "amphora-wine-test",
-                "url": "https://example.invalid/amphora-wine-test.tar.gz",
+                "url": "https://example.invalid/amphora-wine-test.tar.xz",
                 "sha256": "00ff",
                 "size": 10,
                 "files": 2,
@@ -44,7 +44,7 @@ class RecipeTest {
         assertEquals(
             RuntimeArtifact(
                 name = "amphora-wine-test",
-                url = "https://example.invalid/amphora-wine-test.tar.gz",
+                url = "https://example.invalid/amphora-wine-test.tar.xz",
                 sha256 = "00ff",
                 size = 10,
                 files = 2,
@@ -52,6 +52,7 @@ class RecipeTest {
             ),
             recipe.runtime,
         )
+        assertEquals("amphora-wine-test.tar.xz", recipe.runtime.archiveName)
         assertEquals(Component.entries.toSet(), recipe.components)
         val fix = recipe.fixes.single()
         assertEquals(FixMatch(exeName = "Game.exe"), fix.match)
@@ -98,7 +99,7 @@ class RecipeTest {
             Recipe(
                 format = Recipe.FORMAT,
                 id = "round-trip",
-                runtime = RuntimeArtifact("n", "https://example.invalid/n.tar.gz", "ab".repeat(32), 1, 2, 3),
+                runtime = RuntimeArtifact("n", "https://example.invalid/n.tar.xz", "ab".repeat(32), 1, 2, 3),
                 components = setOf(Component.Wine, Component.Fex),
                 fixes =
                 listOf(
@@ -118,7 +119,7 @@ class RecipeTest {
         val runtime = recipe.runtime
         assertTrue(runtime.sha256, Regex("[0-9a-f]{64}").matches(runtime.sha256))
         assertTrue(runtime.url, runtime.url.startsWith("https://"))
-        assertTrue(runtime.url, runtime.url.endsWith("/${runtime.name}.tar.gz"))
+        assertTrue(runtime.url, runtime.url.endsWith("/${runtime.archiveName}"))
         assertTrue(runtime.size > 0)
         assertTrue(runtime.files > 0)
         assertTrue(runtime.bytes > 0)

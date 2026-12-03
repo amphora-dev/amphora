@@ -31,7 +31,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
-import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -44,6 +43,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
 class SessionControllerTest {
     @get:Rule
@@ -56,7 +57,7 @@ class SessionControllerTest {
     @Before
     fun setUp() {
         paths = AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), temp.newFolder("sideload"))
-        sideloadArchive = buildArchive(File(paths.sideload!!, "$RUNTIME_NAME.tar.gz"))
+        sideloadArchive = buildArchive(File(paths.sideload!!, "$RUNTIME_NAME.tar.xz"))
         recipe =
             Recipe(
                 format = Recipe.FORMAT,
@@ -64,7 +65,7 @@ class SessionControllerTest {
                 runtime =
                 RuntimeArtifact(
                     name = RUNTIME_NAME,
-                    url = "http://127.0.0.1:1/unused.tar.gz",
+                    url = "http://127.0.0.1:1/unused.tar.xz",
                     sha256 = fileSha256(sideloadArchive),
                     size = sideloadArchive.length(),
                     files = PAYLOAD.size,
@@ -330,7 +331,7 @@ class SessionControllerTest {
             tar.file(rel, text, if (rel in EXECUTABLES) MODE_EXEC else MODE_FILE)
         }
         tar.end()
-        GZIPOutputStream(dest.outputStream()).use { it.write(tar.bytes()) }
+        XZOutputStream(dest.outputStream(), LZMA2Options(1)).use { it.write(tar.bytes()) }
         return dest
     }
 

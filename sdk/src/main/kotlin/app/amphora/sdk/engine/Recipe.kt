@@ -39,7 +39,10 @@ public data class RuntimeArtifact(
     /** Files and bytes once extracted, excluding the manifest itself. */
     val files: Int,
     val bytes: Long,
-)
+) {
+    /** Expected archive filename for downloads and side-loading. */
+    public val archiveName: String get() = "$name.tar.xz"
+}
 
 /** Parts of the stack a recipe can contain. */
 @Serializable

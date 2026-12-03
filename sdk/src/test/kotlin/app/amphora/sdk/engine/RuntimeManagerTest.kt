@@ -11,7 +11,6 @@ import app.amphora.sdk.internal.io.sha256
 import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
-import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -24,6 +23,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZOutputStream
 
 class RuntimeManagerTest {
     @get:Rule
@@ -48,9 +49,9 @@ class RuntimeManagerTest {
 
     @Test
     fun `downloads, verifies, extracts, cleans stale runtimes, and verifies on disk`() = runTest {
-        val archive = buildArchive(File(temp.root, "$NAME.tar.gz"))
+        val archive = buildArchive(File(temp.root, "$NAME.tar.xz"))
         val archiveBytes = archive.readBytes()
-        server.createContext("/$NAME.tar.gz") { ex ->
+        server.createContext("/$NAME.tar.xz") { ex ->
             ex.sendResponseHeaders(200, archiveBytes.size.toLong())
             ex.responseBody.use { it.write(archiveBytes) }
         }
@@ -69,8 +70,8 @@ class RuntimeManagerTest {
 
     @Test
     fun `uses a matching side-loaded archive without touching the network`() = runTest {
-        val sideloaded = buildArchive(File(paths.sideload!!, "$NAME.tar.gz"))
-        val manager = manager(recipe(sideloaded, url = "http://127.0.0.1:1/unreachable.tar.gz"), backgroundScope)
+        val sideloaded = buildArchive(File(paths.sideload!!, "$NAME.tar.xz"))
+        val manager = manager(recipe(sideloaded, url = "http://127.0.0.1:1/unreachable.tar.xz"), backgroundScope)
         val initial = manager.state.first { it !is RuntimeState.Checking } as RuntimeState.Missing
         assertTrue(initial.sideloaded)
 
@@ -81,25 +82,25 @@ class RuntimeManagerTest {
 
     @Test
     fun `integrity mismatch deletes the partial download and reports Integrity error`() = runTest {
-        val archive = buildArchive(File(temp.root, "$NAME.tar.gz"))
+        val archive = buildArchive(File(temp.root, "$NAME.tar.xz"))
         val archiveBytes = archive.readBytes()
-        server.createContext("/bad.tar.gz") { ex ->
+        server.createContext("/bad.tar.xz") { ex ->
             ex.sendResponseHeaders(200, archiveBytes.size.toLong())
             ex.responseBody.use { it.write(archiveBytes) }
         }
-        val badRecipe = recipe(archive, url = "$baseUrl/bad.tar.gz", sha256Override = "f".repeat(64))
+        val badRecipe = recipe(archive, url = "$baseUrl/bad.tar.xz", sha256Override = "f".repeat(64))
         val manager = manager(badRecipe, backgroundScope)
         manager.state.first { it !is RuntimeState.Checking }
 
         manager.install()
         val failed = manager.state.first { it is RuntimeState.Failed } as RuntimeState.Failed
         assertTrue(failed.error is RuntimeError.Integrity)
-        assertFalse(File(paths.downloads, "$NAME.tar.gz.part").exists())
+        assertFalse(File(paths.downloads, "$NAME.tar.xz.part").exists())
     }
 
     @Test
     fun `insufficient free space fails before downloading`() = runTest {
-        val archive = buildArchive(File(temp.root, "$NAME.tar.gz"))
+        val archive = buildArchive(File(temp.root, "$NAME.tar.xz"))
         val manager = manager(recipe(archive), backgroundScope, freeBytes = 1024L)
         manager.state.first { it !is RuntimeState.Checking }
 
@@ -110,7 +111,7 @@ class RuntimeManagerTest {
 
     @Test
     fun `verify detects missing files and uninstall is refused while session is busy`() = runTest {
-        val sideloaded = buildArchive(File(paths.sideload!!, "$NAME.tar.gz"))
+        val sideloaded = buildArchive(File(paths.sideload!!, "$NAME.tar.xz"))
         var busy = true
         val manager = manager(recipe(sideloaded), backgroundScope, sessionBusy = { busy })
         manager.state.first { it !is RuntimeState.Checking }
@@ -154,7 +155,7 @@ class RuntimeManagerTest {
 
     private suspend fun recipe(
         archive: File,
-        url: String = "$baseUrl/$NAME.tar.gz",
+        url: String = "$baseUrl/$NAME.tar.xz",
         sha256Override: String? = null,
     ): Recipe = Recipe(
         format = Recipe.FORMAT,
@@ -195,7 +196,7 @@ class RuntimeManagerTest {
             tar.file(rel, text, if (rel in EXECUTABLES) MODE_EXEC else MODE_FILE)
         }
         tar.end()
-        GZIPOutputStream(dest.outputStream()).use { it.write(tar.bytes()) }
+        XZOutputStream(dest.outputStream(), LZMA2Options(1)).use { it.write(tar.bytes()) }
         return dest
     }
 
