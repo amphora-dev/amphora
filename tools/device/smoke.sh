@@ -70,7 +70,7 @@ program() {
           stuck_pid="$(grep -a '^PID ' "/tmp/smoke-fail-${name}.log" | grep -v 'explorer\.exe' | grep -m1 "$(basename "$exe")" | awk '{print $2}' | tr -d ':')"
           if [ -n "$stuck_pid" ]; then
             echo "=== debuggerd -b $stuck_pid ===" >> "/tmp/smoke-fail-${name}.log"
-            adb -s "$S" shell "debuggerd -b $stuck_pid" 2>&1 | tr -d '\r' >> "/tmp/smoke-fail-${name}.log" || true
+            adb -s "$S" shell "su 0 debuggerd -b $stuck_pid 2>&1 || debuggerd -b $stuck_pid 2>&1" | tr -d '\r' >> "/tmp/smoke-fail-${name}.log" || true
           fi
           report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s"
         fi ;;
