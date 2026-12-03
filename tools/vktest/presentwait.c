@@ -467,12 +467,10 @@ int main(int argc, char **argv)
         }
     }
 
-    log_line("INFO cleanup: device");
     p_vkDeviceWaitIdle(dev);
     for (int i = 0; i < 4; i++)
         p_vkDestroySemaphore(dev, acq_sems[i], NULL);
     p_vkDestroyDevice(dev, NULL);
-    log_line("INFO cleanup: surface/window/instance");
     p_vkDestroySurfaceKHR(inst, surface, NULL);
     DestroyWindow(hwnd);
     p_vkDestroyInstance(inst, NULL);
