@@ -58,7 +58,6 @@ internal object WineProcesses {
         context: Context?,
         prefixRoot: File? = null,
         runtimeRoot: File? = null,
-        sessionId: String? = null,
         drainGraceMs: Long = DEFAULT_DRAIN_GRACE_MS,
         termGraceMs: Long = DEFAULT_TERM_GRACE_MS,
         killGraceMs: Long = DEFAULT_KILL_GRACE_MS,
@@ -67,7 +66,7 @@ internal object WineProcesses {
         protectedPids: () -> Set<Int> = { appProcessPids(context) },
         sendSignal: (Int, Int) -> Unit = ::killPid,
     ): SweepResult {
-        val initial = find(procRoot, protectedPids(), prefixRoot, runtimeRoot, sessionId)
+        val initial = find(procRoot, protectedPids(), prefixRoot, runtimeRoot)
         if (initial.isEmpty()) return SweepResult(emptyList(), emptyList())
 
         // If any live processes exist, give them a brief natural drain window (e.g. wineserver flushing reg).
@@ -75,7 +74,7 @@ internal object WineProcesses {
             val deadline = System.currentTimeMillis() + drainGraceMs
             while (System.currentTimeMillis() < deadline) {
                 delay(DRAIN_POLL_MS)
-                val current = find(procRoot, protectedPids(), prefixRoot, runtimeRoot, sessionId)
+                val current = find(procRoot, protectedPids(), prefixRoot, runtimeRoot)
                 if (current.none { !it.isZombieLeaderGhost }) break
             }
         }
@@ -84,7 +83,6 @@ internal object WineProcesses {
             context = context,
             prefixRoot = prefixRoot,
             runtimeRoot = runtimeRoot,
-            sessionId = sessionId,
             termGraceMs = termGraceMs,
             killGraceMs = killGraceMs,
             log = log,
@@ -103,7 +101,6 @@ internal object WineProcesses {
         context: Context?,
         prefixRoot: File? = null,
         runtimeRoot: File? = null,
-        sessionId: String? = null,
         termGraceMs: Long = DEFAULT_TERM_GRACE_MS,
         killGraceMs: Long = DEFAULT_KILL_GRACE_MS,
         log: ((String) -> Unit)? = null,
@@ -111,7 +108,7 @@ internal object WineProcesses {
         protectedPids: () -> Set<Int> = { appProcessPids(context) },
         sendSignal: (Int, Int) -> Unit = ::killPid,
     ): SweepResult {
-        val initial = find(procRoot, protectedPids(), prefixRoot, runtimeRoot, sessionId)
+        val initial = find(procRoot, protectedPids(), prefixRoot, runtimeRoot)
         if (initial.isEmpty()) return SweepResult(emptyList(), emptyList())
 
         val summary = initial.joinToString(", ") { it.describe() }
@@ -130,7 +127,7 @@ internal object WineProcesses {
         }
 
         val firstWait = if (signaledLive) termGraceMs else killGraceMs
-        var remaining = waitUntilGone(firstWait, procRoot, protectedPids, prefixRoot, runtimeRoot, sessionId)
+        var remaining = waitUntilGone(firstWait, procRoot, protectedPids, prefixRoot, runtimeRoot)
 
         if (remaining.isNotEmpty() && signaledLive) {
             val survivors = remaining.joinToString(", ") { it.describe() }
@@ -140,7 +137,7 @@ internal object WineProcesses {
             for (entry in remaining) {
                 sendSignal(entry.pid, SIGKILL)
             }
-            remaining = waitUntilGone(killGraceMs, procRoot, protectedPids, prefixRoot, runtimeRoot, sessionId)
+            remaining = waitUntilGone(killGraceMs, procRoot, protectedPids, prefixRoot, runtimeRoot)
         }
 
         if (remaining.isNotEmpty()) {
@@ -158,7 +155,6 @@ internal object WineProcesses {
         protectedPids: Set<Int>,
         prefixRoot: File? = null,
         runtimeRoot: File? = null,
-        sessionId: String? = null,
     ): List<Entry> {
         val dirs = procRoot.listFiles { f -> f.isDirectory && f.name.all(Char::isDigit) } ?: return emptyList()
         val prefixPath = prefixRoot?.path
@@ -181,7 +177,7 @@ internal object WineProcesses {
 
             val argv = readNulStrings(File(dir, "cmdline"))
             val env = readNulStrings(File(dir, "environ"))
-            if (isWineProcess(argv, env, prefixPath, runtimePath, sessionId)) {
+            if (isWineProcess(argv, env, prefixPath, runtimePath)) {
                 matches += Entry(pid, stat.comm, stat.state, threads, argv.joinToString(" ").take(120))
             }
         }
@@ -216,15 +212,7 @@ internal object WineProcesses {
         env: List<String>,
         prefixPath: String?,
         runtimePath: String?,
-        sessionId: String?,
     ): Boolean {
-        if (sessionId != null) {
-            val exactTag = "$SESSION_ID_ENV=$sessionId"
-            if (env.any { it == exactTag }) return true
-            // When scoping to a specific session, only match processes carrying that session's tag.
-            return false
-        }
-
         if (env.any { it.startsWith("$SESSION_ID_ENV=") }) return true
 
         val winePrefix = env.firstOrNull { it.startsWith("WINEPREFIX=") }?.substringAfter('=')
@@ -254,11 +242,10 @@ internal object WineProcesses {
         protectedPids: () -> Set<Int>,
         prefixRoot: File?,
         runtimeRoot: File?,
-        sessionId: String?,
     ): List<Entry> {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (true) {
-            val remaining = find(procRoot, protectedPids(), prefixRoot, runtimeRoot, sessionId)
+            val remaining = find(procRoot, protectedPids(), prefixRoot, runtimeRoot)
             if (remaining.isEmpty() || System.currentTimeMillis() >= deadline) return remaining
             delay(POLL_MS)
         }

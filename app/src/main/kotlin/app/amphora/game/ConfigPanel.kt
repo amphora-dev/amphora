@@ -41,7 +41,7 @@ import app.amphora.ui.theme.Amphora
 
 /**
  * What a launch will run, exactly: the command line, every environment
- * variable with the setting it came from, DLL overrides, `dxvk.conf` keys, and
+ * variable with the setting it came from, DLL overrides, `DXVK_CONFIG` keys, and
  * what the user changed that has no effect yet. Collapsed by default.
  */
 @Composable

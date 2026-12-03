@@ -232,12 +232,12 @@
     <string name="config_label_cmdline">Command Line</string>
     <string name="config_label_desktop">Desktop</string>
     <string name="config_label_env">Environment · %1$d</string>
-    <string name="config_label_dxvk">dxvk.conf · %1$d</string>
+    <string name="config_label_dxvk">DXVK_CONFIG · %1$d</string>
     <plurals name="config_summary_env">
         <item quantity="one">%d env var</item>
         <item quantity="other">%d env vars</item>
     </plurals>
-    <string name="config_summary_dxvk">%1$d dxvk.conf</string>
+    <string name="config_summary_dxvk">%1$d DXVK_CONFIG</string>
     <string name="config_label_dll">DLL Overrides · %1$d</string>
     <string name="config_label_rejected">Rejected · engine-owned variables</string>
     <string name="config_label_inactive">Changed but inactive · %1$d</string>

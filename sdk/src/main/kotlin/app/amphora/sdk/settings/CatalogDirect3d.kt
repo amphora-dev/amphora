@@ -168,7 +168,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                 verify = "DXVK: Using N compiler threads in session logs.",
                 verifyRes = R.string.amphora_set_compiler_threads_verify,
             ),
-            targets = listOf("dxvk.conf: dxvk.numCompilerThreads"),
+            targets = listOf("DXVK_CONFIG: dxvk.numCompilerThreads"),
             targetRes = listOf(R.string.amphora_target_dxvk_compiler_threads),
             requires = Component.Dxvk,
             effect = { if (it != "auto") dxvk("dxvk.numCompilerThreads", it) },
@@ -202,7 +202,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     "enable per game when needed.",
                 rationaleRes = R.string.amphora_set_aniso_rationale,
             ),
-            targets = listOf("dxvk.conf: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy"),
+            targets = listOf("DXVK_CONFIG: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy"),
             targetRes = listOf(R.string.amphora_target_dxvk_aniso),
             requires = Component.Dxvk,
             effect = {
@@ -240,7 +240,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     "but may introduce frame drops.",
                 rationaleRes = R.string.amphora_set_mfl_rationale,
             ),
-            targets = listOf("dxvk.conf: dxgi.maxFrameLatency, d3d9.maxFrameLatency"),
+            targets = listOf("DXVK_CONFIG: dxgi.maxFrameLatency, d3d9.maxFrameLatency"),
             targetRes = listOf(R.string.amphora_target_dxvk_mfl),
             requires = Component.Dxvk,
             effect = {
@@ -277,7 +277,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     "paths. Only spoof per game for titles that reject unknown vendors.",
                 rationaleRes = R.string.amphora_set_vendor_rationale,
             ),
-            targets = listOf("dxvk.conf: dxgi.customVendorId, d3d9.customVendorId"),
+            targets = listOf("DXVK_CONFIG: dxgi.customVendorId, d3d9.customVendorId"),
             targetRes = listOf(R.string.amphora_target_dxvk_vendor),
             requires = Component.Dxvk,
             effect = {
@@ -321,7 +321,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     "to Android's memory headroom. Set a lower cap per game if a title over-allocates.",
                 rationaleRes = R.string.amphora_set_vram_rationale,
             ),
-            targets = listOf("dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory"),
+            targets = listOf("DXVK_CONFIG: dxgi.maxDeviceMemory, dxgi.maxSharedMemory"),
             targetRes = listOf(R.string.amphora_target_dxvk_vram),
             requires = Component.Dxvk,
             effect = {

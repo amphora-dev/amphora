@@ -297,7 +297,7 @@ public class SessionController internal constructor(
             paths.sessions.mkdirs()
             plan.cacheDir.mkdirs()
             SessionNetwork.writeSnapshot(context, SessionNetwork.resolvFile(File(spec.prefixDir)))
-            planner.writeDxvkConfig(plan)
+            planner.cleanStaleDxvkConfig(plan)
             val log = SessionLog(File(spec.logFile))
             log.start()
             log.header(spec, plan.config, plan.warnings)

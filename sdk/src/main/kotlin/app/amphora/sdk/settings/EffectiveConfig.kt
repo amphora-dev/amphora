@@ -23,7 +23,7 @@ public data class EffectiveConfig(
     val steamAppId: Long?,
     /** Settings changed from the default that the current recipe cannot apply. */
     val inactive: List<ResolvedSetting>,
-    /** Generated `dxvk.conf` key-value overrides, empty when all DXVK conf settings are at default. */
+    /** Generated `DXVK_CONFIG` key-value overrides, empty when all DXVK config settings are at default. */
     val dxvkConfig: List<ConfigEntry> = emptyList(),
     /** Performance HUD mode: `off`, `fps`, or `detail`. */
     val hud: String = "off",
@@ -34,10 +34,6 @@ public data class EffectiveConfig(
 ) {
     public fun envMap(): Map<String, String> = env.associate { it.name to it.value }
 
-    /** Renders [dxvkConfig] in `dxvk.conf` syntax, or empty string when there are no overrides. */
-    public fun dxvkConfText(): String =
-        if (dxvkConfig.isEmpty()) "" else dxvkConfig.joinToString("\n", postfix = "\n") { "${it.name} = ${it.value}" }
-
     /** Copyable text for bug reports. */
     public fun describe(): String = buildString {
         appendLine("# env")
@@ -47,7 +43,7 @@ public data class EffectiveConfig(
             rejectedEnv.forEach { appendLine("# ${it.name}=${it.value}") }
         }
         if (dxvkConfig.isNotEmpty()) {
-            appendLine("# dxvk.conf")
+            appendLine("# DXVK_CONFIG")
             dxvkConfig.forEach { appendLine("${it.name} = ${it.value}    # ${it.origin}") }
         }
         appendLine(
@@ -59,7 +55,7 @@ public data class EffectiveConfig(
     }
 
     internal companion object {
-        private const val DXVK_CONFIG_ORIGIN = "dxvk.conf"
+        private const val DXVK_CONFIG_ORIGIN = "DXVK_CONFIG"
 
         /**
          * Applies [resolved] on top of [engineEnv] and [engineDlls]. Engine

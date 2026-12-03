@@ -314,7 +314,7 @@ class SessionPlannerTest {
         val staleFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
         staleFile.parentFile?.mkdirs()
         staleFile.writeText("stale = 1\n")
-        dxvkPlanner.writeDxvkConfig(plan)
+        dxvkPlanner.cleanStaleDxvkConfig(plan)
         assertTrue(!staleFile.exists())
     }
 

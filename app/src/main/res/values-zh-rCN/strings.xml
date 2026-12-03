@@ -221,11 +221,11 @@
     <string name="config_label_cmdline">命令行</string>
     <string name="config_label_desktop">桌面</string>
     <string name="config_label_env">环境变量 · %1$d</string>
-    <string name="config_label_dxvk">dxvk.conf · %1$d</string>
+    <string name="config_label_dxvk">DXVK_CONFIG · %1$d</string>
     <plurals name="config_summary_env">
         <item quantity="other">%d 项环境变量</item>
     </plurals>
-    <string name="config_summary_dxvk">%1$d 项 dxvk.conf</string>
+    <string name="config_summary_dxvk">%1$d 项 DXVK_CONFIG</string>
     <string name="config_label_dll">DLL 覆盖 · %1$d</string>
     <string name="config_label_rejected">被拒绝 · 引擎变量不能覆盖</string>
     <string name="config_label_inactive">改了但还不生效 · %1$d</string>

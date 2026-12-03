@@ -123,7 +123,7 @@ internal class SessionPlanner(
     }
 
     /** Removes any stale `<prefix>/amphora-dxvk.conf` left by older builds; DXVK overrides now use `DXVK_CONFIG`. */
-    fun writeDxvkConfig(plan: Plan) {
+    fun cleanStaleDxvkConfig(plan: Plan) {
         val file = File(plan.spec.prefixDir, DXVK_CONFIG_FILE)
         if (file.isFile) {
             file.delete()

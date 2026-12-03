@@ -267,29 +267,29 @@
     <string name="amphora_set_compiler_threads_summary">Maximum background threads DXVK uses to compile shaders.</string>
     <string name="amphora_set_compiler_threads_rationale">On 8-core mobile SoCs, DXVK\'s default spawns 9 compiler threads that saturate all cores, throttle thermals, and starve render and audio threads. Capping at 4 cuts CPU contention while keeping shader compilation fast.</string>
     <string name="amphora_set_compiler_threads_verify">DXVK: Using N compiler threads in session logs.</string>
-    <string name="amphora_target_dxvk_compiler_threads">dxvk.conf: dxvk.numCompilerThreads</string>
+    <string name="amphora_target_dxvk_compiler_threads">DXVK_CONFIG: dxvk.numCompilerThreads</string>
 
     <string name="amphora_opt_aniso_app">Application-controlled</string>
     <string name="amphora_set_aniso_title">Anisotropic Filtering</string>
     <string name="amphora_set_aniso_summary">Force a minimum anisotropic texture filtering level.</string>
     <string name="amphora_set_aniso_rationale">Forcing high anisotropy increases memory bandwidth usage on mobile GPUs; enable per game when needed.</string>
-    <string name="amphora_target_dxvk_aniso">dxvk.conf: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy</string>
+    <string name="amphora_target_dxvk_aniso">DXVK_CONFIG: d3d9.samplerAnisotropy, d3d11.samplerAnisotropy</string>
 
     <string name="amphora_set_mfl_title">Max Frame Latency</string>
     <string name="amphora_set_mfl_summary">Maximum number of frames the CPU may queue ahead of the GPU.</string>
     <string name="amphora_set_mfl_rationale">Managed automatically by DXVK based on the swapchain. Setting 1 lowers input latency but may introduce frame drops.</string>
-    <string name="amphora_target_dxvk_mfl">dxvk.conf: dxgi.maxFrameLatency, d3d9.maxFrameLatency</string>
+    <string name="amphora_target_dxvk_mfl">DXVK_CONFIG: dxgi.maxFrameLatency, d3d9.maxFrameLatency</string>
 
     <string name="amphora_opt_vendor_real">Actual (Qualcomm Adreno)</string>
     <string name="amphora_set_vendor_title">Reported GPU Vendor</string>
     <string name="amphora_set_vendor_summary">GPU vendor identity exposed to the game.</string>
     <string name="amphora_set_vendor_rationale">Spoofing NVIDIA triggers NVAPI/DLSS code paths and spoofing AMD triggers vendor-specific paths. Only spoof per game for titles that reject unknown vendors.</string>
-    <string name="amphora_target_dxvk_vendor">dxvk.conf: dxgi.customVendorId, d3d9.customVendorId</string>
+    <string name="amphora_target_dxvk_vendor">DXVK_CONFIG: dxgi.customVendorId, d3d9.customVendorId</string>
 
     <string name="amphora_set_vram_title">Reported VRAM</string>
     <string name="amphora_set_vram_summary">Video memory capacity exposed to the game.</string>
     <string name="amphora_set_vram_rationale">Turnip reports unified memory with live VK_EXT_memory_budget so Auto adapts safely to Android\'s memory headroom. Set a lower cap per game if a title over-allocates.</string>
-    <string name="amphora_target_dxvk_vram">dxvk.conf: dxgi.maxDeviceMemory, dxgi.maxSharedMemory</string>
+    <string name="amphora_target_dxvk_vram">DXVK_CONFIG: dxgi.maxDeviceMemory, dxgi.maxSharedMemory</string>
 
     <string name="amphora_set_d3d12_fl_title">D3D12 Feature Level</string>
     <string name="amphora_set_d3d12_fl_summary">Direct3D 12 feature level reported by vkd3d-proton.</string>

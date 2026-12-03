@@ -407,20 +407,18 @@ class EffectiveConfigTest {
     }
 
     @Test
-    fun `dxvk conf settings default to 4 compiler threads and emit keys when customized`() {
+    fun `dxvk config settings default to 4 compiler threads and emit keys when customized`() {
         val withDxvk = setOf(Component.Wine, Component.Dxvk)
         val defaults = build(components = withDxvk)
         assertEquals(
             listOf(ConfigEntry("dxvk.numCompilerThreads", "4", "d3d.compilerThreads")),
             defaults.dxvkConfig,
         )
-        assertEquals("dxvk.numCompilerThreads = 4\n", defaults.dxvkConfText())
         assertEquals("dxvk.numCompilerThreads = 4", defaults.envMap()["DXVK_CONFIG"])
         assertNull(defaults.envMap()["DXVK_CONFIG_FILE"])
 
         val unlimited = build(global = mapOf("d3d.compilerThreads" to "auto"), components = withDxvk)
         assertEquals(emptyList<ConfigEntry>(), unlimited.dxvkConfig)
-        assertEquals("", unlimited.dxvkConfText())
         assertNull(unlimited.envMap()["DXVK_CONFIG"])
         assertNull(unlimited.envMap()["DXVK_CONFIG_FILE"])
 
@@ -447,10 +445,11 @@ class EffectiveConfigTest {
             ),
             customized.dxvkConfig,
         )
-        assertTrue(customized.dxvkConfText().contains("d3d11.samplerAnisotropy = 8"))
-        assertTrue(customized.dxvkConfText().contains("dxgi.customVendorId = 10de"))
-        assertTrue(customized.dxvkConfText().contains("dxgi.maxDeviceMemory = 4096"))
-        assertTrue("# dxvk.conf" in customized.describe().lines())
+        val dxvkEnv = customized.envMap()["DXVK_CONFIG"]!!
+        assertTrue(dxvkEnv.contains("d3d11.samplerAnisotropy = 8"))
+        assertTrue(dxvkEnv.contains("dxgi.customVendorId = 10de"))
+        assertTrue(dxvkEnv.contains("dxgi.maxDeviceMemory = 4096"))
+        assertTrue("# DXVK_CONFIG" in customized.describe().lines())
     }
 
     private fun build(
