@@ -303,6 +303,7 @@ internal object SessionHost : WindowTree.Events {
         .redirectOutput(ProcessBuilder.Redirect.appendTo(File(spec.logFile)))
         .apply {
             environment().putAll(spec.env)
+            environment()[WineProcesses.SESSION_ID_ENV] = spec.id
             if (ipcSocket != null) environment()[IPC_SOCKET_ENV] = ipcSocket
         }.start()
 
@@ -318,7 +319,17 @@ internal object SessionHost : WindowTree.Events {
         }
         // The driver exits the process when the desktop disconnects; this is the fallback.
         delay(EXIT_GRACE_MS)
-        log?.line("still running ${EXIT_GRACE_MS}ms after wine exited; exiting")
+        log?.line("still running ${EXIT_GRACE_MS}ms after wine exited; cleaning up and exiting")
+        spec?.let { s ->
+            withContext(Dispatchers.IO) {
+                WineProcesses.sweep(
+                    context = appContext,
+                    prefixRoot = File(s.prefixDir),
+                    runtimeRoot = runtimeRootOf(s),
+                    log = log?.let { l -> { msg -> l.line(msg) } },
+                )
+            }
+        }
         exit()
     }
 
@@ -509,10 +520,21 @@ internal object SessionHost : WindowTree.Events {
         scope.launch {
             withContext(Dispatchers.IO) { WineServer.kill(spec) }
             delay(EXIT_GRACE_MS)
-            log?.line("still running ${EXIT_GRACE_MS}ms after wineserver -k; exiting")
+            log?.line("still running ${EXIT_GRACE_MS}ms after wineserver -k; forcing cleanup")
+            withContext(Dispatchers.IO) {
+                WineServer.kill(spec, timeoutSeconds = FORCE_KILL_SERVER_TIMEOUT_S, force = true)
+                WineProcesses.sweep(
+                    context = appContext,
+                    prefixRoot = File(spec.prefixDir),
+                    runtimeRoot = runtimeRootOf(spec),
+                    log = log?.let { l -> { msg -> l.line(msg) } },
+                )
+            }
             exit()
         }
     }
+
+    private fun runtimeRootOf(spec: SessionSpec): File? = File(spec.unixLibDir).parentFile?.parentFile?.parentFile
 
     /** Appends a non-fatal warning to the session log (e.g. foreground promotion degraded). */
     fun logWarning(message: String) {
@@ -570,6 +592,7 @@ internal object SessionHost : WindowTree.Events {
     private const val IPC_SOCKET_ENV = "WINE_ANDROID_SOCKET"
     private const val HEARTBEAT_MS = 5_000L
     private const val EXIT_GRACE_MS = 4_000L
+    private const val FORCE_KILL_SERVER_TIMEOUT_S = 2L
     private const val OVERLAY_GAMEPAD_ID = -100
     private const val OVERLAY_GAMEPAD_NAME = "Amphora Virtual Controller"
     private const val SHORTCUT_RELEASE_MS = 45L

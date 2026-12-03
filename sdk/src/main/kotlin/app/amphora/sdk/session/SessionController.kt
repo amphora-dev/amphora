@@ -20,6 +20,7 @@ import app.amphora.sdk.internal.session.SessionPlanner
 import app.amphora.sdk.internal.session.SessionRecord
 import app.amphora.sdk.internal.session.SessionRecords
 import app.amphora.sdk.internal.session.SessionSpec
+import app.amphora.sdk.internal.session.WineProcesses
 import app.amphora.sdk.internal.session.WineServer
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.library.GameLibrary
@@ -72,11 +73,33 @@ public class SessionController internal constructor(
         ctx.startActivity(SessionActivity.resumeIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     },
     private val killServer: (SessionSpec) -> Unit = WineServer::kill,
+    private val killServerForce: (SessionSpec) -> Unit = { spec ->
+        WineServer.kill(spec, timeoutSeconds = FORCE_KILL_SERVER_TIMEOUT_S, force = true)
+    },
     private val killPid: (Int) -> Unit = android.os.Process::killProcess,
+    private val sweepProcesses: suspend (Long, ((String) -> Unit)?) -> Unit = { drainGraceMs, log ->
+        if (drainGraceMs > 0) {
+            WineProcesses.waitThenSweep(
+                context = context,
+                prefixRoot = paths.prefixes,
+                runtimeRoot = paths.runtimes,
+                drainGraceMs = drainGraceMs,
+                log = log,
+            )
+        } else {
+            WineProcesses.sweep(
+                context = context,
+                prefixRoot = paths.prefixes,
+                runtimeRoot = paths.runtimes,
+                log = log,
+            )
+        }
+    },
     private val clearSessionTask: (() -> Unit)? = null,
     private val reportTimeoutMs: Long = REPORT_TIMEOUT_MS,
     private val endGraceMs: Long = END_GRACE_MS,
     private val killGraceMs: Long = KILL_GRACE_MS,
+    private val finalizeDrainMs: Long = FINALIZE_DRAIN_MS,
 ) {
     private val records = SessionRecords(paths.currentSession)
     private val lock = Mutex()
@@ -129,6 +152,13 @@ public class SessionController internal constructor(
             )
         }
         return try {
+            // Pre-launch hygiene: sweep any orphaned Wine processes or multi-thread zombie ghosts
+            // left by a prior crash/OOM before preparing the prefix or starting the new session.
+            lock.withLock {
+                if (!isAlive()) {
+                    withContext(io) { sweepProcesses(0L, null) }
+                }
+            }
             val plan = planner.plan(target, installed)
             logs.prune(LogStore.KEEP - 1)
             prepare(plan, target)
@@ -165,12 +195,18 @@ public class SessionController internal constructor(
         if (!ending.compareAndSet(false, true)) return
         try {
             withContext(io) {
-                SessionLog(File(record.spec.logFile)).line("end requested from the app")
+                val sessionLog = SessionLog(File(record.spec.logFile))
+                sessionLog.line("end requested from the app")
                 killServer(record.spec)
                 if (!waitForExit(endGraceMs)) {
-                    SessionLog(File(record.spec.logFile)).line("session process still alive, killing pid ${record.pid}")
-                    killPid(record.pid)
-                    waitForExit(killGraceMs)
+                    sessionLog.line("session still alive after wineserver -k; forcing wineserver -k9 and sweep")
+                    killServerForce(record.spec)
+                    sweepProcesses(0L, sessionLog::line)
+                    if (isAlive()) {
+                        sessionLog.line("session process still alive, killing pid ${record.pid}")
+                        killPid(record.pid)
+                        waitForExit(killGraceMs)
+                    }
                 }
             }
             observe()
@@ -204,7 +240,10 @@ public class SessionController internal constructor(
                 reachedDesktop = record.desktop != null,
                 logFile = File(spec.logFile),
             )
-        SessionLog(ended.logFile).line("session ended after ${ended.seconds}s (pid ${record.pid} gone)")
+        val sessionLog = SessionLog(ended.logFile)
+        sessionLog.line("session ended after ${ended.seconds}s (pid ${record.pid} gone)")
+        // Allow normal wineserver registry flush to finish, then sweep any hung children or zombie ghosts.
+        sweepProcesses(finalizeDrainMs, sessionLog::line)
         if (spec.gameId != null && ended.reachedDesktop) {
             library.recordPlay(spec.gameId, ended.startedAt, ended.seconds)
         }
@@ -303,10 +342,16 @@ public class SessionController internal constructor(
         logFile = File(spec.logFile),
     )
 
-    /** Finalizes a session that ended while the app was not running. */
+    /** Finalizes a session that ended while the app was not running, and sweeps leftover orphans. */
     internal suspend fun housekeeping() {
         logs.prune()
-        observe()
+        if (observe() == null) {
+            lock.withLock {
+                if (launching.value == null && !ending.value && !isAlive()) {
+                    withContext(io) { sweepProcesses(0L, null) }
+                }
+            }
+        }
     }
 
     private companion object {
@@ -315,5 +360,7 @@ public class SessionController internal constructor(
         const val REPORT_TIMEOUT_MS = 8_000L
         const val END_GRACE_MS = 6_000L
         const val KILL_GRACE_MS = 2_000L
+        const val FORCE_KILL_SERVER_TIMEOUT_S = 2L
+        const val FINALIZE_DRAIN_MS = 2_000L
     }
 }

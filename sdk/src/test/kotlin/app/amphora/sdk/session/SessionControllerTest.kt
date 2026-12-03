@@ -173,8 +173,10 @@ class SessionControllerTest {
         assertTrue("graceful exit should not invoke killProcess", pidKills.isEmpty())
 
         // Now simulate a hung :wine process that ignores wineserver -k.
+        val hungForceServerKills = mutableListOf<SessionSpec>()
+        val hungSweeps = mutableListOf<Long>()
         val hungKills = mutableListOf<Int>()
-        var hungAlive = true
+        var hungAlive = false
         val hungEnv =
             harness(
                 backgroundScope,
@@ -192,15 +194,34 @@ class SessionControllerTest {
                     )
                 },
                 killServer = { /* stays alive */ },
+                killServerForce = { spec -> hungForceServerKills += spec },
                 killPid = { pid ->
                     hungKills += pid
                     hungAlive = false
                 },
+                sweepProcesses = { drainMs, _ -> hungSweeps += drainMs },
             )
         assertTrue(hungEnv.controller.launch(LaunchTarget.Tool(BuiltinTool.Notepad)) is LaunchResult.Started)
         hungEnv.controller.end()
+        assertEquals("should escalate to wineserver -k9", 1, hungForceServerKills.size)
         assertEquals(listOf(8888), hungKills)
+        assertTrue("launch should pre-sweep (0ms)", hungSweeps.first() == 0L)
+        assertTrue("hung end should force-sweep (0ms)", hungSweeps.count { it == 0L } >= 2)
+        assertTrue("finalize should drain-then-sweep (>0ms)", hungSweeps.any { it > 0L })
         assertFalse(paths.currentSession.exists())
+    }
+
+    @Test
+    fun `idle housekeeping sweeps orphaned processes when no session is live`() = runTest {
+        val sweeps = mutableListOf<Long>()
+        val env =
+            harness(
+                backgroundScope,
+                isAlive = { false },
+                sweepProcesses = { drainMs, _ -> sweeps += drainMs },
+            )
+        env.controller.housekeeping()
+        assertEquals(listOf(0L), sweeps)
     }
 
     private data class Harness(
@@ -216,7 +237,9 @@ class SessionControllerTest {
         startSession: (SessionSpec) -> Unit = {},
         resumeSession: () -> Unit = {},
         killServer: (SessionSpec) -> Unit = {},
+        killServerForce: (SessionSpec) -> Unit = {},
         killPid: (Int) -> Unit = {},
+        sweepProcesses: suspend (Long, ((String) -> Unit)?) -> Unit = { _, _ -> },
         clearSessionTask: () -> Unit = {},
     ): Harness {
         val runtime =
@@ -271,11 +294,14 @@ class SessionControllerTest {
                 startSession = startSession,
                 resumeSession = resumeSession,
                 killServer = killServer,
+                killServerForce = killServerForce,
                 killPid = killPid,
+                sweepProcesses = sweepProcesses,
                 clearSessionTask = clearSessionTask,
                 reportTimeoutMs = 500L,
                 endGraceMs = 150L,
                 killGraceMs = 150L,
+                finalizeDrainMs = 50L,
             )
         return Harness(runtime, library, controller)
     }
