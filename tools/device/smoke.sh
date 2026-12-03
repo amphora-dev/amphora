@@ -49,7 +49,10 @@ program() {
       PASS*|"RESULT PASS"*)
         if [ -z "$exits" ]; then report "$name" "$t0" ok "$verdict"
         elif "$RUN" wait-exit 15; then report "$name" "$t0" ok "$verdict, exited by itself"
-        else report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s"
+        else
+          local alive
+          alive="$(adb -s "$S" shell 'run-as app.amphora sh -c "for p in /proc/[0-9]*; do [ -r \"\$p/cmdline\" ] || continue; c=\$(tr \"\\0\" \" \" < \"\$p/cmdline\" 2>/dev/null || true); case \"\$c\" in *.exe*|*wineserver*|*amphora:wine*) echo \"\$c\" ;; esac; done"' 2>/dev/null | tr -d '\r' | tr '\n' '|' | sed 's/|$//')"
+          report "$name" "$t0" fail "$verdict, but the process did not exit within 15 s${alive:+ (alive: $alive)}"
         fi ;;
       *) report "$name" "$t0" fail "$verdict" ;;
     esac

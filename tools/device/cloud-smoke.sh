@@ -264,14 +264,20 @@ adb -s "$SERIAL" shell "settings put secure immersive_mode_confirmations confirm
 
 # 6. Run smoke.sh!
 rm -f /tmp/smoke-*.png
+adb -s "$SERIAL" logcat -c >/dev/null 2>&1 || true
 echo "=== Running smoke.sh (${TESTS[*]}) ==="
 rc=0
 ANDROID_SERIAL="$SERIAL" BENCH="${BENCH:-4}" AIO_EXTRA_ENV="D3D_ALWAYS_SOFTWARE=1" \
   "$HERE/smoke.sh" "${TESTS[@]}" | tee "$CI_OUT_DIR/smoke.txt" || rc=${PIPESTATUS[0]}
 
-# Collect artifacts (screenshots + recent session logs) for CI debugging.
+# Collect artifacts (screenshots + recent session logs + crash/driver logcat on failure).
 cp /tmp/smoke-*.png "$CI_OUT_DIR/" 2>/dev/null || true
 adb -s "$SERIAL" shell "run-as app.amphora sh -c 'for f in \$(ls files/amphora/logs 2>/dev/null | tail -n 15); do echo \"=== \$f ===\"; grep -v \"amphora: env\" \"files/amphora/logs/\$f\" | tail -n 40; done'" \
   > "$CI_OUT_DIR/session-logs.txt" 2>/dev/null || true
+if [ "$rc" -ne 0 ]; then
+  adb -s "$SERIAL" logcat -d -v time 2>/dev/null \
+    | grep -E 'DEBUG|FATAL|AndroidRuntime|tombstone|SIGSEGV|SIGABRT|wineandroid|wine:|Amphora|SurfaceFlinger|libc' \
+    | tail -n 400 > "$CI_OUT_DIR/logcat.txt" || true
+fi
 
 exit "$rc"
