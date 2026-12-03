@@ -149,7 +149,7 @@ internal fun MutableList<SettingSpec>.addDirect3dSettings() {
                     ChoiceOption("4", "4 (Balanced)", R.string.amphora_opt_compiler_balanced),
                     ChoiceOption("2", "2 (Low thermal)", R.string.amphora_opt_compiler_low),
                     ChoiceOption("6", "6"),
-                    ChoiceOption("auto", "Unlimited (DXVK default)", R.string.amphora_opt_compiler_unlimited),
+                    ChoiceOption("auto", "Auto (DXVK default)", R.string.amphora_opt_compiler_unlimited),
                 ),
             ),
             default = "4",

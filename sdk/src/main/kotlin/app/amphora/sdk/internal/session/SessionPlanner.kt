@@ -7,10 +7,8 @@ import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraPaths
-import app.amphora.sdk.internal.engine.dosPath
 import app.amphora.sdk.internal.engine.engineDllOverrides
 import app.amphora.sdk.internal.engine.engineEnv
-import app.amphora.sdk.internal.io.writeTextAtomically
 import app.amphora.sdk.internal.sdkString
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
@@ -28,7 +26,6 @@ internal data class Plan(
     val config: EffectiveConfig,
     val warnings: List<String>,
     val cacheDir: File,
-    val dxvkConfigFile: File? = null,
 )
 
 /** The display a session goes full screen on, in pixels, either orientation. */
@@ -49,14 +46,12 @@ internal class SessionPlanner(
         val prefixId = game?.prefixId ?: Game.DEFAULT_PREFIX
         val prefixDir = paths.prefix(prefixId)
         val cacheDir = paths.gameCache(game?.id ?: TOOLS_CACHE)
-        val dxvkConfFile = File(prefixDir, DXVK_CONFIG_FILE)
         val config =
             EffectiveConfig.build(
                 resolved,
                 engineEnv(paths, runtime, prefixDir, cacheDir),
                 game?.detectedAppId,
                 engineDllOverrides(runtime),
-                dxvkConfigPath = dosPath(dxvkConfFile),
             )
 
         val warnings = ArrayList<String>()
@@ -124,15 +119,13 @@ internal class SessionPlanner(
                 lockFile = paths.sessionLock.path,
                 createdAt = now,
             )
-        return Plan(spec, config, warnings, cacheDir, dxvkConfFile.takeIf { config.dxvkConfig.isNotEmpty() })
+        return Plan(spec, config, warnings, cacheDir)
     }
 
-    /** Writes `<prefix>/amphora-dxvk.conf` when overrides exist, or clears any stale file. */
+    /** Removes any stale `<prefix>/amphora-dxvk.conf` left by older builds; DXVK overrides now use `DXVK_CONFIG`. */
     fun writeDxvkConfig(plan: Plan) {
         val file = File(plan.spec.prefixDir, DXVK_CONFIG_FILE)
-        if (plan.config.dxvkConfig.isNotEmpty()) {
-            writeTextAtomically(file, plan.config.dxvkConfText())
-        } else if (file.isFile) {
+        if (file.isFile) {
             file.delete()
         }
     }

@@ -71,7 +71,7 @@ data class SettingSpec<T>(
 | D3D9 / 10 / 11 实现 | DXVK / WineD3D | DXVK | Proton 的默认；Vulkan 上最快。WineD3D 要经 OpenGL → Zink 两层，只作按游戏的退路 | 全 / 游 | DLL 覆盖（`d3d9`、`d3d10core`、`d3d11`、`dxgi`）；对应 Proton 的 `PROTON_USE_WINED3D` |
 | D3D8 实现 | DXVK / WineD3D | DXVK | Proton 默认把 D3D8 交给 WineD3D（`dxvkd3d8` 修正才用 DXVK）；我们这里 WineD3D 要多走一层 Zink，Y700 Turnip 上 64/32 位 DX8 经 DXVK 已全部验证通过 | 全 / 游 | DLL 覆盖 `d3d8` |
 | DirectDraw / D3D1–7 实现 | Wine 内置（WineD3D → Zink）/ d7vk / DxWrapper / cnc-ddraw | Wine 内置（WineD3D → Zink） | Proton 用 Wine 内置。Y700 Turnip 上 64/32 位 DX7 经 WineD3D → Zink 实测达 5,483 / 4,762 fps（AIO 8s，33% 画面），无需额外打包 32 位转译器；d7vk / DxWrapper / cnc-ddraw 保持占位按需评估 | 游 | `ddraw.dll` 链接与 DLL 覆盖 |
-| 着色器编译线程数（高级） | 4（均衡）/ 2（低温）/ 6 / 不限（DXVK 默认） | 4（均衡） | 在 8 核移动 SoC 上，DXVK 默认拉起 9 个编译线程打满全部核心（FFXIV 实测 696% CPU），既引发 42.5°C 温控降频又饿死渲染和音频线程；默认限 4 线程将 CPU 压回 107–170%、65s 帧率从 54.7 升至 66.0 FPS（+20.7%）且音频 0 欠载 | 全 / 游 | `dxvk.numCompilerThreads` |
+| 着色器编译线程数（高级） | 4（均衡）/ 2（低温）/ 6 / 自动（DXVK 默认） | 4（均衡） | 在 8 核移动 SoC 上，DXVK 默认会开 9 个编译线程打满全部核心（FFXIV 冷缓存实测 696% CPU），引发温控降频并饿死渲染与音频线程；默认限 4 线程通过 `DXVK_CONFIG` 注入（不屏蔽游戏目录自带 `dxvk.conf`），显著降低 CPU 争抢与温升 | 全 / 游 | `DXVK_CONFIG`: `dxvk.numCompilerThreads` |
 | 各向异性过滤 | 游戏决定 / 2× / 4× / 8× / 16× | 游戏决定 | 强制高倍数在移动 GPU 上吃带宽；需要时按游戏开 | 全 / 游 | `d3d9.samplerAnisotropy`、`d3d11.samplerAnisotropy` |
 | 最大帧延迟（高级） | 自动 / 1 / 2 / 3 | 自动 | 由 DXVK 按交换链决定；1 降低输入延迟但可能掉帧 | 游 | `dxgi.maxFrameLatency`、`d3d9.maxFrameLatency` |
 | 向游戏报告的显卡（高级） | 真实（Qualcomm Adreno）/ AMD / NVIDIA | 真实 | 伪装成 NVIDIA 会让游戏走 NVAPI / DLSS 路径，伪装成 AMD 会走厂商专用路径；只给拒绝未知厂商的游戏按游戏伪装 | 游 | `dxgi.customVendorId` / `customDeviceId` |

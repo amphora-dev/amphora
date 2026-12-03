@@ -253,7 +253,7 @@
 
     <string name="amphora_opt_compiler_balanced">4（均衡）</string>
     <string name="amphora_opt_compiler_low">2（低温）</string>
-    <string name="amphora_opt_compiler_unlimited">不限（DXVK 默认）</string>
+    <string name="amphora_opt_compiler_unlimited">自动（DXVK 默认）</string>
     <string name="amphora_set_compiler_threads_title">着色器编译线程数</string>
     <string name="amphora_set_compiler_threads_summary">DXVK 后台编译着色器最多使用的线程数。</string>
     <string name="amphora_set_compiler_threads_rationale">在 8 核移动 SoC 上，DXVK 默认会开 9 个编译线程打满全部核心，引发温控降频并饿死渲染和音频线程；默认限制为 4 可大幅减轻争抢同时保持编译速度。</string>

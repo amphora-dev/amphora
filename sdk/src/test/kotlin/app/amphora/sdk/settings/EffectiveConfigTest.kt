@@ -415,10 +415,14 @@ class EffectiveConfigTest {
             defaults.dxvkConfig,
         )
         assertEquals("dxvk.numCompilerThreads = 4\n", defaults.dxvkConfText())
+        assertEquals("dxvk.numCompilerThreads = 4", defaults.envMap()["DXVK_CONFIG"])
+        assertNull(defaults.envMap()["DXVK_CONFIG_FILE"])
 
         val unlimited = build(global = mapOf("d3d.compilerThreads" to "auto"), components = withDxvk)
         assertEquals(emptyList<ConfigEntry>(), unlimited.dxvkConfig)
         assertEquals("", unlimited.dxvkConfText())
+        assertNull(unlimited.envMap()["DXVK_CONFIG"])
+        assertNull(unlimited.envMap()["DXVK_CONFIG_FILE"])
 
         val customized = build(
             global = mapOf("d3d.anisotropy" to "8"),

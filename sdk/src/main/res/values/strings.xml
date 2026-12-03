@@ -262,7 +262,7 @@
 
     <string name="amphora_opt_compiler_balanced">4 (Balanced)</string>
     <string name="amphora_opt_compiler_low">2 (Low thermal)</string>
-    <string name="amphora_opt_compiler_unlimited">Unlimited (DXVK default)</string>
+    <string name="amphora_opt_compiler_unlimited">Auto (DXVK default)</string>
     <string name="amphora_set_compiler_threads_title">Shader Compiler Threads</string>
     <string name="amphora_set_compiler_threads_summary">Maximum background threads DXVK uses to compile shaders.</string>
     <string name="amphora_set_compiler_threads_rationale">On 8-core mobile SoCs, DXVK\'s default spawns 9 compiler threads that saturate all cores, throttle thermals, and starve render and audio threads. Capping at 4 cuts CPU contention while keeping shader compilation fast.</string>

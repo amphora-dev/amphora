@@ -72,7 +72,6 @@ public data class EffectiveConfig(
             engineEnv: Map<String, String>,
             detectedAppId: Long?,
             engineDlls: Map<String, String> = emptyMap(),
-            dxvkConfigPath: String? = null,
         ): EffectiveConfig {
             val hasDxvk =
                 resolved.items.any {
@@ -103,9 +102,9 @@ public data class EffectiveConfig(
                 builder.origin = SettingsCatalog.DLL_OVERRIDES
                 builder.env("WINEDLLOVERRIDES", builder.dlls.values.joinToString(";") { "${it.name}=${it.value}" })
             }
-            if (builder.dxvk.isNotEmpty() && dxvkConfigPath != null) {
+            if (builder.dxvk.isNotEmpty()) {
                 builder.origin = DXVK_CONFIG_ORIGIN
-                builder.env("DXVK_CONFIG_FILE", dxvkConfigPath)
+                builder.env("DXVK_CONFIG", builder.dxvk.values.joinToString("; ") { "${it.name} = ${it.value}" })
             }
 
             val env = LinkedHashMap<String, ConfigEntry>()

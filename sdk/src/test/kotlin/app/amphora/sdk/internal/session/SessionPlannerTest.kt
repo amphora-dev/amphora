@@ -278,7 +278,7 @@ class SessionPlannerTest {
     }
 
     @Test
-    fun `dxvk conf settings emit DXVK_CONFIG_FILE and write amphora-dxvk conf`() = runTest {
+    fun `dxvk settings emit DXVK_CONFIG without shadowing local dxvk conf and clean stale file`() = runTest {
         val dxvkRecipe = recipe(Component.Wine, Component.Dxvk)
         val dxvkSettings = SettingsRepository(store, dxvkRecipe)
         val dxvkPlanner = SessionPlanner(
@@ -289,33 +289,33 @@ class SessionPlannerTest {
         ) { SCREEN }
         val game = game(prefixId = "g1")
 
-        // Defaults emit mobile compiler thread cap (dxvk.numCompilerThreads = 4)
+        // Defaults emit mobile compiler thread cap via DXVK_CONFIG, leaving DXVK_CONFIG_FILE unset
         val defaultPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
-        val expectedFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
-        val expectedDos = "Z:" + expectedFile.absolutePath.replace('/', '\\')
-        assertEquals(expectedDos, defaultPlan.spec.env["DXVK_CONFIG_FILE"])
-        assertEquals(expectedFile, defaultPlan.dxvkConfigFile)
+        assertEquals("dxvk.numCompilerThreads = 4", defaultPlan.spec.env["DXVK_CONFIG"])
+        assertNull(defaultPlan.spec.env["DXVK_CONFIG_FILE"])
 
-        // Setting d3d.compilerThreads=auto with no other overrides leaves dxvk.conf unused
+        // Setting d3d.compilerThreads=auto with no other overrides leaves DXVK_CONFIG unset
         dxvkSettings.setGame(game, "d3d.compilerThreads", "auto")
-        val unlimitedPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
-        assertNull(unlimitedPlan.spec.env["DXVK_CONFIG_FILE"])
-        assertNull(unlimitedPlan.dxvkConfigFile)
+        val autoPlan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
+        assertNull(autoPlan.spec.env["DXVK_CONFIG"])
+        assertNull(autoPlan.spec.env["DXVK_CONFIG_FILE"])
 
-        // Setting overrides emits DXVK_CONFIG_FILE pointing to prefix amphora-dxvk.conf
+        // Setting overrides emits semicolon-separated DXVK_CONFIG and cleans any stale amphora-dxvk.conf
         dxvkSettings.setGame(game, "d3d.anisotropy", "16")
         dxvkSettings.setGame(game, "d3d.vendor", "amd")
         val plan = dxvkPlanner.plan(LaunchTarget.Play(game), runtime, NOW)
-        assertEquals(expectedDos, plan.spec.env["DXVK_CONFIG_FILE"])
-        assertEquals(expectedFile, plan.dxvkConfigFile)
+        val dxvkEnv = plan.spec.env["DXVK_CONFIG"]!!
+        assertNull(plan.spec.env["DXVK_CONFIG_FILE"])
+        assertTrue(dxvkEnv.contains("d3d9.samplerAnisotropy = 16"))
+        assertTrue(dxvkEnv.contains("d3d11.samplerAnisotropy = 16"))
+        assertTrue(dxvkEnv.contains("dxgi.customVendorId = 1002"))
+        assertTrue(dxvkEnv.contains("d3d9.customVendorId = 1002"))
 
+        val staleFile = File(paths.prefix("g1"), SessionPlanner.DXVK_CONFIG_FILE)
+        staleFile.parentFile?.mkdirs()
+        staleFile.writeText("stale = 1\n")
         dxvkPlanner.writeDxvkConfig(plan)
-        assertTrue(expectedFile.isFile)
-        val written = expectedFile.readText()
-        assertTrue(written.contains("d3d9.samplerAnisotropy = 16"))
-        assertTrue(written.contains("d3d11.samplerAnisotropy = 16"))
-        assertTrue(written.contains("dxgi.customVendorId = 1002"))
-        assertTrue(written.contains("d3d9.customVendorId = 1002"))
+        assertTrue(!staleFile.exists())
     }
 
     @Test
