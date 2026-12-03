@@ -205,9 +205,6 @@ for d in x86 vk aio media audio cow font bench; do
     adb -s "$SERIAL" push "$CI_ASSETS_DIR/$d" /sdcard/Download/amphora-test/ >/dev/null
   fi
 done
-# Lavapipe (CPU software Vulkan) hits DXVK's 5s submission timeout on D3D8/D3D9 GPL
-# compilation; disable GPL only inside this ephemeral cloud CI test harness.
-adb -s "$SERIAL" shell "printf 'dxvk.enableGraphicsPipelineLibrary = False\n' > /sdcard/Download/amphora-test/aio/dxvk.conf"
 
 # 4. Install debug APK and grant storage permission.
 echo "Installing $APK..."
@@ -263,10 +260,14 @@ adb -s "$SERIAL" shell "run-as app.amphora sh -c '
 adb -s "$SERIAL" shell "settings put secure immersive_mode_confirmations confirmed" >/dev/null 2>&1 || true
 
 # 6. Run smoke.sh!
+# Lavapipe (CPU software Vulkan) needs D3D_ALWAYS_SOFTWARE=1 for WineD3D/Zink and
+# disables DXVK GPL via DXVK_CONFIG (which merges on top of SDK's DXVK_CONFIG_FILE)
+# to avoid DXVK's 5s submission timeout on D3D8/D3D9 shader compilation.
 rm -f /tmp/smoke-*.png /tmp/smoke-fail-*.log
 echo "=== Running smoke.sh (${TESTS[*]}) ==="
 rc=0
-ANDROID_SERIAL="$SERIAL" BENCH="${BENCH:-4}" AIO_EXTRA_ENV="D3D_ALWAYS_SOFTWARE=1" \
+ANDROID_SERIAL="$SERIAL" BENCH="${BENCH:-4}" \
+  AIO_EXTRA_ENV=$'D3D_ALWAYS_SOFTWARE=1\nDXVK_CONFIG=dxvk.enableGraphicsPipelineLibrary=False' \
   "$HERE/smoke.sh" "${TESTS[@]}" | tee "$CI_OUT_DIR/smoke.txt" || rc=${PIPESTATUS[0]}
 
 # Collect artifacts (screenshots + per-test failure diagnostics + recent session logs).
