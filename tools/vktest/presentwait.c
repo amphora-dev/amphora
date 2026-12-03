@@ -462,14 +462,17 @@ int main(int argc, char **argv)
             res = p_vkWaitForPresent2KHR(dev, sc3, &wi30);
             check(res == VK_SUCCESS, "IMMEDIATE 30-frame burst + wait2(30) == VK_SUCCESS (burst=%lu ms, res=%d)",
                   (unsigned long)dt, res);
+            p_vkDeviceWaitIdle(dev);
             p_vkDestroySwapchainKHR(dev, sc3, NULL);
         }
     }
 
+    log_line("INFO cleanup: device");
     p_vkDeviceWaitIdle(dev);
     for (int i = 0; i < 4; i++)
         p_vkDestroySemaphore(dev, acq_sems[i], NULL);
     p_vkDestroyDevice(dev, NULL);
+    log_line("INFO cleanup: surface/window/instance");
     p_vkDestroySurfaceKHR(inst, surface, NULL);
     DestroyWindow(hwnd);
     p_vkDestroyInstance(inst, NULL);

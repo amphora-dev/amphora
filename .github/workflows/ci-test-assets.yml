@@ -28,11 +28,11 @@ jobs:
 
       - name: Download llvm-mingw
         run: |
-          ver="20250402"
-          tarball="llvm-mingw-${ver}-ucrt-ubuntu-20.04-x86_64.tar.xz"
+          ver="20260721"
+          tarball="llvm-mingw-${ver}-ucrt-ubuntu-22.04-x86_64.tar.xz"
           curl -fsSL "https://github.com/mstorsjo/llvm-mingw/releases/download/${ver}/${tarball}" -o "/tmp/${tarball}"
           tar -xf "/tmp/${tarball}" -C /tmp
-          echo "/tmp/llvm-mingw-${ver}-ucrt-ubuntu-20.04-x86_64/bin" >> "$GITHUB_PATH"
+          echo "/tmp/llvm-mingw-${ver}-ucrt-ubuntu-22.04-x86_64/bin" >> "$GITHUB_PATH"
 
       - name: Compile test binaries and synthetic media clips
         run: |
