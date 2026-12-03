@@ -107,7 +107,15 @@ class EffectiveConfigTest {
             ),
             config.dllOverrides,
         )
-        assertEquals("d3d11=n;d3d12=n", build(engineDlls = engine).envMap()["WINEDLLOVERRIDES"])
+        val engineOnly = build(engineDlls = engine)
+        assertEquals(
+            ConfigEntry("WINEDLLOVERRIDES", "d3d11=n;d3d12=n", "WINEDLLOVERRIDES"),
+            engineOnly.env.single { it.name == "WINEDLLOVERRIDES" },
+        )
+        assertEquals(
+            SettingsCatalog.DLL_OVERRIDES,
+            config.env.single { it.name == "WINEDLLOVERRIDES" }.origin,
+        )
     }
 
     @Test

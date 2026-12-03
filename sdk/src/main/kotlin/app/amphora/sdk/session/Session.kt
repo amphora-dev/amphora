@@ -69,6 +69,17 @@ public data class LiveSession(
     val logFile: File,
 )
 
+/** Deterministic cause of an abnormal session end; null when no known fatal signal was observed. */
+public enum class SessionProblem(public val label: String, @get:StringRes public val labelRes: Int) {
+    OutOfMemory("Killed by Android (out of memory)", R.string.amphora_problem_oom),
+    NativeCrash("Engine or GPU driver crashed", R.string.amphora_problem_native_crash),
+    Anr("Session stopped responding", R.string.amphora_problem_anr),
+    AppCrash("Program crashed", R.string.amphora_problem_app_crash),
+    MissingDll("Missing required Windows DLL", R.string.amphora_problem_missing_dll),
+    MissingMono("Requires Wine Mono (.NET Framework)", R.string.amphora_problem_missing_mono),
+    VulkanFailed("Turnip Vulkan driver failed to initialize", R.string.amphora_problem_vulkan),
+}
+
 public data class EndedSession(
     val id: String,
     val title: String,
@@ -78,6 +89,8 @@ public data class EndedSession(
     /** False when Wine never showed its desktop: the start failed. */
     val reachedDesktop: Boolean,
     val logFile: File,
+    /** Non-null when OS exit metadata or a closed set of deterministic Wine fatal lines explains an abnormal end. */
+    val problem: SessionProblem? = null,
 ) {
     val seconds: Long get() = ((endedAt - startedAt) / 1000).coerceAtLeast(0)
 }

@@ -72,6 +72,14 @@
     <string name="amphora_session_phase_running">运行中</string>
     <string name="amphora_session_phase_ending">正在结束</string>
 
+    <string name="amphora_problem_oom">被系统因内存不足终止</string>
+    <string name="amphora_problem_native_crash">引擎或显卡驱动发生原生崩溃</string>
+    <string name="amphora_problem_anr">会话无响应被终止</string>
+    <string name="amphora_problem_app_crash">程序发生崩溃</string>
+    <string name="amphora_problem_missing_dll">缺少必需的 Windows DLL</string>
+    <string name="amphora_problem_missing_mono">需要 Wine Mono（.NET Framework）</string>
+    <string name="amphora_problem_vulkan">Turnip Vulkan 驱动初始化失败</string>
+
     <string name="amphora_launch_step_planning">准备启动</string>
     <string name="amphora_launch_step_template">初始化 Windows 环境</string>
     <string name="amphora_launch_step_prefix">建立前缀</string>

@@ -138,7 +138,42 @@ class SessionControllerTest {
             val updated = env.library.find(game.id)!!
             assertEquals(15L, updated.playSeconds)
             assertEquals(1_000L, updated.lastPlayedAt)
+            val idle = env.controller.state.first { it is SessionState.Idle && it.last != null } as SessionState.Idle
+            assertNull(idle.last!!.problem)
         }
+
+    @Test
+    fun `finalize populates EndedSession problem from deterministic Wine crash log`() = runTest {
+        var alive = false
+        val env =
+            harness(
+                backgroundScope,
+                isAlive = { alive },
+                startSession = { spec ->
+                    alive = true
+                    File(spec.logFile).appendText(
+                        "wine: Unhandled page fault on write access to 00000010 at address 00401000 " +
+                            "(thread 00ec), starting debugger...\n",
+                    )
+                    SessionRecords(paths.currentSession).write(
+                        SessionRecord(
+                            spec = spec,
+                            pid = 5151,
+                            startedAt = 1_000L,
+                            lastSeen = 3_000L,
+                            phase = SessionPhase.Running,
+                            desktop = "1280x720",
+                        ),
+                    )
+                },
+            )
+        val res = env.controller.launch(LaunchTarget.Tool(BuiltinTool.Notepad))
+        assertTrue(res is LaunchResult.Started)
+        alive = false
+        env.controller.housekeeping()
+        val idle = env.controller.state.first { it is SessionState.Idle && it.last != null } as SessionState.Idle
+        assertEquals(SessionProblem.AppCrash, idle.last!!.problem)
+    }
 
     @Test
     fun `end kills wineserver first and falls back to killing the process only when still alive`() = runTest {

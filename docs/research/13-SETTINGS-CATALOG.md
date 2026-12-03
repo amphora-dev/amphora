@@ -141,7 +141,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
-| Wine 日志 | 关 / 错误 / 错误和警告 / 自定义 | 关 | 日志拖慢运行；默认仅保底 `module`/`mscoree`/`vulkan` 三条零开销致命错误通道，排查时按游戏开全量 | 全 / 游 | `WINEDEBUG`：`-all,err+module,err+mscoree,err+vulkan` / `-all,err+all` / `-all,err+all,warn+all`（旧仓库写成 `+err,+warn`，见 §6.2） |
+| Wine 日志 | 关 / 错误 / 错误和警告 / 自定义 | 关 | 日志拖慢运行；默认仅保底 `module`/`mscoree`/`vulkan`/`seh` 四条零开销致命错误通道（`err+seh` 同时启用未捕获崩溃的 `winedbg --auto` 输出），排查时按游戏开全量 | 全 / 游 | `WINEDEBUG`：`-all,err+module,err+mscoree,err+vulkan,err+seh` / `-all,err+all` / `-all,err+all,warn+all`（旧仓库写成 `+err,+warn`，见 §6.2） |
 | 着色器缓存开关 | 开 / 关 | 开 | 只在怀疑缓存损坏导致画面错误时关 | 游 | `MESA_SHADER_CACHE_DISABLE` |
 | DXVK / vkd3d-proton 日志 | none / error / info / debug | none | 同上 | 游 | `DXVK_LOG_LEVEL`、`VKD3D_DEBUG` |
 | FEX 日志 | 关 / 开 | 关 | 同上 | 游 | FEX `SilentLog` |

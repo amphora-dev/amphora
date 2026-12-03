@@ -7,10 +7,11 @@
 #                       (64-bit dx11, 32-bit dx9), each with a look at the picture
 #   smoke.sh full       everything: quick + all AIO back ends (vk, gl, dx7-dx12 x 64/32) +
 #                       presentwait64/32, audio64/32, media64/32, tls64/32, dns64/32, input64/32,
-#                       font (zh_CN + CJK), cow (D13), maps (H6), winver, fsyncstress (D16), p0test (ARM64EC P0)
+#                       font (zh_CN + CJK), cow (D13), maps (H6), winver, fsyncstress (D16), p0test (ARM64EC P0),
+#                       crash64/32 (unhandled SEH -> winedbg --auto exits cleanly)
 #   smoke.sh <name>...  only these: hello64 hello32 vk-arm64 vk-x64 vk-x86 presentwait64 presentwait32
 #                       aio64-<api> aio32-<api> audio64 audio32 media64 media32 tls64 tls32 dns64 dns32
-#                       input64 input32 font cow maps winver fsyncstress p0test
+#                       input64 input32 font cow maps winver fsyncstress p0test crash64 crash32
 #
 # AIO runs for BENCH seconds (default 2: enough to see that it draws; the frame
 # rate of such a short run is not a benchmark, use aio.sh for numbers).
@@ -339,6 +340,26 @@ aio() {
   "$RUN" end
 }
 
+crash_test() {
+  local name="$1" exe="$2" t0 out log_text
+  t0="$(now)"
+  adb -s "$S" shell "run-as app.amphora rm -f cache/smoke.log"
+  if ! out="$("$RUN" start "$exe" "--log $LOG" 2>&1)"; then report "$name" "$t0" fail "$out"; return; fi
+  if ! "$RUN" wait-line cache/smoke.log '^CRASH_ARMED' 20; then
+    report "$name" "$t0" fail "did not reach CRASH_ARMED"; "$RUN" end; return
+  fi
+  if ! "$RUN" wait-exit 15; then
+    report "$name" "$t0" fail "winedbg hung (>15s after crash)"; "$RUN" end; return
+  fi
+  log_text="$("$RUN" log 120)"
+  "$RUN" end
+  if printf '%s\n' "$log_text" | grep -q 'starting debugger\.\.\.'; then
+    report "$name" "$t0" ok "logged crash + winedbg exited cleanly"
+  else
+    report "$name" "$t0" fail "missing 'starting debugger...' in default WINEDEBUG log"
+  fi
+}
+
 one() {
   case "$1" in
     hello64) program hello64 x86/hello64.exe -q exits ;;
@@ -364,6 +385,8 @@ one() {
     winver) winver ;;
     fsyncstress) program fsyncstress bench/sync/fsyncstress64.exe "" exits ;;
     p0test) program p0test bench/sync/p0test64.exe "" exits ;;
+    crash64) crash_test crash64 crash/crash64.exe ;;
+    crash32) crash_test crash32 crash/crash32.exe ;;
     aio64-*) aio "$1" 64 "${1#aio64-}" ;;
     aio32-*) aio "$1" 32 "${1#aio32-}" ;;
     *) echo "smoke.sh: no test \"$1\"" >&2; failed=$((failed + 1)) ;;
@@ -376,7 +399,7 @@ case "${1:-}" in
   full)
     tests=(hello64 hello32 vk-arm64 vk-x64 vk-x86)
     for bits in 64 32; do for api in vk gl dx7 dx8 dx9 dx10 dx11 dx12; do tests+=("aio$bits-$api"); done; done
-    tests+=(presentwait64 presentwait32 audio64 audio32 media64 media32 tls64 tls32 dns64 dns32 input64 input32 font cow maps winver fsyncstress p0test) ;;
+    tests+=(presentwait64 presentwait32 audio64 audio32 media64 media32 tls64 tls32 dns64 dns32 input64 input32 font cow maps winver fsyncstress p0test crash64 crash32) ;;
   -h|--help) sed -n '2,16p' "$0" >&2; exit 2 ;;
   *) tests=("$@") ;;
 esac

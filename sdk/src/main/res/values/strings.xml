@@ -77,6 +77,14 @@
     <string name="amphora_session_phase_running">Running</string>
     <string name="amphora_session_phase_ending">Ending</string>
 
+    <string name="amphora_problem_oom">Killed by Android (out of memory)</string>
+    <string name="amphora_problem_native_crash">Engine or GPU driver crashed</string>
+    <string name="amphora_problem_anr">Session stopped responding</string>
+    <string name="amphora_problem_app_crash">Program crashed</string>
+    <string name="amphora_problem_missing_dll">Missing required Windows DLL</string>
+    <string name="amphora_problem_missing_mono">Requires Wine Mono (.NET Framework)</string>
+    <string name="amphora_problem_vulkan">Turnip Vulkan driver failed to initialize</string>
+
     <string name="amphora_launch_step_planning">Preparing launch</string>
     <string name="amphora_launch_step_template">Initializing Windows environment</string>
     <string name="amphora_launch_step_prefix">Creating prefix</string>

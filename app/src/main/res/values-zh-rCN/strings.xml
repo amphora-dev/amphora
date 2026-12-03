@@ -93,8 +93,10 @@
     <string name="session_btn_ending">正在结束…</string>
     <string name="session_template_hint">这个运行时第一次启动：Wine 先建一份 Windows 环境，约半分钟。之后每个游戏的前缀都从它复制，不用再等。</string>
     <string name="session_ended_failed">「%1$s」没能启动</string>
+    <string name="session_ended_problem">「%1$s」异常退出</string>
     <string name="session_ended_ok">「%1$s」已结束</string>
     <string name="session_ended_failed_detail">Wine 没显示桌面就退出了，日志里有原因</string>
+    <string name="session_ended_problem_detail">%1$s · %2$s</string>
     <string name="session_ended_ok_detail">运行 %1$s · %2$s</string>
     <string name="session_btn_log">日志</string>
 

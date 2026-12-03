@@ -98,8 +98,10 @@
     <string name="session_btn_ending">Ending…</string>
     <string name="session_template_hint">First launch on this runtime: Wine is initializing the base Windows environment (~30 seconds). Every game prefix copies from it afterwards with no wait.</string>
     <string name="session_ended_failed">\"%1$s\" failed to start</string>
+    <string name="session_ended_problem">\"%1$s\" exited unexpectedly</string>
     <string name="session_ended_ok">\"%1$s\" ended</string>
     <string name="session_ended_failed_detail">Wine exited before showing a desktop — check the log for details</string>
+    <string name="session_ended_problem_detail">%1$s · %2$s</string>
     <string name="session_ended_ok_detail">Ran %1$s · %2$s</string>
     <string name="session_btn_log">Log</string>
 

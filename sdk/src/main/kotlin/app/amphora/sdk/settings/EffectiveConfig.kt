@@ -56,6 +56,7 @@ public data class EffectiveConfig(
 
     internal companion object {
         private const val DXVK_CONFIG_ORIGIN = "DXVK_CONFIG"
+        private const val DLL_DEFAULTS_ORIGIN = "WINEDLLOVERRIDES"
 
         /**
          * Applies [resolved] on top of [engineEnv] and [engineDlls]. Engine
@@ -95,7 +96,12 @@ public data class EffectiveConfig(
                 builder.env("SteamAppId", appId.toString())
             }
             if (builder.dlls.isNotEmpty()) {
-                builder.origin = SettingsCatalog.DLL_OVERRIDES
+                builder.origin =
+                    if (builder.dlls.values.all { it.fromEngine }) {
+                        DLL_DEFAULTS_ORIGIN
+                    } else {
+                        SettingsCatalog.DLL_OVERRIDES
+                    }
                 builder.env("WINEDLLOVERRIDES", builder.dlls.values.joinToString(";") { "${it.name}=${it.value}" })
             }
             if (builder.dxvk.isNotEmpty()) {

@@ -152,7 +152,31 @@ fun EndedSessionBanner(
 ) {
     val colors = Amphora.colors
     val now by rememberNow(periodMillis = 30_000)
-    val failed = !session.reachedDesktop
+    val problem = session.problem
+    val failed = !session.reachedDesktop || problem != null
+    val titleRes =
+        when {
+            !session.reachedDesktop -> R.string.session_ended_failed
+            problem != null -> R.string.session_ended_problem
+            else -> R.string.session_ended_ok
+        }
+    val detailText =
+        when {
+            problem != null && session.reachedDesktop ->
+                stringResource(
+                    R.string.session_ended_problem_detail,
+                    stringResource(problem.labelRes),
+                    Formats.clock(session.seconds),
+                )
+            problem != null -> stringResource(problem.labelRes)
+            !session.reachedDesktop -> stringResource(R.string.session_ended_failed_detail)
+            else ->
+                stringResource(
+                    R.string.session_ended_ok_detail,
+                    Formats.clock(session.seconds),
+                    formatAgo(session.endedAt, now),
+                )
+        }
     Panel(
         modifier.fillMaxWidth(),
         border = if (failed) colors.danger.copy(alpha = 0.3f) else colors.hairline,
@@ -168,25 +192,14 @@ fun EndedSessionBanner(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    stringResource(
-                        if (failed) R.string.session_ended_failed else R.string.session_ended_ok,
-                        session.title,
-                    ),
+                    stringResource(titleRes, session.title),
                     style = MaterialTheme.typography.bodyLarge,
                     color = colors.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (failed) {
-                        stringResource(R.string.session_ended_failed_detail)
-                    } else {
-                        stringResource(
-                            R.string.session_ended_ok_detail,
-                            Formats.clock(session.seconds),
-                            formatAgo(session.endedAt, now),
-                        )
-                    },
+                    detailText,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (failed) colors.danger else colors.textMuted,
                 )

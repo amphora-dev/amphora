@@ -1,5 +1,7 @@
 package app.amphora.sdk.logs
 
+import app.amphora.sdk.settings.DEFAULT_WINEDEBUG
+
 /**
  * Formats a concise, copy-pasteable Markdown diagnostic summary from a session
  * log: session metadata, device/recipe info, non-default settings, and up to
@@ -12,7 +14,6 @@ public object DiagnosticReport {
     private val sessionRegex = Regex("""^amphora:\s+session\s+(\S+)\s+·\s+(.+)$""")
     private val runtimeRegex = Regex("""^amphora:\s+runtime\s+(.+)$""")
     private val desktopRegex = Regex("""^amphora:\s+desktop\s+(.+)$""")
-    private val exitRegex = Regex("""^amphora:\s+wine exited with code (-?\d+)""")
     private val failedRegex = Regex("""^amphora:\s+failed:\s+(.+)$""")
     private val envRegex = Regex("""^amphora:\s+env\s+([A-Za-z_][A-Za-z0-9_]*)=(.*?)\s+\[([^\]]+)]\s*$""")
     private val dxvkRegex =
@@ -21,8 +22,8 @@ public object DiagnosticReport {
     private val errorLineRegex =
         Regex(
             """(?::err:|^err:|^E\s|^E\d{3,}:|\bfatal\b|exception|Failed assertion|STATUS_ACCESS_VIOLATION""" +
-                """|Unhandled page fault|VK_ERROR_|can't create[^\n]*adapter|Failed to create[^\n]*device""" +
-                """|^amphora:\s+failed:)""",
+                """|Unhandled page fault|starting debugger\.\.\.|VK_ERROR_|can't create[^\n]*adapter""" +
+                """|Failed to create[^\n]*device|^amphora:\s+(?:failed|process exit reason):)""",
             RegexOption.IGNORE_CASE,
         )
 
@@ -31,8 +32,7 @@ public object DiagnosticReport {
         "WINE_AAUDIO_BUFFER" to "auto",
         "MESA_SHADER_CACHE_MAX_SIZE" to "1024M",
         "FEX_DISKCACHE" to "1",
-        "WINEDEBUG" to "-all",
-        "WINEDEBUG" to "-all,err+module,err+mscoree,err+vulkan",
+        "WINEDEBUG" to DEFAULT_WINEDEBUG,
         "MESA_SHADER_CACHE_DISABLE" to "false",
         "DXVK_LOG_LEVEL" to "none",
         "VKD3D_DEBUG" to "none",
@@ -49,10 +49,10 @@ public object DiagnosticReport {
         var game: String? = null
         var runtime: String? = null
         var desktop: String? = null
-        var exitCode: String? = null
         var failed: String? = null
         val overrides = ArrayList<String>()
-        val uniqueErrors = LinkedHashMap<String, String>()
+        val priorityErrors = LinkedHashMap<String, String>()
+        val otherErrors = LinkedHashMap<String, String>()
 
         for (raw in logText.lineSequence()) {
             val line = raw.trimEnd('\r').trim()
@@ -64,13 +64,15 @@ public object DiagnosticReport {
                 }
                 runtimeRegex.matchEntire(line)?.let { runtime = it.groupValues[1] }
                 desktopRegex.matchEntire(line)?.let { desktop = it.groupValues[1] }
-                exitRegex.find(line)?.let { exitCode = it.groupValues[1] }
                 failedRegex.matchEntire(line)?.let { failed = it.groupValues[1] }
                 envRegex.matchEntire(line)?.let { m ->
                     val name = m.groupValues[1]
                     val value = m.groupValues[2]
                     val origin = m.groupValues[3]
-                    if (origin != "engine" && origin != "wine.locale" && origin != "DXVK_CONFIG" &&
+                    if (origin != "engine" &&
+                        origin != "wine.locale" &&
+                        origin != "DXVK_CONFIG" &&
+                        origin != "WINEDLLOVERRIDES" &&
                         (name to value) !in defaultEnv
                     ) {
                         overrides += "`$name=$value` (`$origin`)"
@@ -88,11 +90,20 @@ public object DiagnosticReport {
             if (!line.contains(":fixme:", ignoreCase = true) && errorLineRegex.containsMatchIn(line)) {
                 val clipped = if (line.length > MAX_LINE_CHARS) line.take(MAX_LINE_CHARS - 1) + "…" else line
                 val key = threadPrefixRegex.replaceFirst(clipped, "")
-                uniqueErrors.putIfAbsent(key, clipped)
+                if (isPriorityLine(clipped)) {
+                    priorityErrors.putIfAbsent(key, clipped)
+                    otherErrors.remove(key)
+                } else if (key !in priorityErrors) {
+                    otherErrors.putIfAbsent(key, clipped)
+                }
             }
         }
 
-        val shownErrors = uniqueErrors.values.take(maxErrorLines.coerceAtLeast(0))
+        val limit = maxErrorLines.coerceAtLeast(0)
+        val totalUnique = priorityErrors.size + otherErrors.size
+        val head = priorityErrors.values.take(limit)
+        val tail = otherErrors.values.toList().takeLast((limit - head.size).coerceAtLeast(0))
+        val shownErrors = head + tail
         return buildString {
             appendLine("# Amphora Diagnostic Report")
             appendLine()
@@ -102,7 +113,6 @@ public object DiagnosticReport {
             runtime?.let { appendLine("- **Runtime:** `$it`") }
             desktop?.let { appendLine("- **Desktop:** `$it`") }
             deviceSummary?.takeIf { it.isNotBlank() }?.let { appendLine("- **Device:** $it") }
-            exitCode?.let { appendLine("- **Exit Code:** `$it`") }
             failed?.let { appendLine("- **Failure:** $it") }
 
             appendLine()
@@ -121,10 +131,18 @@ public object DiagnosticReport {
                 appendLine("```text")
                 shownErrors.forEach { appendLine(it) }
                 appendLine("```")
-                if (uniqueErrors.size > shownErrors.size) {
-                    appendLine("_Showing first ${shownErrors.size} of ${uniqueErrors.size} unique error lines._")
+                if (totalUnique > shownErrors.size) {
+                    appendLine("_Showing ${shownErrors.size} of $totalUnique unique error lines._")
                 }
             }
         }.trimEnd() + "\n"
     }
+
+    private fun isPriorityLine(line: String): Boolean = line.startsWith("amphora: failed:") ||
+        line.startsWith("amphora: process exit reason:") ||
+        (line.contains("wine:") && line.contains("starting debugger...")) ||
+        (line.contains(":err:mscoree:") && line.contains("Wine Mono is not installed")) ||
+        (line.contains(":err:module:import_dll") && line.contains("not found")) ||
+        (line.contains(":err:module:find_forwarded_export") && line.contains("module not found")) ||
+        line.contains(":err:vulkan:")
 }

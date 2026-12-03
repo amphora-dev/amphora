@@ -182,7 +182,7 @@ internal fun MutableList<SettingSpec>.addStorageSettings() {
 }
 
 /** Fatal-only channels kept on in default "off" mode: zero output during normal runs. */
-internal const val DEFAULT_WINEDEBUG: String = "-all,err+module,err+mscoree,err+vulkan"
+internal const val DEFAULT_WINEDEBUG: String = "-all,err+module,err+mscoree,err+vulkan,err+seh"
 
 internal fun MutableList<SettingSpec>.addDebugSettings() {
     val g = SettingGroup.Debug

@@ -17,6 +17,7 @@ import app.amphora.sdk.internal.session.SessionLock
 import app.amphora.sdk.internal.session.SessionLog
 import app.amphora.sdk.internal.session.SessionNetwork
 import app.amphora.sdk.internal.session.SessionPlanner
+import app.amphora.sdk.internal.session.SessionProblemDetector
 import app.amphora.sdk.internal.session.SessionRecord
 import app.amphora.sdk.internal.session.SessionRecords
 import app.amphora.sdk.internal.session.SessionSpec
@@ -96,6 +97,9 @@ public class SessionController internal constructor(
         }
     },
     private val clearSessionTask: (() -> Unit)? = null,
+    private val detectProblem: (Int, File, ((String) -> Unit)?) -> SessionProblem? = { pid, logFile, log ->
+        SessionProblemDetector.detect(context, pid, logFile, log)
+    },
     private val reportTimeoutMs: Long = REPORT_TIMEOUT_MS,
     private val endGraceMs: Long = END_GRACE_MS,
     private val killGraceMs: Long = KILL_GRACE_MS,
@@ -230,6 +234,13 @@ public class SessionController internal constructor(
 
     private suspend fun finalize(record: SessionRecord) {
         val spec = record.spec
+        val logFile = File(spec.logFile)
+        val seconds = ((record.lastSeen - record.startedAt) / 1000).coerceAtLeast(0)
+        val sessionLog = SessionLog(logFile)
+        sessionLog.line("session ended after ${seconds}s (pid ${record.pid} gone)")
+        // Allow normal wineserver registry flush to finish, then sweep any hung children or zombie ghosts.
+        sweepProcesses(finalizeDrainMs, sessionLog::line)
+        val problem = detectProblem(record.pid, logFile, sessionLog::line)
         val ended =
             EndedSession(
                 id = spec.id,
@@ -238,12 +249,9 @@ public class SessionController internal constructor(
                 startedAt = record.startedAt,
                 endedAt = record.lastSeen,
                 reachedDesktop = record.desktop != null,
-                logFile = File(spec.logFile),
+                logFile = logFile,
+                problem = problem,
             )
-        val sessionLog = SessionLog(ended.logFile)
-        sessionLog.line("session ended after ${ended.seconds}s (pid ${record.pid} gone)")
-        // Allow normal wineserver registry flush to finish, then sweep any hung children or zombie ghosts.
-        sweepProcesses(finalizeDrainMs, sessionLog::line)
         if (spec.gameId != null && ended.reachedDesktop) {
             library.recordPlay(spec.gameId, ended.startedAt, ended.seconds)
         }
