@@ -12,6 +12,8 @@ import app.amphora.sdk.engine.RuntimeManifest
 import app.amphora.sdk.engine.WglInfo
 import app.amphora.sdk.engine.WineInfo
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.container.DriveMount
+import app.amphora.sdk.internal.container.PrefixDrives
 import app.amphora.sdk.library.BuiltinTool
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.library.PeArch
@@ -44,6 +46,8 @@ class SessionPlannerTest {
     private lateinit var store: SettingsStore
     private lateinit var settings: SettingsRepository
     private lateinit var runtime: InstalledRuntime
+    private lateinit var primaryStorage: File
+    private lateinit var sdCardStorage: File
     private lateinit var gameDir: File
     private lateinit var savedLocale: Locale
 
@@ -55,7 +59,9 @@ class SessionPlannerTest {
         store = SettingsStore(paths, EmptyCoroutineContext)
         settings = SettingsRepository(store, recipe())
         runtime = InstalledRuntime(manifest(), paths.runtime(RUNTIME))
-        gameDir = temp.newFolder("Games", "Hollow Knight")
+        primaryStorage = temp.newFolder("storage", "emulated", "0")
+        sdCardStorage = temp.newFolder("storage", "1234-ABCD")
+        gameDir = File(primaryStorage, "Games/Hollow Knight").apply { mkdirs() }
     }
 
     @After
@@ -144,8 +150,8 @@ class SessionPlannerTest {
 
         val plan = planner().plan(LaunchTarget.Play(game), runtime, NOW)
 
-        assertEquals("""D:\Game.exe""", plan.spec.command.first())
-        assertEquals(listOf("""D:\Game.exe""", "-windowed", "-name=Two Words"), plan.spec.command)
+        assertEquals("""D:\Games\Hollow Knight\Game.exe""", plan.spec.command.first())
+        assertEquals(listOf("""D:\Games\Hollow Knight\Game.exe""", "-windowed", "-name=Two Words"), plan.spec.command)
         assertEquals(gameDir.path, plan.spec.workingDir)
         assertEquals("g1", plan.spec.gameId)
         assertEquals("Hollow Knight", plan.spec.title)
@@ -155,34 +161,28 @@ class SessionPlannerTest {
     }
 
     @Test
-    fun `a nested binary runs relative to its inferred game root on drive D`() = runTest {
-        val root = temp.newFolder("Games", "GravityMark")
-        val bin = File(root, "bin").apply { mkdirs() }
-        val exe = File(bin, "GravityMark.exe").apply { writeText("MZ") }
-        val game = game(title = "GravityMark", exe = exe)
+    fun `nested layouts and SD card games resolve through unified storage drives without ceiling collisions`() =
+        runTest {
+            val stkBin = File(primaryStorage, "Download/SuperTuxKart/stk-code/build-x86_64/bin").apply { mkdirs() }
+            val stkExe = File(stkBin, "supertuxkart.exe").apply { writeText("MZ") }
+            val stkPlan = planner().plan(LaunchTarget.Play(game(title = "SuperTuxKart", exe = stkExe)), runtime, NOW)
+            assertEquals(
+                listOf("""D:\Download\SuperTuxKart\stk-code\build-x86_64\bin\supertuxkart.exe"""),
+                stkPlan.spec.command,
+            )
+            assertEquals(stkBin.path, stkPlan.spec.workingDir)
 
-        val plan = planner().plan(LaunchTarget.Play(game), runtime, NOW)
+            val sdBin = File(sdCardStorage, "PCGames/Factorio/bin/x64").apply { mkdirs() }
+            val sdExe = File(sdBin, "factorio.exe").apply { writeText("MZ") }
+            val sdPlan = planner().plan(LaunchTarget.Play(game(title = "Factorio", exe = sdExe)), runtime, NOW)
+            assertEquals(listOf("""E:\PCGames\Factorio\bin\x64\factorio.exe"""), sdPlan.spec.command)
+            assertEquals(sdBin.path, sdPlan.spec.workingDir)
 
-        assertEquals(root, game.directory)
-        assertEquals(bin, game.exeDirectory)
-        assertEquals(listOf("""D:\bin\GravityMark.exe"""), plan.spec.command)
-        assertEquals(bin.path, plan.spec.workingDir)
-    }
-
-    @Test
-    fun `an Unreal Engine game climbs past the project folder when Engine is a sibling`() = runTest {
-        val root = temp.newFolder("Games", "MyUEGame")
-        File(root, "Engine").mkdirs()
-        val win64 = File(root, "MyProject/Binaries/Win64").apply { mkdirs() }
-        val exe = File(win64, "MyProject-Win64-Shipping.exe").apply { writeText("MZ") }
-        val game = game(title = "MyUEGame", exe = exe)
-
-        val plan = planner().plan(LaunchTarget.Play(game), runtime, NOW)
-
-        assertEquals(root, game.directory)
-        assertEquals(listOf("""D:\MyProject\Binaries\Win64\MyProject-Win64-Shipping.exe"""), plan.spec.command)
-        assertEquals(win64.path, plan.spec.workingDir)
-    }
+            val internalDir = temp.newFolder("internal")
+            val internalExe = File(internalDir, "tool.exe").apply { writeText("MZ") }
+            val zPlan = planner().plan(LaunchTarget.Play(game(title = "Tool", exe = internalExe)), runtime, NOW)
+            assertEquals(listOf("Z:" + internalExe.path.replace('/', '\\')), zPlan.spec.command)
+        }
 
     @Test
     fun `the detected AppID reaches the environment`() = runTest {
@@ -222,7 +222,7 @@ class SessionPlannerTest {
         val plan = planner().plan(LaunchTarget.Play(missing), runtime, NOW)
         val path = File(gameDir, "Gone.exe").path
         assertEquals(listOf("File not found: $path (moved, or missing storage permission)"), plan.warnings)
-        assertEquals("""D:\Gone.exe""", plan.spec.command.single())
+        assertEquals("""D:\Games\Hollow Knight\Gone.exe""", plan.spec.command.single())
     }
 
     @Test
@@ -375,10 +375,28 @@ class SessionPlannerTest {
         assertEquals(mediaPlan.cacheDir.path, mediaPlan.spec.env["WINE_GST_REGISTRY_DIR"])
     }
 
+    @Test
+    fun `broken icu forwarder is disabled automatically when icuuc68 is absent`() = runTest {
+        val win64 = File(runtime.dir, "lib/wine/aarch64-windows").apply { mkdirs() }
+        File(win64, "icu.dll").writeText("MZ")
+
+        val disabled = planner().plan(LaunchTarget.Play(game()), runtime, NOW)
+        assertEquals("icu=", disabled.spec.env["WINEDLLOVERRIDES"])
+
+        File(win64, "icuuc68.dll").writeText("MZ")
+        val enabled = planner().plan(LaunchTarget.Play(game()), runtime, NOW)
+        assertNull(enabled.spec.env["WINEDLLOVERRIDES"])
+    }
+
     /** A planner over the same stored settings as [settings], for [recipe]. */
-    private fun planner(recipe: Recipe = recipe()): SessionPlanner {
+    private fun planner(
+        recipe: Recipe = recipe(),
+        mounts: List<DriveMount> = PrefixDrives.assign(primaryStorage, listOf(sdCardStorage)),
+    ): SessionPlanner {
         val prefixes = PrefixStore(paths, recipe, EmptyCoroutineContext)
-        return SessionPlanner(paths, recipe, prefixes, SettingsRepository(store, recipe)) { SCREEN }
+        return SessionPlanner(paths, recipe, prefixes, SettingsRepository(store, recipe), drives = {
+            mounts
+        }) { SCREEN }
     }
 
     private fun game(

@@ -69,7 +69,7 @@ import kotlinx.coroutines.withContext
 /**
  * Layer 1 — Strictly non-interactive in-session overlay (hosted inside a touch-passthrough
  * wrapper so zero touch events are ever intercepted):
- * 1. Amphora Performance HUD pill (top-left, `fps` / `detail`).
+ * 1. Amphora Performance HUD pill (top-right, `fps` / `detail`, clear of `DXVK_HUD`).
  * 2. First-launch back-gesture menu hint pill (top-center, auto-fades after 3s).
  * 3. Trackpad virtual cursor projected cleanly through [SurfaceTransform].
  */
@@ -97,7 +97,7 @@ internal fun SessionHudLayer(
                 PerformanceHudPill(
                     ui = ui,
                     presentMetrics = presentMetrics,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.TopEnd),
                 )
             }
 
@@ -139,6 +139,7 @@ private fun PerformanceHudPill(ui: SessionUi, presentMetrics: () -> PresentMetri
 
     val shape = RoundedCornerShape(8.dp)
     val scaleText = hudScaleLabel(ui.scale)
+    val hasFps = sample.metrics.active && sample.metrics.fps >= 0.5f
     Column(
         modifier =
         modifier
@@ -156,7 +157,7 @@ private fun PerformanceHudPill(ui: SessionUi, presentMetrics: () -> PresentMetri
                     .background(colors.accent),
             )
             Spacer(Modifier.width(7.dp))
-            if (sample.metrics.active && sample.metrics.fps >= 0.5f) {
+            if (hasFps) {
                 val fpsInt = sample.metrics.fps.roundToInt()
                 val msText = String.format(Locale.US, "%.1f", sample.metrics.frameTimeMs)
                 Text(
@@ -170,8 +171,9 @@ private fun PerformanceHudPill(ui: SessionUi, presentMetrics: () -> PresentMetri
                     color = colors.textMuted,
                 )
             } else {
+                val sizeText = "${ui.desktop.width}×${ui.desktop.height}"
                 Text(
-                    text = "${ui.desktop.width}×${ui.desktop.height}",
+                    text = if (detail) "$sizeText · $scaleText" else sizeText,
                     style = Amphora.type.monoSmall.copy(fontWeight = FontWeight.Medium),
                     color = colors.text,
                 )
@@ -180,15 +182,17 @@ private fun PerformanceHudPill(ui: SessionUi, presentMetrics: () -> PresentMetri
         if (detail) {
             val parts =
                 buildList {
-                    add("${ui.desktop.width}×${ui.desktop.height} · $scaleText")
+                    if (hasFps) add("${ui.desktop.width}×${ui.desktop.height} · $scaleText")
                     sample.batteryTempC?.let { add(String.format(Locale.US, "%.1f°C", it)) }
                     sample.rssMiB?.let { add("$it MiB") }
                 }
-            Text(
-                text = parts.joinToString(" · "),
-                style = Amphora.type.monoSmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
-                color = colors.textMuted,
-            )
+            if (parts.isNotEmpty()) {
+                Text(
+                    text = parts.joinToString(" · "),
+                    style = Amphora.type.monoSmall.copy(fontSize = 10.sp, lineHeight = 14.sp),
+                    color = colors.textMuted,
+                )
+            }
         }
     }
 }

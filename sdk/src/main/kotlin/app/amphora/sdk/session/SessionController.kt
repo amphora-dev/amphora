@@ -281,7 +281,7 @@ public class SessionController internal constructor(
         prefixes.prepare(
             id = game?.prefixId ?: Game.DEFAULT_PREFIX,
             runtime = installed,
-            gameDir = game?.directory,
+            drives = plan.drives,
             windowsVersion = plan.config.windowsVersion,
         ) {
             step(

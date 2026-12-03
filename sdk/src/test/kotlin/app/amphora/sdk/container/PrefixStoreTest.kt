@@ -11,6 +11,8 @@ import app.amphora.sdk.engine.WglInfo
 import app.amphora.sdk.engine.WineInfo
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.container.DriveMount
+import app.amphora.sdk.internal.container.PrefixDrives
 import app.amphora.sdk.internal.container.PrefixInitializer
 import app.amphora.sdk.internal.container.PrefixVersionSetter
 import app.amphora.sdk.internal.container.PrepareStep
@@ -44,7 +46,9 @@ class PrefixStoreTest {
 
     private lateinit var paths: AmphoraPaths
     private lateinit var runtime: InstalledRuntime
-    private lateinit var gameDir: File
+    private lateinit var primaryStorage: File
+    private lateinit var sdCardStorage: File
+    private lateinit var defaultMounts: List<DriveMount>
     private val wine = FakeWine()
     private lateinit var savedLocale: Locale
 
@@ -54,7 +58,9 @@ class PrefixStoreTest {
         Locale.setDefault(Locale.ENGLISH)
         paths = AmphoraPaths(temp.newFolder("files"), temp.newFolder("cache"), null)
         runtime = installRuntime(RUNTIME)
-        gameDir = temp.newFolder("Games", "Hollow Knight")
+        primaryStorage = temp.newFolder("storage", "emulated", "0")
+        sdCardStorage = temp.newFolder("storage", "1234-ABCD")
+        defaultMounts = PrefixDrives.assign(primaryStorage)
     }
 
     @After
@@ -67,7 +73,7 @@ class PrefixStoreTest {
         val store = store()
         assertNull(store.template())
 
-        store.prepare("default", runtime, null)
+        store.prepare("default", runtime, defaultMounts)
 
         val tree = File(paths.template("test"), "tree")
         for ((path, source) in SYSTEM_FILES) {
@@ -92,7 +98,7 @@ class PrefixStoreTest {
     @Test
     fun `fonts from share fonts and share wine fonts are linked before wineboot, skipping fon`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
 
         assertEquals(
             "fonts must be linked before wineboot runs",
@@ -123,14 +129,14 @@ class PrefixStoreTest {
     @Test
     fun `a prefix from an older template format is stale and rebuilt`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
         val old =
             AmphoraJson.decodeFromString(PrefixRecord.serializer(), File(dir, PrefixRecord.FILE).readText())
                 .copy(templateFormat = TemplateRecord.FORMAT - 1)
         File(dir, PrefixRecord.FILE).writeText(AmphoraJson.encodeToString(PrefixRecord.serializer(), old))
 
         assertTrue(store.info("g1").stale)
-        store.prepare("g1", runtime, gameDir)
+        store.prepare("g1", runtime, defaultMounts)
         assertFalse(store.info("g1").stale)
         val rebuilt = AmphoraJson.decodeFromString(PrefixRecord.serializer(), File(dir, PrefixRecord.FILE).readText())
         assertEquals(TemplateRecord.FORMAT, rebuilt.templateFormat)
@@ -141,7 +147,7 @@ class PrefixStoreTest {
         val store = store()
         val steps = ArrayList<PrepareStep>()
 
-        val dir = store.prepare("g1", runtime, gameDir) { steps += it }
+        val dir = store.prepare("g1", runtime, defaultMounts) { steps += it }
 
         assertEquals(paths.prefix("g1"), dir)
         assertEquals(listOf(PrepareStep.Template, PrepareStep.Prefix), steps)
@@ -159,7 +165,7 @@ class PrefixStoreTest {
             File(dir, "dosdevices/c:").canonicalFile,
         )
         assertEquals("/", Files.readSymbolicLink(File(dir, "dosdevices/z:").toPath()).toString())
-        assertEquals(gameDir.canonicalFile, File(dir, "dosdevices/d:").canonicalFile)
+        assertEquals(primaryStorage.canonicalFile, File(dir, "dosdevices/d:").canonicalFile)
         assertFalse(File(dir, ".wineserver").exists())
         assertEquals("nothing is left of the staging directory", listOf("g1"), paths.prefixes.list()!!.toList())
 
@@ -172,7 +178,7 @@ class PrefixStoreTest {
 
     @Test
     fun `users live outside the prefix`() = runTest {
-        val dir = store().prepare("g1", runtime, gameDir)
+        val dir = store().prepare("g1", runtime, defaultMounts)
 
         val users = File(dir, "drive_c/users")
         assertTrue(Files.isSymbolicLink(users.toPath()))
@@ -184,10 +190,10 @@ class PrefixStoreTest {
     @Test
     fun `Wine runs once, however many prefixes are made`() = runTest {
         val store = store()
-        store.prepare("default", runtime, null)
-        store.prepare("g1", runtime, gameDir)
-        store.prepare("g2", runtime, gameDir)
-        store.prepare("g1", runtime, gameDir)
+        store.prepare("default", runtime, defaultMounts)
+        store.prepare("g1", runtime, defaultMounts)
+        store.prepare("g2", runtime, defaultMounts)
+        store.prepare("g1", runtime, defaultMounts)
 
         assertEquals(1, wine.runs)
         assertEquals(setOf("default", "g1", "g2"), paths.prefixes.list()!!.toSet())
@@ -196,24 +202,39 @@ class PrefixStoreTest {
     @Test
     fun `preparing a current prefix leaves it alone`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
         File(dir, "system.reg").writeText("REGEDIT4 system, changed by the game")
         File(dir, "drive_c/Program Files").mkdirs()
         File(dir, "drive_c/Program Files/installed.dll").writeText("x")
         val steps = ArrayList<PrepareStep>()
 
-        store.prepare("g1", runtime, null) { steps += it }
+        store.prepare("g1", runtime, defaultMounts) { steps += it }
 
         assertEquals(emptyList<PrepareStep>(), steps)
         assertEquals("REGEDIT4 system, changed by the game", File(dir, "system.reg").readText())
         assertTrue(File(dir, "drive_c/Program Files/installed.dll").isFile)
-        assertFalse("D: goes away for a built-in tool", Files.exists(File(dir, "dosdevices/d:").toPath()))
+        assertEquals(primaryStorage.canonicalFile, File(dir, "dosdevices/d:").canonicalFile)
+    }
+
+    @Test
+    fun `removable storage volumes mount as E and are cleaned up when ejected`() = runTest {
+        val store = store()
+        val withSd = PrefixDrives.assign(primaryStorage, listOf(sdCardStorage))
+        val dir = store.prepare("default", runtime, withSd)
+
+        assertEquals(primaryStorage.canonicalFile, File(dir, "dosdevices/d:").canonicalFile)
+        assertEquals(sdCardStorage.canonicalFile, File(dir, "dosdevices/e:").canonicalFile)
+
+        // Ejecting the SD card removes E: while keeping D: mounted.
+        store.prepare("default", runtime, defaultMounts)
+        assertEquals(primaryStorage.canonicalFile, File(dir, "dosdevices/d:").canonicalFile)
+        assertFalse(Files.exists(File(dir, "dosdevices/e:").toPath(), LinkOption.NOFOLLOW_LINKS))
     }
 
     @Test
     fun `reset drops the prefix and keeps the saves`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
         File(dir, "drive_c/users/steamuser/Documents/save.dat").writeText("level 7")
         File(dir, "system.reg").writeText("changed")
 
@@ -221,7 +242,7 @@ class PrefixStoreTest {
         assertFalse(dir.exists())
         assertEquals("level 7", File(paths.userdata("g1"), "steamuser/Documents/save.dat").readText())
 
-        store.prepare("g1", runtime, gameDir)
+        store.prepare("g1", runtime, defaultMounts)
         assertEquals("REGEDIT4 system", File(dir, "system.reg").readText())
         assertEquals("level 7", File(dir, "drive_c/users/steamuser/Documents/save.dat").readText())
         assertTrue("the runtime is untouched", File(runtime.dir, "lib/wine/aarch64-windows/kernel32.dll").isFile)
@@ -230,20 +251,23 @@ class PrefixStoreTest {
     @Test
     fun `delete removes the prefix and its users`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
-        File(gameDir, "Game.exe").writeText("MZ")
+        val dir = store.prepare("g1", runtime, defaultMounts)
+        val gameFile = File(primaryStorage, "Games/Game.exe").apply {
+            parentFile!!.mkdirs()
+            writeText("MZ")
+        }
 
         store.delete("g1")
 
         assertFalse(dir.exists())
         assertFalse(paths.userdata("g1").exists())
-        assertTrue("the game's own files are not ours to delete", File(gameDir, "Game.exe").isFile)
+        assertTrue("the game's own files are not ours to delete", gameFile.isFile)
         assertTrue(File(runtime.dir, "lib/wine/aarch64-windows/kernel32.dll").isFile)
     }
 
     @Test
     fun `a new recipe rebuilds the template and the prefix, and keeps the saves`() = runTest {
-        val dir = store().prepare("g1", runtime, gameDir)
+        val dir = store().prepare("g1", runtime, defaultMounts)
         File(dir, "drive_c/users/steamuser/Documents/save.dat").writeText("level 7")
         File(dir, "system.reg").writeText("changed")
         val next = installRuntime("amphora-wine-11.0-next")
@@ -251,7 +275,7 @@ class PrefixStoreTest {
         val newer = store(recipe("test-2", next.manifest.name))
         assertTrue("made for another recipe", newer.info("g1").stale)
         val steps = ArrayList<PrepareStep>()
-        newer.prepare("g1", next, gameDir) { steps += it }
+        newer.prepare("g1", next, defaultMounts) { steps += it }
 
         assertEquals(listOf(PrepareStep.Template, PrepareStep.Prefix), steps)
         assertEquals(2, wine.runs)
@@ -268,11 +292,11 @@ class PrefixStoreTest {
     @Test
     fun `reinstalling the runtime rebuilds the template and the prefix`() = runTest {
         val store = store()
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
         File(dir, "system.reg").writeText("changed")
         File(runtime.dir, "share/wine/wine.inf").setLastModified(1_800_000_000_000)
 
-        store.prepare("g1", runtime, gameDir)
+        store.prepare("g1", runtime, defaultMounts)
 
         assertEquals(2, wine.runs)
         assertEquals("REGEDIT4 system", File(dir, "system.reg").readText())
@@ -289,7 +313,7 @@ class PrefixStoreTest {
         assertTrue(store.info("default").stale)
         assertTrue(store.info("default").bytes > 100)
 
-        store.prepare("default", runtime, null)
+        store.prepare("default", runtime, defaultMounts)
 
         assertTrue(Files.isSymbolicLink(File(dir, "drive_c/windows/system32/kernel32.dll").toPath()))
         assertEquals("level 7", File(paths.userdata("default"), "steamuser/Documents/save.dat").readText())
@@ -305,7 +329,7 @@ class PrefixStoreTest {
         // Something the user put where the template has a directory.
         File(paths.userdata("g1"), "Public").writeText("not a directory")
 
-        val dir = store().prepare("g1", runtime, gameDir)
+        val dir = store().prepare("g1", runtime, defaultMounts)
 
         assertEquals("level 7", File(dir, "drive_c/users/steamuser/Documents/save.dat").readText())
         assertEquals("not a directory", File(paths.userdata("g1"), "Public").readText())
@@ -326,7 +350,7 @@ class PrefixStoreTest {
         assertFalse(paths.prefix("default").exists())
 
         wine.failure = null
-        store.prepare("default", runtime, null)
+        store.prepare("default", runtime, defaultMounts)
         assertNotNull(store.template())
         assertEquals(listOf("test"), paths.templates.list()!!.toList())
     }
@@ -336,7 +360,8 @@ class PrefixStoreTest {
         val store = store(freeSpace = (5L shl 20) - 1)
         val big = runtime.copy(manifest = runtime.manifest.copy(bytes = 5L shl 20))
 
-        val error = assertThrows(IOException::class.java) { runBlocking { store.prepare("default", big, null) } }
+        val error =
+            assertThrows(IOException::class.java) { runBlocking { store.prepare("default", big, defaultMounts) } }
 
         assertEquals(
             "Failed to initialize Windows environment: insufficient storage (needs ~5 MiB temporary space, 4 MiB available)",
@@ -355,7 +380,7 @@ class PrefixStoreTest {
         assertFalse(before.stale)
         assertEquals(0, before.files)
 
-        val dir = store.prepare("g1", runtime, gameDir)
+        val dir = store.prepare("g1", runtime, defaultMounts)
         File(dir, "drive_c/users/steamuser/Documents/save.dat").writeText("level 7")
         val after = store.info("g1")
 
@@ -374,9 +399,9 @@ class PrefixStoreTest {
         val store = store()
         assertEquals(emptyList<String>(), store.list().map { it.id })
 
-        store.prepare("g2", runtime, gameDir)
-        store.prepare("default", runtime, null)
-        store.prepare("g1", runtime, gameDir)
+        store.prepare("g2", runtime, defaultMounts)
+        store.prepare("default", runtime, defaultMounts)
+        store.prepare("g1", runtime, defaultMounts)
         store.reset("g1")
 
         val list = store.list()
@@ -541,43 +566,43 @@ class PrefixStoreTest {
                 )
 
             // Default win10 on a fresh prefix spawns nothing.
-            store.prepare("g1", runtime, gameDir, windowsVersion = "win10")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "win10")
             assertEquals(emptyList<String>(), applied)
 
             // Transition win10 -> win7 invokes winecfg once and stamps .amphora/winver.
-            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "win7")
             assertEquals(listOf("win7"), applied)
             assertEquals("win7", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
 
             // Re-preparing with win7 is a no-op.
-            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "win7")
             assertEquals(listOf("win7"), applied)
 
             // Failed winecfg leaves the old stamp intact so a subsequent launch retries.
             failNext = true
             assertThrows(IOException::class.java) {
-                runBlocking { store.prepare("g1", runtime, gameDir, windowsVersion = "winxp") }
+                runBlocking { store.prepare("g1", runtime, defaultMounts, windowsVersion = "winxp") }
             }
             assertEquals("win7", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
 
             failNext = false
-            store.prepare("g1", runtime, gameDir, windowsVersion = "winxp")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "winxp")
             assertEquals(listOf("win7", "winxp"), applied)
             assertEquals("winxp", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
 
             // Switching back to win10 resets the prefix registry.
-            store.prepare("g1", runtime, gameDir, windowsVersion = "win10")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "win10")
             assertEquals(listOf("win7", "winxp", "win10"), applied)
             assertEquals("win10", File(paths.prefix("g1"), PrefixStore.WINVER_FILE).readText())
 
             // Resetting the prefix clears the stamp, so a non-default version is re-applied cleanly.
             store.reset("g1")
-            store.prepare("g1", runtime, gameDir, windowsVersion = "win7")
+            store.prepare("g1", runtime, defaultMounts, windowsVersion = "win7")
             assertEquals(listOf("win7", "winxp", "win10", "win7"), applied)
         }
 
     private fun runBlockingPrepare(store: PrefixStore, id: String = "default") {
-        runBlocking { store.prepare(id, runtime, null) }
+        runBlocking { store.prepare(id, runtime, defaultMounts) }
     }
 
     private fun store(recipe: Recipe = recipe("test", RUNTIME), freeSpace: Long = Long.MAX_VALUE) =

@@ -7,7 +7,9 @@ import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.container.DriveMount
 import app.amphora.sdk.internal.container.PrefixBuilder
+import app.amphora.sdk.internal.container.PrefixDrives
 import app.amphora.sdk.internal.container.PrefixInitializer
 import app.amphora.sdk.internal.container.PrefixTemplates
 import app.amphora.sdk.internal.container.PrefixVersionSetter
@@ -102,6 +104,7 @@ public class PrefixStore internal constructor(
     versionSetter: PrefixVersionSetter? = null,
     freeSpace: (File) -> Long = { StatFs(it.path).availableBytes },
     private val context: Context? = null,
+    private val defaultDrives: () -> List<DriveMount> = { PrefixDrives.discover(context) },
     private val sessionBusy: suspend () -> Boolean = { false },
 ) {
     private val wineBoot: WineBoot? = if (initializer == null ||
@@ -174,13 +177,13 @@ public class PrefixStore internal constructor(
     /**
      * Makes prefix [id] ready for a session with [runtime] and returns its
      * directory: builds the template if this runtime has none yet, (re)builds
-     * the prefix unless it is current, and maps drive D: to [gameDir] (or
-     * removes D: for built-in tools). [onStep] is told what is slow.
+     * the prefix unless it is current, and syncs storage drives (`D:` primary
+     * shared storage, `E:`+ removable volumes). [onStep] is told what is slow.
      */
     internal suspend fun prepare(
         id: String,
         runtime: InstalledRuntime,
-        gameDir: File?,
+        drives: List<DriveMount> = defaultDrives(),
         windowsVersion: String = DEFAULT_WINDOWS_VERSION,
         onStep: (PrepareStep) -> Unit = {},
     ): File {
@@ -206,7 +209,7 @@ public class PrefixStore internal constructor(
                         ),
                     )
                 }
-                mapDrive(dir, 'd', gameDir)
+                syncDrives(dir, drives)
                 applyWindowsVersion(dir, runtime, windowsVersion)
                 dir
             }
@@ -253,11 +256,22 @@ public class PrefixStore internal constructor(
         record.templateFormat == template.format &&
         File(dir, "system.reg").isFile
 
-    private fun mapDrive(prefix: File, letter: Char, target: File?) {
+    private fun syncDrives(prefix: File, mounts: List<DriveMount>) {
         val dosdevices = ensureDosDevices(prefix)
-        val link = File(dosdevices, "$letter:").toPath()
-        if (Files.exists(link, LinkOption.NOFOLLOW_LINKS)) Files.delete(link)
-        if (target != null) Files.createSymbolicLink(link, target.toPath())
+        val byLetter = mounts.associateBy { it.letter }
+        for (letter in DriveMount.FIRST_LETTER..DriveMount.LAST_LETTER) {
+            val link = File(dosdevices, "$letter:").toPath()
+            val target = byLetter[letter]?.target?.toPath()
+            if (target != null) {
+                if (Files.isSymbolicLink(link) && runCatching { Files.readSymbolicLink(link) }.getOrNull() == target) {
+                    continue
+                }
+                if (Files.exists(link, LinkOption.NOFOLLOW_LINKS)) Files.delete(link)
+                Files.createSymbolicLink(link, target)
+            } else if (Files.exists(link, LinkOption.NOFOLLOW_LINKS)) {
+                Files.delete(link)
+            }
+        }
     }
 
     /**

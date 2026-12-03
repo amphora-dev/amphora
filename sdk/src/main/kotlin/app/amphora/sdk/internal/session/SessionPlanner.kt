@@ -7,6 +7,8 @@ import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.engine.Recipe
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.container.DriveMount
+import app.amphora.sdk.internal.container.PrefixDrives
 import app.amphora.sdk.internal.engine.engineDllOverrides
 import app.amphora.sdk.internal.engine.engineEnv
 import app.amphora.sdk.internal.sdkString
@@ -26,6 +28,7 @@ internal data class Plan(
     val config: EffectiveConfig,
     val warnings: List<String>,
     val cacheDir: File,
+    val drives: List<DriveMount> = emptyList(),
 )
 
 /** The display a session goes full screen on, in pixels, either orientation. */
@@ -38,6 +41,7 @@ internal class SessionPlanner(
     private val prefixes: PrefixStore,
     private val settings: SettingsRepository,
     private val context: Context? = null,
+    private val drives: () -> List<DriveMount> = { PrefixDrives.discover(context) },
     private val screen: () -> ScreenSize,
 ) {
     suspend fun plan(target: LaunchTarget, runtime: InstalledRuntime, now: Long = System.currentTimeMillis()): Plan {
@@ -46,6 +50,7 @@ internal class SessionPlanner(
         val prefixId = game?.prefixId ?: Game.DEFAULT_PREFIX
         val prefixDir = paths.prefix(prefixId)
         val cacheDir = paths.gameCache(game?.id ?: TOOLS_CACHE)
+        val mounts = drives()
         val config =
             EffectiveConfig.build(
                 resolved,
@@ -61,7 +66,6 @@ internal class SessionPlanner(
         when (target) {
             is LaunchTarget.Play -> {
                 val exe = File(target.game.exePath)
-                val root = target.game.directory
                 if (!exe.isFile) {
                     warnings += context.sdkString(
                         R.string.amphora_warn_missing_exe,
@@ -77,11 +81,7 @@ internal class SessionPlanner(
                         Component.Fex.milestone,
                     )
                 }
-                val relative = relativeDosPath(root, exe)
-                command =
-                    listOf(
-                        if (relative != null) "D:\\$relative" else "Z:${exe.path.replace('/', '\\')}",
-                    ) + config.args
+                command = listOf(PrefixDrives.toDosPath(exe, mounts)) + config.args
                 workingDir = target.game.exeDirectory
                 title = target.game.title
             }
@@ -119,7 +119,7 @@ internal class SessionPlanner(
                 lockFile = paths.sessionLock.path,
                 createdAt = now,
             )
-        return Plan(spec, config, warnings, cacheDir)
+        return Plan(spec, config, warnings, cacheDir, mounts)
     }
 
     /** Removes any stale `<prefix>/amphora-dxvk.conf` left by older builds; DXVK overrides now use `DXVK_CONFIG`. */
@@ -128,13 +128,6 @@ internal class SessionPlanner(
         if (file.isFile) {
             file.delete()
         }
-    }
-
-    private fun relativeDosPath(root: File, exe: File): String? {
-        val rootPath = root.toPath().normalize()
-        val exePath = exe.toPath().normalize()
-        if (!exePath.startsWith(rootPath) || exePath == rootPath) return null
-        return rootPath.relativize(exePath).toString().replace('/', '\\')
     }
 
     private fun sessionId(now: Long, title: String): String {

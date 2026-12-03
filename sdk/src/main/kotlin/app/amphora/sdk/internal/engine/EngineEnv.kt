@@ -75,6 +75,14 @@ internal fun engineDllOverrides(runtime: InstalledRuntime): Map<String, String> 
     runtime.manifest.mesa?.wgl?.let { wgl ->
         if ("opengl32" in wgl.dlls) put("opengl32", "n")
     }
+    // Wine builds `icu.dll` as a PE forwarder referencing `icuuc68.dll` / `icuin68.dll`.
+    // Without those companion DLLs in the runtime, modern .NET 6+ apps load `icu.dll`
+    // and abort on the missing forward target; disabling `icu` lets .NET fall back
+    // cleanly to Win32 NLS until a runtime bundles ICU.
+    val win64Dir = File(runtime.dir, "lib/wine/aarch64-windows")
+    if (File(win64Dir, "icu.dll").isFile && !File(win64Dir, "icuuc68.dll").isFile) {
+        put("icu", "")
+    }
 }
 
 /** [file] as Windows sees it through the Z: drive every prefix maps to `/`. */
