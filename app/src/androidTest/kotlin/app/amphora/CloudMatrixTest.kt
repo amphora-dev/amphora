@@ -4,7 +4,6 @@ import android.content.Context
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -81,7 +80,7 @@ class CloudMatrixTest {
         File(outDir, "device-info.json").writeText(JSON.encodeToString(DeviceDump.serializer(), dump))
         Log.i(TAG, "Device: ${dump.manufacturer} ${dump.model} API ${dump.sdk} GPU=${dump.gpu} support=${dump.support}")
 
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchMainActivity {
             waitForUi(1_500)
             snap("01_library_empty.png")
 
@@ -195,7 +194,7 @@ class CloudMatrixTest {
         // 2. Stage test executables from androidTest assets into internal app storage (zero FUSE/permission issues),
         //    falling back to external ftl-tests/ if present. Keep MainActivity foregrounded for Android 10-16 BAL.
         val testsDir = stageTestExecutables()
-        ActivityScenario.launch(MainActivity::class.java).use {
+        launchMainActivity {
             waitForUi(1_000)
 
             // Always test FEX x86_64 + x86_32 translation (CPU-only, works even on non-Adreno).
@@ -352,6 +351,27 @@ class CloudMatrixTest {
             "Cloud matrix failures: ${blockingFailures.joinToString("; ") { "${it.name}: ${it.detail}" }}",
             blockingFailures.isEmpty(),
         )
+    }
+
+    private fun launchMainActivity(block: () -> Unit) {
+        // Launch via shell `am start` (uid 2000) instead of ActivityScenario.launch() so OEM
+        // background-start guards (e.g. Xiaomi HyperOS OP_BACKGROUND_START_ACTIVITY, result code=102)
+        // do not abort the instrumentation runner's startActivity() before any Activity is foregrounded.
+        val out =
+            device.executeShellCommand(
+                "am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER " +
+                    "-f 0x10008000 -n ${context.packageName}/${MainActivity::class.java.name}",
+            )
+        Log.i(TAG, "am start MainActivity: ${out.trim().replace("\n", " | ")}")
+        check(device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 15_000L)) {
+            "MainActivity did not reach foreground within 15s (am start output: $out)"
+        }
+        try {
+            block()
+        } finally {
+            device.pressHome()
+            waitForUi(400)
+        }
     }
 
     private fun runWineCase(
