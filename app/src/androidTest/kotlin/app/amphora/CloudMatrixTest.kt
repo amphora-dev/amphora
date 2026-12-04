@@ -171,6 +171,27 @@ class CloudMatrixTest {
             assertTrue(runtimeError ?: "Runtime verify failed: ${verify.detail}", false)
         }
 
+        // Optional Turnip HAL override staged by ftl-matrix.sh --turnip-so (dev/experiment only).
+        val turnipOverride = File(context.getExternalFilesDir(null), "ftl-turnip.so")
+        if (turnipOverride.isFile && turnipOverride.length() > 1024 * 1024) {
+            val target =
+                File(context.filesDir, "amphora/runtimes/${sdk.recipe.runtime.name}/lib/libvulkan_freedreno.so")
+            check(target.isFile) { "Runtime Turnip HAL not found at ${target.path}" }
+            // Runtime directories and files are installed read-only (0555/0444); temporarily unlock lib/ to swap.
+            val libDir = checkNotNull(target.parentFile)
+            libDir.setWritable(true, true)
+            target.setWritable(true, true)
+            try {
+                turnipOverride.copyTo(target, overwrite = true)
+                target.setReadable(true, false)
+                target.setExecutable(true, false)
+                target.setWritable(false, false)
+            } finally {
+                libDir.setWritable(false, false)
+            }
+            Log.i(TAG, "Replaced Turnip HAL with staged override (${turnipOverride.length()} bytes)")
+        }
+
         // 2. Stage test executables from androidTest assets into internal app storage (zero FUSE/permission issues),
         //    falling back to external ftl-tests/ if present. Keep MainActivity foregrounded for Android 10-16 BAL.
         val testsDir = stageTestExecutables()
@@ -194,6 +215,20 @@ class CloudMatrixTest {
             )
 
             // Run Turnip Vulkan suite on Adreno GPUs; skip gracefully on Mali/non-Adreno.
+            val extraEnv =
+                buildList {
+                    args.getString("ftlTuDebug")?.replace('+', ',')?.takeIf { it.isNotBlank() }?.let {
+                        add("TU_DEBUG=$it")
+                    }
+                    args.getString("ftlFdFeatures")
+                        ?.replace('+', ',')
+                        ?.replace(':', '=')
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { add("FD_DEV_FEATURES=$it") }
+                }.joinToString("\n").ifEmpty { null }
+            if (extraEnv != null) {
+                Log.i(TAG, "Applying extra Wine env to Vulkan/Heaven cases: ${extraEnv.replace('\n', ' ')}")
+            }
             if (info.adreno != null) {
                 results += runWineCase(
                     name = "vk-arm64",
@@ -201,6 +236,7 @@ class CloudMatrixTest {
                     args = "-q",
                     expectSelfExit = true,
                     timeoutMs = 90_000L,
+                    extraEnv = extraEnv,
                 )
                 results += runWineCase(
                     name = "vk-x64",
@@ -208,6 +244,7 @@ class CloudMatrixTest {
                     args = "-q",
                     expectSelfExit = true,
                     timeoutMs = 90_000L,
+                    extraEnv = extraEnv,
                 )
                 results += runWineCase(
                     name = "vk-x86",
@@ -215,6 +252,7 @@ class CloudMatrixTest {
                     args = "-q",
                     expectSelfExit = true,
                     timeoutMs = 90_000L,
+                    extraEnv = extraEnv,
                 )
                 results += runWineCase(
                     name = "vk-x64-window",
@@ -223,11 +261,12 @@ class CloudMatrixTest {
                     expectSelfExit = true,
                     timeoutMs = 90_000L,
                     screenshotName = "05_vktest_window.png",
+                    extraEnv = extraEnv,
                 )
                 if (args.getString("ftlHeaven") == "1") {
                     val adreno = info.adreno ?: 0
                     if (adreno >= 700) {
-                        results += runHeavenDx11()
+                        results += runHeavenDx11(extraEnv = extraEnv)
                     } else {
                         val reason = "SKIPPED: Adreno $adreno below D4 threshold (7xx/8xx)"
                         results += CaseResult("heaven-dx11", status = "SKIP", durationMs = 0L, detail = reason)
@@ -322,6 +361,7 @@ class CloudMatrixTest {
         expectSelfExit: Boolean,
         timeoutMs: Long,
         screenshotName: String? = null,
+        extraEnv: String? = null,
     ): CaseResult {
         val t0 = SystemClock.elapsedRealtime()
         if (!exe.isFile || exe.length() == 0L) {
@@ -343,6 +383,9 @@ class CloudMatrixTest {
                 sdk.settings.resetGame(game)
                 sdk.settings.setGame(game, SettingsCatalog.ARGS, fullArgs)?.let { err ->
                     return@runBlocking CaseResult(name, "FAIL", elapsed(t0), "set args failed: $err")
+                }
+                if (extraEnv != null) {
+                    sdk.settings.setGame(game, SettingsCatalog.ENV, extraEnv)
                 }
 
                 when (val launched = sdk.sessions.launch(LaunchTarget.Play(game))) {
@@ -459,7 +502,7 @@ class CloudMatrixTest {
         }
     }
 
-    private fun runHeavenDx11(): CaseResult {
+    private fun runHeavenDx11(extraEnv: String? = null): CaseResult {
         val t0 = SystemClock.elapsedRealtime()
         val ext = context.getExternalFilesDir(null)
             ?: return CaseResult("heaven-dx11", "FAIL", 0L, "external files dir unavailable")
@@ -496,6 +539,9 @@ class CloudMatrixTest {
                 }
                 sdk.settings.setGame(game, SettingsCatalog.HUD, "detail")
                 sdk.settings.setGame(game, "display.frameRate", "game")
+                if (extraEnv != null) {
+                    sdk.settings.setGame(game, SettingsCatalog.ENV, extraEnv)
+                }
 
                 when (val launched = sdk.sessions.launch(LaunchTarget.Play(game))) {
                     is LaunchResult.Started -> sessionId = launched.sessionId

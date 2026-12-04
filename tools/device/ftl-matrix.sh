@@ -10,6 +10,9 @@
 # Options:
 #   --layer all|ui          Run Layer 1+2 (default: all) or Layer 1 UI/DeviceInfo only (ui)
 #   --heaven                Also stage Unigine Heaven 4.0 (278 MB from GCS) and run DX11 3D smoke
+#   --tu-debug FLAGS        Pass TU_DEBUG=<FLAGS> (comma-separated, e.g. noubwc) to Vulkan/Heaven cases
+#   --fd-features SPEC      Pass FD_DEV_FEATURES=<SPEC> (e.g. enable_tp_ubwc_flag_hint=1) to Vulkan/Heaven cases
+#   --turnip-so PATH        Stage a custom libvulkan_freedreno.so override onto devices (dev experiments)
 #   --device SPEC           Add a gcloud --device spec (repeatable; overrides preset)
 #   --project PROJECT_ID    GCP project (default: gen-lang-client-0960997960)
 #   --bucket BUCKET_NAME    GCS bucket without gs:// (default: amphora-ftl-<project>)
@@ -23,6 +26,9 @@ PROJECT="${FTL_PROJECT:-gen-lang-client-0960997960}"
 BUCKET="${FTL_BUCKET:-amphora-ftl-${PROJECT}}"
 LAYER="all"
 HEAVEN=0
+TU_DEBUG=""
+FD_FEATURES=""
+TURNIP_SO=""
 TIMEOUT="15m"
 SKIP_BUILD=0
 OUT_DIR=""
@@ -34,6 +40,9 @@ while [ $# -gt 0 ]; do
     single|matrix) PRESET="$1"; shift ;;
     --layer) LAYER="$2"; shift 2 ;;
     --heaven) HEAVEN=1; shift ;;
+    --tu-debug) TU_DEBUG="$2"; shift 2 ;;
+    --fd-features) FD_FEATURES="$2"; shift 2 ;;
+    --turnip-so) TURNIP_SO="$2"; shift 2 ;;
     --device) DEVICES+=("$2"); shift 2 ;;
     --project) PROJECT="$2"; shift 2 ;;
     --bucket) BUCKET="$2"; shift 2 ;;
@@ -100,11 +109,32 @@ if [ "$LAYER" != "ui" ]; then
       exit 1
     fi
   fi
+
+  if [ -n "$TURNIP_SO" ]; then
+    test -f "$TURNIP_SO" || { echo "Missing Turnip override: $TURNIP_SO" >&2; exit 1; }
+    TURNIP_SHA="$(shasum -a 256 "$TURNIP_SO" | awk '{print substr($1,1,12)}')"
+    TURNIP_GCS="gs://${BUCKET}/assets/tmp/ftl-turnip-${TURNIP_SHA}.so"
+    if ! gcloud storage ls "$TURNIP_GCS" >/dev/null 2>&1; then
+      echo "==> Uploading Turnip override to ${TURNIP_GCS}..."
+      gcloud storage cp "$TURNIP_SO" "$TURNIP_GCS"
+    else
+      echo "==> Reusing staged Turnip override: ${TURNIP_GCS}"
+    fi
+    OTHER_FILES+=("${APP_EXT_FILES}/ftl-turnip.so=${TURNIP_GCS}")
+  fi
 fi
 
 ENV_VARS="ftlLayer=${LAYER}"
 if [ "$HEAVEN" -eq 1 ]; then
   ENV_VARS="${ENV_VARS},ftlHeaven=1"
+fi
+if [ -n "$TU_DEBUG" ]; then
+  ENV_VARS="${ENV_VARS},ftlTuDebug=${TU_DEBUG//,/+}"
+fi
+if [ -n "$FD_FEATURES" ]; then
+  FD_ENC="${FD_FEATURES//,/+}"
+  FD_ENC="${FD_ENC//=/:}"
+  ENV_VARS="${ENV_VARS},ftlFdFeatures=${FD_ENC}"
 fi
 
 CMD=(
