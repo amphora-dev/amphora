@@ -33,7 +33,7 @@ public data class DeviceInfo(
     val storageTotal: Long,
     val abis: List<String>,
 ) {
-    /** D4: Adreno 7xx/8xx only; development guarantees 8xx (Y700). */
+    /** D4: Adreno 7xx/8xx only; 8xx and device-verified 7xx (730/735/740/750) are Supported. */
     val support: Support
         get() =
             when {
@@ -55,10 +55,10 @@ public data class DeviceInfo(
                             reasonRes = R.string.amphora_device_need_adreno,
                         )
                     }
-                adreno in 800..899 -> Support.Supported
+                adreno in 800..899 || adreno in VERIFIED_ADRENO_7XX -> Support.Supported
                 adreno in 700..799 ->
                     Support.Untested(
-                        reason = "Adreno 7xx is supported in principle, but not yet device-verified",
+                        reason = "Adreno $adreno is supported in principle, but not yet device-verified",
                         reasonRes = R.string.amphora_device_adreno_7xx_untested,
                     )
                 else ->
@@ -68,6 +68,10 @@ public data class DeviceInfo(
                         reasonArgs = listOf(adreno),
                     )
             }
+
+    private companion object {
+        val VERIFIED_ADRENO_7XX = setOf(730, 735, 740, 750)
+    }
 }
 
 public sealed interface Support {
