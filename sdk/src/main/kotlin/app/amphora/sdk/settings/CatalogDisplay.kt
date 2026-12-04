@@ -180,9 +180,9 @@ internal fun MutableList<SettingSpec>.addDisplaySettings() {
                 summary = "Show frame rate or detailed telemetry overlaid on the game.",
                 summaryRes = R.string.amphora_set_hud_summary,
                 rationale =
-                "Off by default to keep the screen unobstructed. \"FPS\" counts actual presented frames on the " +
-                    "host across all graphics APIs. \"Detailed\" adds resolution, scaling, memory, and thermals, " +
-                    "plus DXVK HUD for D3D9–11.",
+                "Off by default to keep the screen unobstructed. \"FPS\" shows a compact telemetry bar (host " +
+                    "frame rate on desktop windows plus battery, power, and thermals) and enables DXVK's FPS " +
+                    "counter on D3D9–11. \"Detailed\" expands to a frametime graph, Wine memory, and full DXVK HUD.",
                 rationaleRes = R.string.amphora_set_hud_rationale,
             ),
             targets = listOf("Host HUD overlay", "DXVK_HUD"),

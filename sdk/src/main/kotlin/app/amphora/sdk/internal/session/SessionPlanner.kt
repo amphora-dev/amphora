@@ -114,6 +114,8 @@ internal class SessionPlanner(
                 frameRate = config.frameRate,
                 hud = config.hud,
                 touchMode = config.touchMode,
+                iconPath = game?.let { paths.cover(it.id).takeIf { f -> f.isFile && f.length() > 0L }?.path },
+                exePath = game?.exePath,
                 logFile = paths.log(id).path,
                 recordFile = paths.currentSession.path,
                 lockFile = paths.sessionLock.path,

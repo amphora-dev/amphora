@@ -36,6 +36,10 @@ internal data class SessionSpec(
     val hud: String = "off",
     /** Touch input mode: `direct` or `trackpad`. */
     val touchMode: String = "direct",
+    /** Cached PE icon PNG path for the game-first boot screen, if available. */
+    val iconPath: String? = null,
+    /** Host executable path (used to locate an optional offline cover/poster image). */
+    val exePath: String? = null,
     val logFile: String,
     val recordFile: String,
     val lockFile: String,
@@ -48,16 +52,21 @@ internal data class SessionSpec(
      * execve()d directly), explorer hosting the command in a desktop of the
      * planned size. The size must be explicit: without one, explorer makes an
      * 800x600 virtual desktop and the driver's screen size is ignored.
+     *
+     * Games use a non-"shell" desktop name so Wine's explorer skips the
+     * Windows taskbar and Start button; built-in desktop tools keep "shell".
      */
     fun argv(): List<String> = listOf(
         LINKER,
         loader,
         "c:\\windows\\system32\\explorer.exe",
-        "/desktop=shell,${desktopWidth}x$desktopHeight,android",
+        "/desktop=${if (gameId != null) DESKTOP_GAME else DESKTOP_TOOL},${desktopWidth}x$desktopHeight,android",
     ) + command
 
     companion object {
         const val LINKER = "/system/bin/linker64"
+        const val DESKTOP_GAME = "amphora"
+        const val DESKTOP_TOOL = "shell"
     }
 }
 

@@ -5,17 +5,40 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -23,12 +46,15 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.isVisible
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.LocaleWrap
 import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.SurfaceHost
 import app.amphora.sdk.internal.window.TouchMode
+import app.amphora.ui.components.AmphoraHaptics
+import app.amphora.ui.theme.Amphora
 import app.amphora.ui.theme.AmphoraTheme
 import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
@@ -42,6 +68,7 @@ internal class SessionActivity : ComponentActivity() {
     private lateinit var surface: SurfaceHost
     private lateinit var hudLayer: TouchPassthroughLayout
     private lateinit var gamepadLayer: ComposeView
+    private lateinit var menuHandle: ComposeView
     private lateinit var overlay: ComposeView
     private lateinit var insets: WindowInsetsControllerCompat
     private lateinit var inputMethods: InputMethodManager
@@ -119,6 +146,54 @@ internal class SessionActivity : ComponentActivity() {
                 }
             }
 
+        // Layer 2.5: Tiny top-center pull handle (independent small touch view so Layer 1 stays
+        // 100% touch-passthrough while giving touch users a clear, thumb-safe menu trigger).
+        menuHandle =
+            ComposeView(this).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                isVisible = false
+                setContent {
+                    AmphoraTheme {
+                        val colors = Amphora.colors
+                        val view = LocalView.current
+                        val desc = stringResource(R.string.amphora_menu_handle_desc)
+                        Box(
+                            Modifier
+                                .windowInsetsPadding(WindowInsets.displayCutout)
+                                .size(width = 80.dp, height = 40.dp)
+                                .semantics { contentDescription = desc }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClickLabel = desc,
+                                ) {
+                                    AmphoraHaptics.tick(view)
+                                    SessionHost.toggleMenu()
+                                }
+                                .padding(top = 14.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(width = 50.dp, height = 10.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.canvas.copy(alpha = 0.42f))
+                                    .border(0.5.dp, colors.hairlineStrong.copy(alpha = 0.55f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    Modifier
+                                        .size(width = 34.dp, height = 3.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.text.copy(alpha = 0.62f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
         // Layer 3: Modal overlay (BootScreen, SessionMenu, EndingScreen).
         overlay =
             ComposeView(this).apply {
@@ -132,6 +207,10 @@ internal class SessionActivity : ComponentActivity() {
         root.addView(surface, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(hudLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         root.addView(gamepadLayer, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        root.addView(
+            menuHandle,
+            FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL),
+        )
         root.addView(overlay, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, windowInsets ->
@@ -162,6 +241,10 @@ internal class SessionActivity : ComponentActivity() {
                 val padVisible = ui?.virtualGamepadVisible == true
                 if (gamepadLayer.isVisible != padVisible) {
                     gamepadLayer.isVisible = padVisible
+                }
+                val handleVisible = ui?.stage == Stage.Running && !visible
+                if (menuHandle.isVisible != handleVisible) {
+                    menuHandle.isVisible = handleVisible
                 }
                 syncPointerCapture()
             }
@@ -195,6 +278,8 @@ internal class SessionActivity : ComponentActivity() {
 
             override fun setHud(mode: HudMode) = SessionHost.setHud(mode)
 
+            override fun setHudCorner(corner: HudCorner) = SessionHost.setHudCorner(corner)
+
             override fun setTouchMode(mode: TouchMode) = SessionHost.setTouchMode(mode)
 
             override fun setVirtualGamepad(enabled: Boolean) = SessionHost.setVirtualGamepad(enabled)
@@ -207,6 +292,8 @@ internal class SessionActivity : ComponentActivity() {
                 SessionHost.closeMenu()
                 surface.post { SessionHost.sendShortcutKey(keyCode, metaState) }
             }
+
+            override fun dismissTrackpadGuide() = SessionHost.dismissTrackpadGuide()
         }
 
     /** Back to raw keys, and the bars the keyboard brought along go away again. */

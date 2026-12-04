@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerId
@@ -81,7 +82,7 @@ internal fun VirtualGamepadOverlay(
         Modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 28.dp),
     ) {
         val unitDp = ((maxHeight.value / 72f) * scaleFactor).coerceIn(4.6f, 10.6f)
         fun u(units: Float): Dp = (units * unitDp).dp
@@ -251,20 +252,21 @@ private fun AbxyDiamond(
     onButton: (bit: Int, pressed: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = Amphora.colors
     val buttonSize = (9.2f * unitDp).dp
     val clusterSize = (27f * unitDp).dp
     val fontSp = unitDp * 2.4f
     Box(modifier.size(clusterSize)) {
-        FaceButton("Y", buttonSize, fontSp, palette, Modifier.align(Alignment.TopCenter)) {
+        FaceButton("Y", buttonSize, fontSp, palette, colors.warn, Modifier.align(Alignment.TopCenter)) {
             onButton(SessionGamepad.BTN_Y, it)
         }
-        FaceButton("X", buttonSize, fontSp, palette, Modifier.align(Alignment.CenterStart)) {
+        FaceButton("X", buttonSize, fontSp, palette, colors.info, Modifier.align(Alignment.CenterStart)) {
             onButton(SessionGamepad.BTN_X, it)
         }
-        FaceButton("B", buttonSize, fontSp, palette, Modifier.align(Alignment.CenterEnd)) {
+        FaceButton("B", buttonSize, fontSp, palette, colors.danger, Modifier.align(Alignment.CenterEnd)) {
             onButton(SessionGamepad.BTN_B, it)
         }
-        FaceButton("A", buttonSize, fontSp, palette, Modifier.align(Alignment.BottomCenter)) {
+        FaceButton("A", buttonSize, fontSp, palette, colors.ok, Modifier.align(Alignment.BottomCenter)) {
             onButton(SessionGamepad.BTN_A, it)
         }
     }
@@ -276,6 +278,7 @@ private fun FaceButton(
     size: Dp,
     fontSizeSp: Float,
     palette: PadPalette,
+    tint: Color,
     modifier: Modifier = Modifier,
     onPressed: (Boolean) -> Unit,
 ) {
@@ -284,6 +287,7 @@ private fun FaceButton(
         shape = CircleShape,
         palette = palette,
         fontSizeSp = fontSizeSp,
+        accentColor = tint,
         modifier = modifier.size(size),
         onPressed = onPressed,
     )
@@ -350,16 +354,28 @@ private fun VirtualPadButton(
     palette: PadPalette,
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 14f,
+    accentColor: Color? = null,
     onPressed: (Boolean) -> Unit,
 ) {
     val colors = Amphora.colors
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
 
-    val fill = if (pressed) colors.accent.copy(alpha = 0.36f) else palette.surface
-    val stroke = if (pressed) colors.accent else palette.hairline
+    val activeColor = accentColor ?: colors.accent
+    val fill = if (pressed) activeColor.copy(alpha = 0.36f) else palette.surface
+    val stroke =
+        when {
+            pressed -> activeColor
+            accentColor != null -> accentColor.copy(alpha = (palette.labelAlpha * 0.42f).coerceIn(0.22f, 0.48f))
+            else -> palette.hairline
+        }
     val strokeWidth = if (pressed) 1.75.dp else 1.dp
-    val fg = if (pressed) colors.accent else colors.text.copy(alpha = palette.labelAlpha)
+    val fg =
+        when {
+            pressed -> activeColor
+            accentColor != null -> accentColor.copy(alpha = palette.labelAlpha)
+            else -> colors.text.copy(alpha = palette.labelAlpha)
+        }
 
     val currentOnPressed by rememberUpdatedState(onPressed)
 
@@ -675,7 +691,7 @@ private fun VirtualDpad(
             val corner = CornerRadius(6.dp.toPx(), 6.dp.toPx())
             val strokePx = 1.dp.toPx()
 
-            fun drawArm(left: Float, top: Float, width: Float, height: Float, lit: Boolean) {
+            fun drawArm(left: Float, top: Float, width: Float, height: Float, lit: Boolean, dirX: Int, dirY: Int) {
                 drawRoundRect(
                     color = if (lit) colors.accent.copy(alpha = 0.38f) else palette.surface,
                     topLeft = Offset(left, top),
@@ -689,13 +705,45 @@ private fun VirtualDpad(
                     cornerRadius = corner,
                     style = Stroke(width = if (lit) 1.5.dp.toPx() else strokePx),
                 )
+                val mx = left + width / 2f
+                val my = top + height / 2f
+                val tri = minOf(width, height) * 0.24f
+                val arrow = Path().apply {
+                    when {
+                        dirY < 0 -> {
+                            moveTo(mx, my - tri)
+                            lineTo(mx - tri * 1.15f, my + tri * 0.7f)
+                            lineTo(mx + tri * 1.15f, my + tri * 0.7f)
+                        }
+                        dirY > 0 -> {
+                            moveTo(mx, my + tri)
+                            lineTo(mx - tri * 1.15f, my - tri * 0.7f)
+                            lineTo(mx + tri * 1.15f, my - tri * 0.7f)
+                        }
+                        dirX < 0 -> {
+                            moveTo(mx - tri, my)
+                            lineTo(mx + tri * 0.7f, my - tri * 1.15f)
+                            lineTo(mx + tri * 0.7f, my + tri * 1.15f)
+                        }
+                        else -> {
+                            moveTo(mx + tri, my)
+                            lineTo(mx - tri * 0.7f, my - tri * 1.15f)
+                            lineTo(mx - tri * 0.7f, my + tri * 1.15f)
+                        }
+                    }
+                    close()
+                }
+                drawPath(
+                    path = arrow,
+                    color = if (lit) colors.accent else colors.text.copy(alpha = palette.labelAlpha * 0.72f),
+                )
             }
 
             // Up, Down, Left, Right arms
-            drawArm(cx - armW / 2f, 2.dp.toPx(), armW, armL, hatY < 0)
-            drawArm(cx - armW / 2f, h - armL - 2.dp.toPx(), armW, armL, hatY > 0)
-            drawArm(2.dp.toPx(), cy - armW / 2f, armL, armW, hatX < 0)
-            drawArm(w - armL - 2.dp.toPx(), cy - armW / 2f, armL, armW, hatX > 0)
+            drawArm(cx - armW / 2f, 2.dp.toPx(), armW, armL, hatY < 0, 0, -1)
+            drawArm(cx - armW / 2f, h - armL - 2.dp.toPx(), armW, armL, hatY > 0, 0, 1)
+            drawArm(2.dp.toPx(), cy - armW / 2f, armL, armW, hatX < 0, -1, 0)
+            drawArm(w - armL - 2.dp.toPx(), cy - armW / 2f, armL, armW, hatX > 0, 1, 0)
 
             // Center pivot disc
             drawCircle(color = palette.surface, radius = armW * 0.38f, center = Offset(cx, cy))

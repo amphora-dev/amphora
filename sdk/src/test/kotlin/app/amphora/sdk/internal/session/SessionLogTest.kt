@@ -109,7 +109,7 @@ class SessionLogTest {
                 "amphora: inactive d3d.d3d11=wined3d",
                 "amphora: warning x64 needs FEX",
                 """$ /system/bin/linker64 /rt/lib/wine/aarch64-unix/wine c:\windows\system32\explorer.exe """ +
-                    """/desktop=shell,1280x720,android D:\Game.exe -windowed 'My Arg'""",
+                    """/desktop=amphora,1280x720,android D:\Game.exe -windowed 'My Arg'""",
                 "",
             ),
             file.readText().split('\n'),

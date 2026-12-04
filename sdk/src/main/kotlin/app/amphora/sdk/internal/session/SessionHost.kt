@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.annotation.MainThread
 import androidx.annotation.StringRes
+import androidx.core.content.edit
 import app.amphora.sdk.R
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.LocaleWrap
@@ -43,12 +44,13 @@ internal enum class Stage(@get:StringRes val labelRes: Int) {
     Driver(R.string.amphora_stage_driver),
     Launch(R.string.amphora_stage_launch),
     Desktop(R.string.amphora_stage_desktop),
+    GameWindow(R.string.amphora_stage_game),
     Running(R.string.amphora_stage_running),
     Ending(R.string.amphora_stage_ending),
     Failed(R.string.amphora_stage_failed),
     ;
 
-    val booting: Boolean get() = this == Driver || this == Launch || this == Desktop
+    val booting: Boolean get() = this == Driver || this == Launch || this == Desktop || this == GameWindow
 }
 
 /** In-session performance HUD level ("display.hud"). */
@@ -61,6 +63,14 @@ internal enum class HudMode(val key: String) {
     companion object {
         fun of(key: String): HudMode = entries.firstOrNull { it.key == key } ?: Off
     }
+}
+
+/** Corner where the non-interactive performance HUD docks inside the game surface. */
+internal enum class HudCorner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
 }
 
 /** On-screen virtual gamepad sizing multiplier. */
@@ -79,11 +89,16 @@ internal enum class GamepadOpacity(val surfaceAlpha: Float, val label: String) {
 
 internal data class SessionUi(
     val title: String,
+    val gameId: String? = null,
+    val iconPath: String? = null,
+    val exePath: String? = null,
+    val isGame: Boolean = true,
     val stage: Stage,
     val startedAt: Long,
     val desktop: Resolution,
     val scale: ScaleMode,
     val hud: HudMode = HudMode.Off,
+    val hudCorner: HudCorner = HudCorner.TopRight,
     val touchMode: TouchMode = TouchMode.Direct,
     val virtualGamepad: Boolean = false,
     val gamepadScale: GamepadScale = GamepadScale.Standard,
@@ -91,13 +106,17 @@ internal data class SessionUi(
     val physicalGamepads: Int = 0,
     val dpi: Int,
     val runtime: String,
+    val graphicsStack: String = "Turnip UBWC · SurfaceControl",
+    val syncAudioStack: String = "Android fsync · AAudio",
     val logFile: File,
     val runningSince: Long? = null,
     val failure: String? = null,
     val menuOpen: Boolean = false,
+    val trackpadGuideVisible: Boolean = false,
 ) {
-    val overlayVisible: Boolean get() = stage != Stage.Running || menuOpen
-    val virtualGamepadVisible: Boolean get() = stage == Stage.Running && !menuOpen && virtualGamepad
+    val overlayVisible: Boolean get() = stage != Stage.Running || menuOpen || trackpadGuideVisible
+    val virtualGamepadVisible: Boolean
+        get() = stage == Stage.Running && !menuOpen && !trackpadGuideVisible && virtualGamepad
 }
 
 /**
@@ -154,6 +173,8 @@ internal object SessionHost : WindowTree.Events {
     private var onExit: (() -> Unit)? = null
     private var phase = SessionPhase.Starting
     private var desktopSize: String? = null
+    private var appContentReady = false
+    private var bootRevealJob: Job? = null
     private var startedAt = 0L
     private var heartbeat: Job? = null
 
@@ -202,6 +223,9 @@ internal object SessionHost : WindowTree.Events {
         val strings = LocaleWrap.wrap(app)
         this.appContext = app
         this.spec = spec
+        appContentReady = false
+        bootRevealJob?.cancel()
+        bootRevealJob = null
         startedAt = System.currentTimeMillis()
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
         SessionService.start(app)
@@ -212,9 +236,22 @@ internal object SessionHost : WindowTree.Events {
         val hud = HudMode.of(spec.hud)
         val touchMode = TouchMode.of(spec.touchMode)
         _trackpadCursor.value = TrackpadCursorState(desktop.width / 2f, desktop.height / 2f)
+        val tuDebug = spec.env["TU_DEBUG"].orEmpty()
+        val graphicsStack =
+            if (tuDebug.contains("noubwc", ignoreCase = true)) {
+                "Turnip · SurfaceControl"
+            } else {
+                "Turnip UBWC · SurfaceControl"
+            }
+        val syncStack = if (spec.env["WINEFSYNC"] == "0") "wineserver" else "Android fsync"
+        val syncAudioStack = "$syncStack · AAudio"
         _ui.value =
             SessionUi(
                 title = spec.title,
+                gameId = spec.gameId,
+                iconPath = spec.iconPath,
+                exePath = spec.exePath,
+                isGame = spec.gameId != null,
                 stage = Stage.Driver,
                 startedAt = startedAt,
                 desktop = desktop,
@@ -223,6 +260,8 @@ internal object SessionHost : WindowTree.Events {
                 touchMode = touchMode,
                 dpi = spec.dpi,
                 runtime = spec.runtimeName,
+                graphicsStack = graphicsStack,
+                syncAudioStack = syncAudioStack,
                 logFile = File(spec.logFile),
             )
         surface?.mode = scale
@@ -344,14 +383,52 @@ internal object SessionHost : WindowTree.Events {
         desktopSize = "${width}x$height"
         if (phase == SessionPhase.Starting) phase = SessionPhase.Running
         log?.line("desktop ${width}x$height")
+        val waitForGame = spec?.gameId != null && !appContentReady
         _ui.update {
-            it?.copy(
-                stage = if (it.stage.booting) Stage.Running else it.stage,
+            if (it == null) return@update null
+            val nextStage =
+                when {
+                    !it.stage.booting -> it.stage
+                    waitForGame -> Stage.GameWindow
+                    else -> Stage.Running
+                }
+            it.copy(
+                stage = nextStage,
                 desktop = Resolution(width, height),
+                runningSince =
+                if (nextStage == Stage.Running) it.runningSince ?: System.currentTimeMillis() else it.runningSince,
+            )
+        }
+        if (waitForGame && bootRevealJob == null) {
+            bootRevealJob =
+                scope.launch {
+                    delay(APP_CONTENT_TIMEOUT_MS)
+                    if (!appContentReady) {
+                        log?.line("app window timeout; revealing desktop")
+                        revealRunning()
+                    }
+                }
+        }
+        writeRecord()
+    }
+
+    override fun onAppContentReady() {
+        if (appContentReady) return
+        appContentReady = true
+        bootRevealJob?.cancel()
+        bootRevealJob = null
+        log?.line("app window ready")
+        if (desktopSize != null) revealRunning()
+    }
+
+    private fun revealRunning() {
+        _ui.update {
+            if (it == null || !it.stage.booting) return@update it
+            it.copy(
+                stage = Stage.Running,
                 runningSince = it.runningSince ?: System.currentTimeMillis(),
             )
         }
-        writeRecord()
     }
 
     override fun onPointerCapture(capture: Boolean) {
@@ -423,9 +500,33 @@ internal object SessionHost : WindowTree.Events {
     }
 
     @MainThread
+    fun setHudCorner(corner: HudCorner) {
+        _ui.update { it?.copy(hudCorner = corner) }
+    }
+
+    @MainThread
     fun setTouchMode(mode: TouchMode) {
+        val previous = _ui.value?.touchMode
         tree?.touchMode = mode
-        _ui.update { it?.copy(touchMode = mode) }
+        var showGuide = false
+        if (mode == TouchMode.Trackpad && previous != TouchMode.Trackpad) {
+            val prefs = appContext?.getSharedPreferences(UX_PREFS, Context.MODE_PRIVATE)
+            if (prefs != null && !prefs.getBoolean(KEY_TRACKPAD_GUIDE_SHOWN, false)) {
+                prefs.edit { putBoolean(KEY_TRACKPAD_GUIDE_SHOWN, true) }
+                showGuide = true
+            }
+        }
+        _ui.update { ui ->
+            ui?.copy(
+                touchMode = mode,
+                trackpadGuideVisible = ui.trackpadGuideVisible || showGuide,
+            )
+        }
+    }
+
+    @MainThread
+    fun dismissTrackpadGuide() {
+        _ui.update { it?.copy(trackpadGuideVisible = false) }
     }
 
     @MainThread
@@ -543,6 +644,8 @@ internal object SessionHost : WindowTree.Events {
 
     /** Leaves for good: the driver cannot be started again in this process. */
     fun exit() {
+        bootRevealJob?.cancel()
+        bootRevealJob = null
         heartbeat?.cancel()
         heartbeat = null
         gamepad?.stop()
@@ -563,6 +666,8 @@ internal object SessionHost : WindowTree.Events {
     private fun fail(message: String, error: Throwable?) {
         AmphoraLog.e(message, error)
         log?.line("failed: $message")
+        bootRevealJob?.cancel()
+        bootRevealJob = null
         heartbeat?.cancel()
         heartbeat = null
         gamepad?.stop()
@@ -591,6 +696,9 @@ internal object SessionHost : WindowTree.Events {
 
     private const val IPC_SOCKET_ENV = "WINE_ANDROID_SOCKET"
     private const val HEARTBEAT_MS = 5_000L
+    private const val APP_CONTENT_TIMEOUT_MS = 8_000L
+    private const val UX_PREFS = "amphora_session_ux"
+    private const val KEY_TRACKPAD_GUIDE_SHOWN = "trackpad_guide_shown"
     private const val EXIT_GRACE_MS = 4_000L
     private const val FORCE_KILL_SERVER_TIMEOUT_S = 2L
     private const val OVERLAY_GAMEPAD_ID = -100

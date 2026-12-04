@@ -53,6 +53,9 @@ internal class WindowTree(
         /** The desktop view was laid out at its final size and Wine was told. */
         fun onDesktopSized(width: Int, height: Int)
 
+        /** A real application window or 3D swapchain surface became ready on top of the desktop. */
+        fun onAppContentReady() = Unit
+
         /** Wine asked to capture or release the hardware pointer (hidden + clipped cursor). */
         fun onPointerCapture(capture: Boolean) = Unit
 
@@ -71,6 +74,7 @@ internal class WindowTree(
 
     private val windows = HashMap<Int, WineWindow>()
     private val activeClientSurfaces = HashSet<Int>()
+    private var appContentNotified = false
     private var messageWindow: WineWindow? = null
     private val density = context.resources.displayMetrics.density.coerceAtLeast(1f)
     private val touchIds = IntArray(MAX_TRACKPAD_POINTERS)
@@ -177,7 +181,17 @@ internal class WindowTree(
         val win = windows[hwnd] ?: return
         win.posChanged(flags, insertAfter, style, client, visible)
         // A virtual desktop takes the size of the display mode a program sets; the view follows.
-        if (win === desktop) top?.resize(visible.width(), visible.height())
+        if (win === desktop) {
+            top?.resize(visible.width(), visible.height())
+        } else if (
+            !appContentNotified &&
+            win.parent === desktop &&
+            win.visible &&
+            visible.width() >= MIN_APP_WINDOW_PX &&
+            visible.height() >= MIN_APP_WINDOW_PX
+        ) {
+            notifyAppContentReady()
+        }
     }
 
     override fun onSetParent(hwnd: Int, parent: Int) {
@@ -211,10 +225,17 @@ internal class WindowTree(
     internal fun surfaceChanged(hwnd: Int, surface: Surface?, opengl: Boolean) {
         if (opengl && surface != null && activeClientSurfaces.add(hwnd)) {
             events.onPresentMetricsReset()
+            notifyAppContentReady()
         } else if (opengl && surface == null) {
             activeClientSurfaces.remove(hwnd)
         }
         port.surfaceChanged(hwnd, surface, opengl)
+    }
+
+    private fun notifyAppContentReady() {
+        if (appContentNotified) return
+        appContentNotified = true
+        events.onAppContentReady()
     }
 
     /** A client view's surface is gone (the activity stopped, the view left the tree). */
@@ -289,6 +310,7 @@ internal class WindowTree(
         const val HWND_MESSAGE: Int = -3 // 0xfffffffd
         const val SWP_NOZORDER: Int = 0x04
         const val WS_VISIBLE: Int = 0x10000000
+        private const val MIN_APP_WINDOW_PX: Int = 64
         private const val MAX_TRACKPAD_POINTERS: Int = 10
     }
 }

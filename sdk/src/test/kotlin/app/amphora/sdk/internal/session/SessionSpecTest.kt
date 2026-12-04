@@ -16,13 +16,19 @@ class SessionSpecTest {
                 SessionSpec.LINKER,
                 "/rt/lib/wine/aarch64-unix/wine",
                 """c:\windows\system32\explorer.exe""",
-                "/desktop=shell,1280x720,android",
+                "/desktop=amphora,1280x720,android",
                 """D:\Game.exe""",
                 "-windowed",
             ),
             spec.argv(),
         )
         assertEquals("/system/bin/linker64", SessionSpec.LINKER)
+    }
+
+    @Test
+    fun `built-in tools keep the shell desktop with taskbar`() {
+        val tool = sampleSpec(command = listOf("notepad.exe"), gameId = null)
+        assertEquals("/desktop=shell,1280x720,android", tool.argv()[3])
     }
 
     @Test

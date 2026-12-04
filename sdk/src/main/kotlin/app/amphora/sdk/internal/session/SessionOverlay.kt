@@ -1,16 +1,11 @@
 package app.amphora.sdk.internal.session
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,7 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
@@ -63,10 +61,13 @@ import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.TouchMode
 import app.amphora.sdk.logs.LogStore
 import app.amphora.ui.components.AmphoraButton
+import app.amphora.ui.components.AmphoraSideSheet
 import app.amphora.ui.components.AmphoraSwitch
 import app.amphora.ui.components.Backdrop
 import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.CodeWell
+import app.amphora.ui.components.CoverPalette
+import app.amphora.ui.components.GameCover
 import app.amphora.ui.components.Hairline
 import app.amphora.ui.components.Panel
 import app.amphora.ui.components.ProgressTrack
@@ -77,6 +78,10 @@ import app.amphora.ui.components.StatusPill
 import app.amphora.ui.components.Tag
 import app.amphora.ui.components.Tone
 import app.amphora.ui.components.Wordmark
+import app.amphora.ui.components.defaultCoverPalette
+import app.amphora.ui.components.extractCoverPalette
+import app.amphora.ui.components.loadLocalCoverBitmap
+import app.amphora.ui.components.verticalScrollEdgeFade
 import app.amphora.ui.format.Formats
 import app.amphora.ui.theme.Amphora
 import java.io.File
@@ -99,6 +104,8 @@ internal interface OverlayActions {
 
     fun setHud(mode: HudMode)
 
+    fun setHudCorner(corner: HudCorner)
+
     fun setTouchMode(mode: TouchMode)
 
     fun setVirtualGamepad(enabled: Boolean)
@@ -108,24 +115,108 @@ internal interface OverlayActions {
     fun setGamepadOpacity(opacity: GamepadOpacity)
 
     fun sendShortcutKey(keyCode: Int, metaState: Int = 0)
+
+    fun dismissTrackpadGuide()
 }
 
 /** Everything the session shows on top of (or instead of) the Wine desktop. */
 @Composable
 internal fun SessionOverlay(ui: SessionUi, actions: OverlayActions) {
     when (ui.stage) {
-        Stage.Driver, Stage.Launch, Stage.Desktop, Stage.Failed -> BootScreen(ui, actions)
+        Stage.Driver, Stage.Launch, Stage.Desktop, Stage.GameWindow, Stage.Failed -> BootScreen(ui, actions)
         Stage.Ending -> EndingScreen(ui)
-        Stage.Running -> SessionMenu(ui, actions)
+        Stage.Running -> {
+            if (ui.trackpadGuideVisible && !ui.menuOpen) {
+                TrackpadGuideOverlay(onDismiss = actions::dismissTrackpadGuide)
+            }
+            SessionMenu(ui, actions)
+        }
     }
 }
+
+@Composable
+private fun TrackpadGuideOverlay(onDismiss: () -> Unit) {
+    val colors = Amphora.colors
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(colors.canvas.copy(alpha = 0.50f))
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
+        contentAlignment = Alignment.Center,
+    ) {
+        Panel(
+            Modifier.widthIn(max = 360.dp).padding(24.dp),
+            contentPadding = PaddingValues(20.dp),
+        ) {
+            SectionLabel(stringResource(R.string.amphora_menu_touch))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.amphora_trackpad_guide_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.text,
+            )
+            Spacer(Modifier.height(12.dp))
+            Hairline()
+            Spacer(Modifier.height(10.dp))
+            val tips = listOf(
+                R.string.amphora_trackpad_guide_move,
+                R.string.amphora_trackpad_guide_left,
+                R.string.amphora_trackpad_guide_drag,
+                R.string.amphora_trackpad_guide_right,
+                R.string.amphora_trackpad_guide_scroll,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                tips.forEach { res ->
+                    Text(
+                        stringResource(res),
+                        style = Amphora.type.monoSmall,
+                        color = colors.text,
+                    )
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.amphora_trackpad_guide_dismiss),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.accent,
+            )
+        }
+    }
+}
+
+private data class BootArtwork(
+    val icon: ImageBitmap? = null,
+    val cover: ImageBitmap? = null,
+    val palette: CoverPalette? = null,
+)
 
 @Composable
 private fun BootScreen(ui: SessionUi, actions: OverlayActions) {
     val colors = Amphora.colors
     val failed = ui.stage == Stage.Failed
-    val log = rememberLogTail(ui.logFile, lines = 14)
-    Backdrop(Modifier.fillMaxSize(), glow = if (failed) colors.danger else colors.accent) {
+    val seed = ui.gameId ?: ui.title
+    val artwork by produceState(BootArtwork(), ui.iconPath, ui.exePath) {
+        value =
+            withContext(Dispatchers.IO) {
+                val iconBitmap = ui.iconPath?.let { BitmapFactory.decodeFile(it) }
+                val coverBitmap = ui.exePath?.let(::loadLocalCoverBitmap)
+                val palette = (coverBitmap ?: iconBitmap)?.let(::extractCoverPalette)
+                BootArtwork(
+                    icon = iconBitmap?.asImageBitmap(),
+                    cover = coverBitmap?.asImageBitmap(),
+                    palette = palette,
+                )
+            }
+    }
+    val log = if (failed) rememberLogTail(ui.logFile, lines = 14) else emptyList()
+    val ambientGlow =
+        if (failed) {
+            colors.danger
+        } else {
+            (artwork.palette ?: defaultCoverPalette(seed)).from
+        }
+
+    Backdrop(Modifier.fillMaxSize(), glow = ambientGlow) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -138,17 +229,61 @@ private fun BootScreen(ui: SessionUi, actions: OverlayActions) {
                 Elapsed(ui.startedAt, running = !failed)
             }
             Spacer(Modifier.height(24.dp))
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = if (failed) Alignment.TopStart else Alignment.Center,
+            ) {
                 val wide = maxWidth > 720.dp
-                if (wide) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-                        BootStatus(ui, Modifier.weight(0.9f).fillMaxHeight(), actions)
-                        LogPanel(log, Modifier.weight(1.1f).fillMaxHeight())
+                when {
+                    failed && wide -> {
+                        Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+                            BootStatus(ui, log, Modifier.weight(0.9f).fillMaxHeight(), actions)
+                            LogPanel(log, failed = true, Modifier.weight(1.1f).fillMaxHeight())
+                        }
                     }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        BootStatus(ui, Modifier.fillMaxWidth(), actions)
-                        LogPanel(log, Modifier.fillMaxWidth().weight(1f))
+                    failed -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                            BootStatus(ui, log, Modifier.fillMaxWidth(), actions)
+                            LogPanel(log, failed = true, Modifier.fillMaxWidth().weight(1f))
+                        }
+                    }
+                    wide -> {
+                        // Game-first launch stage: compact cover + progress group dead-centered on screen.
+                        Row(
+                            modifier = Modifier.widthIn(max = 640.dp),
+                            horizontalArrangement = Arrangement.spacedBy(36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (ui.isGame) {
+                                GameCover(
+                                    seed = seed,
+                                    title = ui.title,
+                                    icon = artwork.icon,
+                                    cover = artwork.cover,
+                                    palette = artwork.palette,
+                                    modifier = Modifier.width(196.dp),
+                                )
+                            }
+                            BootStatus(ui, log, Modifier.widthIn(min = 280.dp, max = 380.dp), actions)
+                        }
+                    }
+                    else -> {
+                        Column(
+                            modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                        ) {
+                            if (ui.isGame) {
+                                GameCover(
+                                    seed = seed,
+                                    title = ui.title,
+                                    icon = artwork.icon,
+                                    cover = artwork.cover,
+                                    palette = artwork.palette,
+                                    modifier = Modifier.width(104.dp),
+                                )
+                            }
+                            BootStatus(ui, log, Modifier.fillMaxWidth(), actions)
+                        }
                     }
                 }
             }
@@ -157,9 +292,11 @@ private fun BootScreen(ui: SessionUi, actions: OverlayActions) {
 }
 
 @Composable
-private fun BootStatus(ui: SessionUi, modifier: Modifier, actions: OverlayActions) {
+private fun BootStatus(ui: SessionUi, logLines: List<String>, modifier: Modifier, actions: OverlayActions) {
     val colors = Amphora.colors
+    val context = LocalContext.current
     val failed = ui.stage == Stage.Failed
+    var copied by remember { mutableStateOf(false) }
     Column(modifier.verticalScroll(rememberScrollState())) {
         SectionLabel(
             stringResource(if (failed) R.string.amphora_session_failed else R.string.amphora_session_starting),
@@ -168,19 +305,26 @@ private fun BootStatus(ui: SessionUi, modifier: Modifier, actions: OverlayAction
         Spacer(Modifier.height(6.dp))
         Text(
             ui.title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp),
             color = colors.text,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
         Text(
-            "${ui.runtime} · ${ui.desktop.width}×${ui.desktop.height}",
+            "${ui.desktop.width}×${ui.desktop.height} · ${ui.graphicsStack}",
             style = Amphora.type.monoSmall,
-            color = colors.textFaint,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
         Spacer(Modifier.height(24.dp))
-        val steps = listOf(Stage.Driver, Stage.Launch, Stage.Desktop)
+        val steps =
+            if (ui.isGame) {
+                listOf(Stage.Driver, Stage.Launch, Stage.Desktop, Stage.GameWindow)
+            } else {
+                listOf(Stage.Driver, Stage.Launch, Stage.Desktop)
+            }
         val reached = if (failed) -1 else steps.indexOf(ui.stage)
         steps.forEachIndexed { index, step ->
             StepRow(
@@ -202,12 +346,31 @@ private fun BootStatus(ui: SessionUi, modifier: Modifier, actions: OverlayAction
                 color = colors.danger,
             )
             Spacer(Modifier.height(20.dp))
-            AmphoraButton(
-                stringResource(R.string.amphora_btn_close),
-                onClick = actions::close,
-                kind = ButtonKind.Primary,
-                icon = OverlayIcons.Close,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AmphoraButton(
+                    stringResource(R.string.amphora_btn_close),
+                    onClick = actions::close,
+                    kind = ButtonKind.Primary,
+                    icon = OverlayIcons.Close,
+                )
+                if (logLines.isNotEmpty()) {
+                    AmphoraButton(
+                        stringResource(if (copied) R.string.amphora_log_copied else R.string.amphora_btn_copy_log),
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val payload = buildString {
+                                appendLine("${ui.title} · ${ui.runtime}")
+                                ui.failure?.let { appendLine(it) }
+                                appendLine()
+                                logLines.forEach { appendLine(it) }
+                            }
+                            cm?.setPrimaryClip(ClipData.newPlainText("Amphora log", payload))
+                            copied = true
+                        },
+                        kind = ButtonKind.Secondary,
+                    )
+                }
+            }
         } else {
             AmphoraButton(
                 stringResource(R.string.amphora_btn_cancel),
@@ -249,7 +412,7 @@ private fun StepRow(label: String, state: StepState) {
 }
 
 @Composable
-private fun LogPanel(lines: List<String>, modifier: Modifier) {
+private fun LogPanel(lines: List<String>, failed: Boolean, modifier: Modifier) {
     Column(modifier) {
         SectionLabel(stringResource(R.string.amphora_log_tail))
         Spacer(Modifier.height(8.dp))
@@ -257,6 +420,7 @@ private fun LogPanel(lines: List<String>, modifier: Modifier) {
             lines,
             Modifier.fillMaxWidth().weight(1f, fill = false),
             placeholder = stringResource(R.string.amphora_log_waiting),
+            colorize = failed,
         )
     }
 }
@@ -295,7 +459,7 @@ private fun EndingScreen(ui: SessionUi) {
     }
 }
 
-private enum class SessionMenuTab { Controls, Display, Session }
+private enum class SessionMenuTab { Quick, Session }
 
 private data class MenuTelemetry(val rssMiB: Long? = null, val batteryTempC: Float? = null)
 
@@ -303,7 +467,7 @@ private data class MenuTelemetry(val rssMiB: Long? = null, val batteryTempC: Flo
 private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
     val colors = Amphora.colors
     val context = LocalContext.current
-    var activeTab by remember { mutableStateOf(SessionMenuTab.Controls) }
+    var activeTab by remember { mutableStateOf(SessionMenuTab.Quick) }
     var confirmEnd by remember { mutableStateOf(false) }
 
     LaunchedEffect(ui.menuOpen) {
@@ -321,114 +485,97 @@ private fun SessionMenu(ui: SessionUi, actions: OverlayActions) {
         }
     }
 
-    AnimatedVisibility(ui.menuOpen, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(colors.canvas.copy(alpha = 0.55f))
-                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = actions::resume),
+    AmphoraSideSheet(
+        visible = ui.menuOpen,
+        onDismiss = actions::resume,
+        width = 388.dp,
+        scrimAlpha = 0.30f,
+        contentPadding = PaddingValues(18.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SectionLabel(stringResource(R.string.amphora_session_label))
+            Spacer(Modifier.weight(1f))
+            StatusPill(stringResource(R.string.amphora_pill_running), Tone.Ok, pulse = true)
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            ui.title,
+            style = MaterialTheme.typography.titleLarge,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-    }
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        AnimatedVisibility(
-            ui.menuOpen,
-            enter = slideInHorizontally(tween(220)) { it / 3 } + fadeIn(tween(220)),
-            exit = slideOutHorizontally(tween(160)) { it / 3 } + fadeOut(tween(160)),
+        Spacer(Modifier.height(8.dp))
+        TelemetryStrip(ui = ui, telemetry = telemetry)
+        Spacer(Modifier.height(12.dp))
+        Segmented(
+            options = SessionMenuTab.entries,
+            selected = activeTab,
+            onSelect = {
+                activeTab = it
+                confirmEnd = false
+            },
+            label = { tabLabel(context, it) },
+        )
+        Spacer(Modifier.height(12.dp))
+        Hairline()
+        val bodyScroll = rememberScrollState()
+        Column(
+            modifier =
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScrollEdgeFade(bodyScroll)
+                .verticalScroll(bodyScroll)
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            Panel(
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp)
-                    .width(388.dp)
-                    .fillMaxHeight()
-                    .clickable(remember { MutableInteractionSource() }, indication = null) {},
-                contentPadding = PaddingValues(18.dp),
+            when (activeTab) {
+                SessionMenuTab.Quick -> QuickTab(ui = ui, actions = actions)
+                SessionMenuTab.Session -> SessionTab(ui = ui)
+            }
+        }
+        Hairline()
+        Spacer(Modifier.height(12.dp))
+        if (confirmEnd) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SectionLabel(stringResource(R.string.amphora_session_label))
-                    Spacer(Modifier.weight(1f))
-                    StatusPill(stringResource(R.string.amphora_pill_running), Tone.Ok, pulse = true)
-                }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    ui.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                AmphoraButton(
+                    stringResource(R.string.amphora_btn_cancel),
+                    onClick = { confirmEnd = false },
+                    kind = ButtonKind.Ghost,
+                    icon = OverlayIcons.Close,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(8.dp))
-                TelemetryStrip(ui = ui, telemetry = telemetry)
-                Spacer(Modifier.height(12.dp))
-                Segmented(
-                    options = SessionMenuTab.entries,
-                    selected = activeTab,
-                    onSelect = {
-                        activeTab = it
-                        confirmEnd = false
-                    },
-                    label = { tabLabel(context, it) },
+                AmphoraButton(
+                    stringResource(R.string.amphora_btn_confirm_end),
+                    onClick = actions::end,
+                    kind = ButtonKind.Danger,
+                    icon = OverlayIcons.PowerSettingsNew,
+                    modifier = Modifier.weight(1f),
                 )
-                Spacer(Modifier.height(12.dp))
-                Hairline()
-                Column(
-                    modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    when (activeTab) {
-                        SessionMenuTab.Controls -> ControlsTab(ui = ui, actions = actions)
-                        SessionMenuTab.Display -> DisplayTab(ui = ui, actions = actions)
-                        SessionMenuTab.Session -> SessionTab(ui = ui)
-                    }
-                }
-                Hairline()
-                Spacer(Modifier.height(12.dp))
-                if (confirmEnd) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AmphoraButton(
-                            stringResource(R.string.amphora_btn_cancel),
-                            onClick = { confirmEnd = false },
-                            kind = ButtonKind.Ghost,
-                            icon = OverlayIcons.Close,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AmphoraButton(
-                            stringResource(R.string.amphora_btn_confirm_end),
-                            onClick = actions::end,
-                            kind = ButtonKind.Danger,
-                            icon = OverlayIcons.PowerSettingsNew,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AmphoraButton(
-                            stringResource(R.string.amphora_btn_resume),
-                            onClick = actions::resume,
-                            kind = ButtonKind.Primary,
-                            icon = OverlayIcons.PlayArrow,
-                            modifier = Modifier.weight(1f),
-                        )
-                        AmphoraButton(
-                            stringResource(R.string.amphora_btn_end_session),
-                            onClick = { confirmEnd = true },
-                            kind = ButtonKind.Danger,
-                            icon = OverlayIcons.PowerSettingsNew,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AmphoraButton(
+                    stringResource(R.string.amphora_btn_resume),
+                    onClick = actions::resume,
+                    kind = ButtonKind.Primary,
+                    icon = OverlayIcons.PlayArrow,
+                    modifier = Modifier.weight(1f),
+                )
+                AmphoraButton(
+                    stringResource(R.string.amphora_btn_end_session),
+                    onClick = { confirmEnd = true },
+                    kind = ButtonKind.Danger,
+                    icon = OverlayIcons.PowerSettingsNew,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
@@ -472,11 +619,45 @@ private fun TelemetryStrip(ui: SessionUi, telemetry: MenuTelemetry) {
 }
 
 @Composable
-private fun ControlsTab(ui: SessionUi, actions: OverlayActions) {
+private fun QuickTab(ui: SessionUi, actions: OverlayActions) {
     val colors = Amphora.colors
     val context = LocalContext.current
 
-    QuickControlBlock(stringResource(R.string.amphora_menu_touch)) {
+    InlineControlRow(stringResource(R.string.amphora_menu_hud)) {
+        Segmented(
+            options = HudMode.entries,
+            selected = ui.hud,
+            onSelect = actions::setHud,
+            label = { hudLabel(context, it) },
+        )
+    }
+
+    // Keep HUD Corner in a fixed slot (dimmed when HUD is off) so toggling HUD never shifts controls below.
+    val hudActive = ui.hud != HudMode.Off
+    Box(Modifier.alpha(if (hudActive) 1f else 0.38f)) {
+        InlineControlRow(stringResource(R.string.amphora_menu_hud_position)) {
+            Segmented(
+                options = HudCorner.entries,
+                selected = ui.hudCorner,
+                onSelect = actions::setHudCorner,
+                label = { hudCornerLabel(context, it) },
+                enabled = hudActive,
+            )
+        }
+    }
+
+    InlineControlRow(stringResource(R.string.amphora_kv_scaling)) {
+        Segmented(
+            options = ScaleMode.entries,
+            selected = ui.scale,
+            onSelect = actions::setScale,
+            label = { scaleLabel(context, it) },
+        )
+    }
+
+    Hairline()
+
+    InlineControlRow(stringResource(R.string.amphora_menu_touch)) {
         Segmented(
             options = TouchMode.entries,
             selected = ui.touchMode,
@@ -484,8 +665,6 @@ private fun ControlsTab(ui: SessionUi, actions: OverlayActions) {
             label = { touchLabel(context, it) },
         )
     }
-
-    Hairline()
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -522,28 +701,28 @@ private fun ControlsTab(ui: SessionUi, actions: OverlayActions) {
         )
     }
 
-    AnimatedVisibility(
-        visible = ui.virtualGamepad,
-        enter = expandVertically(tween(180)) + fadeIn(tween(180)),
-        exit = shrinkVertically(tween(150)) + fadeOut(tween(150)),
+    // Keep gamepad size & opacity in fixed inline slots (dimmed when off) so toggling never shifts quick keys below.
+    Column(
+        modifier = Modifier.alpha(if (ui.virtualGamepad) 1f else 0.38f),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickControlBlock(stringResource(R.string.amphora_menu_gamepad_size)) {
-                Segmented(
-                    options = GamepadScale.entries,
-                    selected = ui.gamepadScale,
-                    onSelect = actions::setGamepadScale,
-                    label = { gamepadScaleLabel(context, it) },
-                )
-            }
-            QuickControlBlock(stringResource(R.string.amphora_menu_gamepad_opacity)) {
-                Segmented(
-                    options = GamepadOpacity.entries,
-                    selected = ui.gamepadOpacity,
-                    onSelect = actions::setGamepadOpacity,
-                    label = { it.label },
-                )
-            }
+        InlineControlRow(stringResource(R.string.amphora_menu_gamepad_size)) {
+            Segmented(
+                options = GamepadScale.entries,
+                selected = ui.gamepadScale,
+                onSelect = actions::setGamepadScale,
+                label = { gamepadScaleLabel(context, it) },
+                enabled = ui.virtualGamepad,
+            )
+        }
+        InlineControlRow(stringResource(R.string.amphora_menu_gamepad_opacity)) {
+            Segmented(
+                options = GamepadOpacity.entries,
+                selected = ui.gamepadOpacity,
+                onSelect = actions::setGamepadOpacity,
+                label = { it.label },
+                enabled = ui.virtualGamepad,
+            )
         }
     }
 
@@ -580,7 +759,7 @@ private fun QuickKeyCap(label: String, modifier: Modifier = Modifier, onClick: (
     Box(
         modifier =
         modifier
-            .height(34.dp)
+            .height(40.dp)
             .clip(shape)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.hairlineStrong, shape)
@@ -592,7 +771,7 @@ private fun QuickKeyCap(label: String, modifier: Modifier = Modifier, onClick: (
     ) {
         Text(
             text = label,
-            style = Amphora.type.monoSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
+            style = Amphora.type.monoSmall.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
             color = colors.text,
             maxLines = 1,
         )
@@ -600,29 +779,9 @@ private fun QuickKeyCap(label: String, modifier: Modifier = Modifier, onClick: (
 }
 
 @Composable
-private fun DisplayTab(ui: SessionUi, actions: OverlayActions) {
+private fun SessionTab(ui: SessionUi) {
     val colors = Amphora.colors
-    val context = LocalContext.current
-
-    QuickControlBlock(stringResource(R.string.amphora_kv_scaling)) {
-        Segmented(
-            options = ScaleMode.entries,
-            selected = ui.scale,
-            onSelect = actions::setScale,
-            label = { scaleLabel(context, it) },
-        )
-    }
-
-    QuickControlBlock(stringResource(R.string.amphora_menu_hud)) {
-        Segmented(
-            options = HudMode.entries,
-            selected = ui.hud,
-            onSelect = actions::setHud,
-            label = { hudLabel(context, it) },
-        )
-    }
-
-    Hairline()
+    val logTail = rememberLogTail(ui.logFile, lines = 16)
 
     QuickControlBlock(stringResource(R.string.amphora_menu_active_stack)) {
         val shape = RoundedCornerShape(10.dp)
@@ -647,15 +806,29 @@ private fun DisplayTab(ui: SessionUi, actions: OverlayActions) {
             Hairline()
             StackRow(
                 key = stringResource(R.string.amphora_kv_graphics),
-                value = "Turnip UBWC · SurfaceControl",
+                value = ui.graphicsStack,
             )
             Hairline()
             StackRow(
                 key = stringResource(R.string.amphora_kv_sync_audio),
-                value = "Android fsync · AAudio",
+                value = ui.syncAudioStack,
             )
         }
     }
+
+    QuickControlBlock(stringResource(R.string.amphora_log_tail)) {
+        CodeWell(
+            lines = logTail,
+            maxLines = 16,
+            placeholder = stringResource(R.string.amphora_log_waiting),
+        )
+    }
+
+    Text(
+        stringResource(R.string.amphora_menu_back_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = colors.textFaint,
+    )
 }
 
 @Composable
@@ -687,23 +860,22 @@ private fun StackRow(key: String, value: String) {
 }
 
 @Composable
-private fun SessionTab(ui: SessionUi) {
-    val colors = Amphora.colors
-    val logTail = rememberLogTail(ui.logFile, lines = 16)
-
-    QuickControlBlock(stringResource(R.string.amphora_log_tail)) {
-        CodeWell(
-            lines = logTail,
-            maxLines = 16,
-            placeholder = stringResource(R.string.amphora_log_waiting),
+private fun InlineControlRow(label: String, content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Amphora.colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
+        content()
     }
-
-    Text(
-        stringResource(R.string.amphora_menu_back_hint),
-        style = MaterialTheme.typography.bodySmall,
-        color = colors.textFaint,
-    )
 }
 
 @Composable
@@ -716,9 +888,17 @@ private fun QuickControlBlock(label: String, content: @Composable () -> Unit) {
 
 private fun tabLabel(context: Context, tab: SessionMenuTab): String = context.getString(
     when (tab) {
-        SessionMenuTab.Controls -> R.string.amphora_menu_tab_controls
-        SessionMenuTab.Display -> R.string.amphora_menu_tab_display
+        SessionMenuTab.Quick -> R.string.amphora_menu_tab_quick
         SessionMenuTab.Session -> R.string.amphora_menu_tab_session
+    },
+)
+
+private fun hudCornerLabel(context: Context, corner: HudCorner): String = context.getString(
+    when (corner) {
+        HudCorner.TopLeft -> R.string.amphora_hud_pos_tl
+        HudCorner.TopRight -> R.string.amphora_hud_pos_tr
+        HudCorner.BottomLeft -> R.string.amphora_hud_pos_bl
+        HudCorner.BottomRight -> R.string.amphora_hud_pos_br
     },
 )
 
