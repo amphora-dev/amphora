@@ -2,7 +2,7 @@
 
 ## 1. Test Harness Choice (Zero Dependency Bloat)
 
-`gradle/libs.versions.toml` intentionally keeps test dependencies minimal (`junit4 = "4.13.2"`, `kotlinx-coroutines-test`). Rather than pulling in a second test engine (Kotest/JUnit5/jqwik) that complicates Gradle JUnit4 configuration and slows CI cold starts, we build a crisp ~140-line deterministic PBT micro-harness inside `sdk/src/test/kotlin/app/amphora/sdk/pbt/PropCheck.kt`:
+`gradle/libs.versions.toml` intentionally keeps test dependencies minimal (`junit4 = "4.13.2"`, `kotlinx-coroutines-test`). Rather than pulling in a second test engine (Kotest/JUnit5/jqwik) that complicates Gradle JUnit4 configuration and slows CI cold starts, we build a crisp ~310-line deterministic PBT micro-harness inside `sdk/src/test/kotlin/app/amphora/sdk/pbt/PropCheck.kt`:
 
 ```kotlin
 internal object PropCheck {
@@ -38,12 +38,12 @@ Generic random ASCII strings rarely exercise deep branches in `SettingsResolver`
 - **`genEngineEnv()`**: Mixes real Amphora engine variables (`WINEPREFIX`, `WINE_COW_STORE`, `WINE_ANDROID_VULKAN_HAL`, `FEX_APP_CONFIG_LOCATION`, `MESA_SHADER_CACHE_DIR`) with synthetic keys, plus colliding user `wine.env` entries to stress `EffectiveConfig.build()`'s protection boundary.
 - **`genComponents()`**: Random subsets of `Component.entries.toSet()` (always testing empty set, full set, and single-component-missing sets).
 
-### 2.2 `Game.inferRoot` Generators (`GameRootGenerators.kt`)
+### 2.2 `Game.inferRoot` & `Parsing` Generators (inside `pbt/GameRootPropertyTest.kt` & `pbt/ParsingResolutionPropertyTest.kt`)
 - **Pure-path generator**: Combines a storage prefix (`/storage/emulated/0/Download`, `/sdcard/Games`, `/data/local/tmp`), a non-stop game folder (`CyberGame`, `MyApp 2026`, `GravityMark`), 0–4 binary subdirectories drawn from `Game.binaryDirNames` with randomized casing (`Bin`, `WIN64`, `Binaries`, `x64`, `Shipping`), and an executable name (`game.exe`, `Launch.EXE`).
 - **Storage-stop adversarial generator**: Places executables directly inside `/storage/emulated/0/Download/bin/game.exe` or `/sdcard/Games/x64/game.exe` to verify `canClimbTo()` halts before climbing into `Download` or `Games`.
 - **Filesystem-backed Unreal generator** (using JUnit `TemporaryFolder`): Creates `<tmp>/<GameRoot>/<Project>/Binaries/Win64/Game.exe` with and without a sibling `<tmp>/<GameRoot>/Engine/` directory (testing mixed case `engine/` vs `Engine/` and regular file `Engine` vs directory `Engine/`).
 
-### 2.3 `Parsing` Generators (`ParsingGenerators.kt`)
+### 2.3 `Parsing` Generators (inside `pbt/ParsingResolutionPropertyTest.kt`)
 - **Valid `Resolution` generator**: `width = 8 * nextInt(80, 481)` (`640..3840`), `height = 2 * nextInt(180, 1081)` (`360..2160`), separator ∈ `{"x", "X", "×"}`, random leading/trailing/inner spaces.
 - **Invalid `Resolution` generator**: Odd width (`% 8 != 0`), odd height (`% 2 != 0`), out-of-range (`632x720`, `3848x720`, `1280x358`, `1280x2162`), garbage tokens.
 - **DLL override generator**: Valid names `[A-Za-z0-9_.\-*]+` (with optional `.dll` / `.DLL` suffix and comma-grouped names `d3d10,d3d11=n,b`) + adversarial malformed modes (`foo=x`, `=n`, `bad name=b`).
@@ -52,16 +52,17 @@ Generic random ASCII strings rarely exercise deep branches in `SettingsResolver`
 
 ## 3. Property Test Suite Layout
 
-All tests live under `sdk/src/test/kotlin/app/amphora/sdk/`:
+All tests live under `sdk/src/test/kotlin/app/amphora/sdk/pbt/`:
 
-1. `pbt/PropCheck.kt` — deterministic seeded generator + shrinker + JUnit4 assertion bridge.
-2. `settings/SettingsResolverPbtTest.kt` — R1.1–R1.6 (4-tier lattice precedence, invalid fallback + recording, scope isolation, determinism/idempotence, `fixOverridesGlobal` biconditional, `Availability` gating).
-3. `settings/EffectiveConfigPbtTest.kt` — R2.1–R2.5 (`fexToggle` default-elision vs non-default emission, engine/setting env protection + `rejectedEnv` disjointness, inactive settings zero side-effects, honest `"auto"` non-emission, `describe()` non-crashing).
-4. `library/GameInferRootPbtTest.kt` — R3.1–R3.5 (ancestor containment, binary-subdir climbing, storage-stop barrier, fixed-point idempotence, Unreal `Engine/` sibling probe).
-5. `settings/ParsingPbtTest.kt` — R4.1–R4.5 (`Resolution` parse/resolve round-trip & orientation symmetry, DLL overrides normalization round-trip, `splitArgs` quote balance & token preservation, `parseEnvOrNull` comment/value preservation).
+1. `PropCheck.kt` & `PropCheckTest.kt` — deterministic seeded generator + shrinker + JUnit4 assertion bridge (`~310 lines`) and harness self-tests.
+2. `SettingsGenerators.kt` — domain-aligned generators for `SettingsCatalog`, layer maps, engine env, and `Component` subsets.
+3. `SettingsResolverPropertyTest.kt` — R1.1–R1.6 (4-tier lattice precedence, invalid fallback + recording, scope isolation, determinism/idempotence, `fixOverridesGlobal` biconditional, `Availability` gating).
+4. `EffectiveConfigPropertyTest.kt` — R2.1–R2.5 (`fexToggle` default-elision vs non-default emission, engine/setting env protection + `rejectedEnv` disjointness, inactive settings zero side-effects, honest `"auto"` non-emission, `describe()` non-crashing).
+5. `GameRootPropertyTest.kt` — R3.1–R3.5 (ancestor containment, binary-subdir climbing, storage-stop barrier, fixed-point idempotence, Unreal `Engine/` sibling probe).
+6. `ParsingResolutionPropertyTest.kt` — R4.1–R4.5 (`Resolution` parse/resolve round-trip & orientation symmetry, DLL overrides normalization round-trip, `splitArgs` quote balance & token preservation, `parseEnvOrNull` comment/value preservation).
 
 ## 4. Integration with Existing Tests & CI
 
-- Runs automatically as part of `./gradlew :sdk:testDebugUnitTest` and the `kotlin-quality-gate` Kiro hook.
-- With 250 iterations × ~22 properties (~5,500 generated cases total), total execution time stays under 1.5 seconds on JVM.
+- Runs automatically as part of `./gradlew :sdk:testDebugUnitTest` and the `kotlin-quality-gate` Kiro hook (`sdk/build.gradle.kts` forwards `-Damphora.pbt.seed` to the forked JUnit JVM).
+- With 250 iterations × 33 properties (~8,000+ generated cases total), total execution time stays under 1.0 second (`~0.86s`) on JVM.
 - Zero changes to production `:sdk` public APIs; only accesses `internal` test targets (`SettingsResolver`, `EffectiveConfig.build`, `parseDllOverridesOrNull`, `parseEnvOrNull`) already visible inside `:sdk` tests.

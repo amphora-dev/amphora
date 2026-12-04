@@ -24,7 +24,7 @@
 | Bionic 编译 | M1 阶段临时关掉 fsync（Bionic 没有 `shm_open`，`2026.11-m3.5` 起已改为 D16 Android fsync 重新开启）；`M_PERTURB` 缺失时跳过；`--disable-amd_ags_x64`（要 libdrm） | 首次编译的全部 C 错误 |
 | Valve 的 bug | `uffd_tmp_defs.h` 在所有非 x86_64 架构上把 `__NR_userfaultfd` 定成 i386 的 374；arm64 上这个号不存在，app seccomp 直接杀进程 | 可以报给 Valve |
 | SELinux execmod | 无重定位的可执行节先设 R+X 再重定位（旧仓库 `a177c89b75`）；仍被拒时把页搬到匿名内存 | 不修则 ntdll.dll 映射失败 |
-| wineandroid | Twaik Yont 的拆进程系列 34 个 + Rémi Bernon 1 个 + 旧仓库对 Proton win32u ABI 的 5 个适配；旧仓库的 Box64 / WSI 改动全部没带（D5、D14） | 全部干净 cherry-pick |
+| wineandroid | Twaik Yont 的拆进程系列 35 个 + Rémi Bernon 1 个 + 旧仓库对 Proton win32u ABI 的 5 个适配；旧仓库的 Box64 / WSI 改动全部没带（D5、D14） | 全部干净 cherry-pick |
 | 键盘输入 | 桌面窗口建好时把它所在的桌面设成输入桌面（`280718371b09`）。键盘事件不带窗口，wineserver 把它排到窗口站的输入桌面，也就是窗口站里第一个建的桌面，不是 explorer 给视图建的 `shell`；鼠标事件带窗口，会顺带切过来 | 不修则程序启动后要先点一下才能打字 |
 | 薄前缀 | wineserver `open_fd()` 写时复制（`WINE_COW_STORE`）；`SetFileAttributesW` 按 Windows 的做法带 `FILE_WRITE_ATTRIBUTES` 打开 | 后者不改的话，改属性会经链接改到仓库文件的权限和 xattr |
 | 补丁（M3 图形） | `wineandroid` 交换链 + Turnip HAL 加载 + 帧率控制（`2421d241e4`..`061cda5ec2`）；win32u 1.0 实例下用 `vkGetPhysicalDeviceProperties2KHR`（`770268ec7a`）；按 `AHardwareBuffer_isSupported()` 过滤 Vulkan surface 格式，避免不支持 10-bit `R10G10B10A2` gralloc 的驱动建交换链失败（`5f55868172`） | 见里程碑 3 |

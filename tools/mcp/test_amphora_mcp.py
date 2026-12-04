@@ -83,6 +83,16 @@ class AmphoraMcpTest(unittest.TestCase):
         self.assertEqual(res["gpu_kgsl"]["busy_pct"], 56)
         self.assertEqual(res["audio_active_tracks"][0]["underruns"], 0)
 
+    def test_analyze_telemetry_flags_thermal_spike(self) -> None:
+        hot_capture = SAMPLE_TELEMETRY.replace("cpu-1-1-0=82000", "cpu-1-1-0=104600")
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "hot_capture.txt"
+            p.write_text(hot_capture, encoding="utf-8")
+            res = mcp.tool_analyze_telemetry_capture({"path": str(p)})
+        self.assertEqual(res["verdict"], "ATTENTION")
+        self.assertAlmostEqual(res["thermals"]["max_cpu_c"], 104.6, delta=0.05)
+        self.assertTrue(any("104.6" in a and "thermal" in a.lower() for a in res["anomalies"]))
+
     def test_inspect_tracking_evidence(self) -> None:
         res = mcp.tool_inspect_tracking_evidence({})
         self.assertTrue(res["pinned_recipe_id"].startswith("2026."))

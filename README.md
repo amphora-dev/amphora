@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache--2.0-F2784B?style=flat-square&labelColor=131518" alt="License: Apache-2.0" /></a>
-  <img src="https://img.shields.io/badge/Android-API%2030%2B-3DD9AC?style=flat-square&labelColor=131518" alt="Android API 30+" />
+  <img src="https://img.shields.io/badge/Android-API%2031%2B-3DD9AC?style=flat-square&labelColor=131518" alt="Android API 31+" />
   <img src="https://img.shields.io/badge/Wine-Proton%2011%20ARM64EC-7FA6FF?style=flat-square&labelColor=131518" alt="Wine: Proton 11 ARM64EC" />
   <img src="https://img.shields.io/badge/GPU-Mesa%20Turnip%2026.3.1-F5B841?style=flat-square&labelColor=131518" alt="GPU: Mesa Turnip 26.3.1" />
   <a href="https://github.com/amphora-dev/amphora-engine"><img src="https://img.shields.io/badge/Build-BuildStream%20CI-B797F2?style=flat-square&labelColor=131518" alt="Build: BuildStream" /></a>
@@ -18,11 +18,11 @@
 
 **Amphora** is an embeddable Apache-2.0 Android SDK (`:sdk` AAR, `1.1 MiB`) for running Windows x86/x64 games natively on Android Bionic — with **zero glibc containers, zero `proot`, zero X11/Wayland, and zero PulseAudio**. It stitches Valve's **Proton 11** (`aarch64` + `arm64ec`), **FEX-Emu**, **DXVK 3.1.1**, **vkd3d-proton**, and **Mesa Turnip 26.3.1** directly onto Android's `SurfaceControl` + UBWC, `AAudio`, `memfd` `winebus`, and a clean-room Android `fsync` engine.
 
-| Performance (`Heaven 4.0`, Y700) | Total Footprint (Excl. Games) | Sync (`Android fsync`) | Automated Verification (`2026.12-m3.18`) |
+| Performance (`Heaven 4.0`, Y700) | Total Footprint (Excl. Games) | Sync (`Android fsync`) | Automated Verification (`2026.12-m3.21`) |
 |---|---|---|---|
-| **`71.97 FPS`** warm / **`75.58 FPS`** cold peak<br/>`+54–62%` vs X11 · `+25–28%` vs Wayland | **`0.59 GiB`** on disk (**`6–12×`** smaller)<br/>`85.4 MiB` download (`3.49 MiB` APK + `81.9 MiB` `.tar.xz`) | **`296×`** faster `WaitForSingleObject(0)`<br/>**`+104.5%`** DX11 score (`wineserver` `42.8% → 0–3.8%`) | **41** Y700 smoke (`39/39` + `crash64/32`)<br/>**31/31** cloud Arm CI · **351** JVM/PBT tests |
+| **`71.97 FPS`** warm / **`75.58 FPS`** cold peak<br/>`+54–62%` vs X11 · `+25–28%` vs Wayland | **`0.59 GiB`** on disk (**`6–12×`** smaller)<br/>`85.8 MiB` download (`3.49 MiB` APK + `82.3 MiB` `.tar.xz`) | **`296×`** faster `WaitForSingleObject(0)`<br/>**`+104.5%`** DX11 score (`wineserver` `42.8% → 0–3.8%`) | **41** Y700 smoke · **9** devices / **5** OEMs<br/>**31/31** cloud Arm CI · **351+** JVM/PBT |
 
-> Verified on **Lenovo Legion Y700 (`HA262AAH`, Adreno 830, Android 16)**; other Adreno 7xx/8xx devices expected via Turnip (untested). Roadmap & full logs: [`docs/TRACKING.md`](docs/TRACKING.md) · [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
+> Verified across **9 physical devices & 5 OEMs** spanning **Adreno 730 / 735 / 740 / 750 / 830** on Android 12–16 (primary: **Lenovo Legion Y700 `HA262AAH`**, plus Samsung S25 Ultra / S24 / S23 / S23 Ultra / Tab S8 Ultra, Xiaomi 14 HyperOS arm64-only, Motorola razr+ 2024 foldable, and Google Pixel 6 + Mali GDI fix). Roadmap & full logs: [`docs/TRACKING.md`](docs/TRACKING.md) · [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
 
 ---
 
@@ -35,15 +35,15 @@
 ### Design Principles
 
 - **Prettier-style Single Recipe**: Every build pins one reproducible, CI-verified runtime bundle (`sdk/src/main/assets/amphora/recipe.json`) built via BuildStream. Every setting lives in `SettingsCatalog` with documented defaults and rationale across four override layers (`Recipe Default < User Global < Per-Game Fix < User Per-Game`).
-- **SteamOS Engineering Without Desktop Bloat**: Follows Proton's source and per-game caching patterns (FEX disk cache, per-game Mesa/DXVK/vkd3d shader caches, FEX `AppOverrides`) without dragging in `proot`, `pressure-vessel`, X11, or PulseAudio.
-- **Native Bionic & Zero Platform Collisions**: Wine runs directly on Android's Bionic libc (`API 30`, 16 KB page-aligned ELF). Build-time H6 checks and runtime `/proc/<pid>/maps` verification enforce zero `libandroid.so` / `libandroid_runtime.so` leakage inside Wine processes.
-- **Uncompromising Focus**: Adreno 7xx/8xx via Mesa Turnip only (no Qualcomm system Vulkan fallback); FEX-Emu only (no Box64 compatibility shims).
+- **SteamOS Engineering Without Desktop Bloat**: Follows Proton's source and per-game caching patterns (unified `FEX_DISKCACHEPATH`, Mesa-DB + DXVK/vkd3d shader caches, loaderless **Fossilize** cross-GPU pre-warming with the open [`amphora-cache`](https://github.com/amphora-dev/amphora-cache) cloud shader pool, and FEX `AppOverrides`) without dragging in `proot`, `pressure-vessel`, X11, or PulseAudio.
+- **Native Bionic & Zero Platform Collisions**: Wine runs directly on Android's Bionic libc (Android 12+ / `API 31+` SDK, 16 KB page-aligned ELF). Build-time H6 checks and runtime `/proc/<pid>/maps` verification enforce zero `libandroid.so` / `libandroid_runtime.so` leakage inside Wine processes.
+- **Uncompromising Focus**: Verified Adreno 730/735/740/750/830 via Mesa Turnip only (including KGSL `CP_REG_RMW` UBWC preservation on Adreno 740, no Qualcomm system Vulkan fallback); FEX-Emu only (no Box64 compatibility shims).
 
 ---
 
 ## Real-Device Verified Benchmarks
 
-All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.12-m3.18`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
+All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** — plus multi-OEM Firebase Test Lab physical devices across 5 vendors — using clean CI-published runtimes (`2026.11-m3.1` through `2026.12-m3.21`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
 
 ### 0. Same-Tablet 4-Stack Head-to-Head (`Unigine Heaven 4.0`, 720p DX11 High)
 
@@ -97,14 +97,15 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 ### 4. System Efficiency & Automated Verification
 
 - **Same-Tablet 4-App Footprint (Fresh Clean Install + 1 Isolated Prefix, Excl. User Games, Y700)**:
-  - **Amphora (`m3.18`)**: **`0.59 GiB` on disk** (`597 MiB` `/data/user/0/app.amphora` + `3.49 MiB` release APK; **`85.4 MiB`** total download, **`5 MiB`** per-game COW prefix, `:sdk` AAR `1.1 MiB`, down `-61.4%` download & `-43.2%` unpacked from `m3.14`).
+  - **Amphora (`2026.12-m3.21`)**: **`0.59 GiB` on disk** (`597 MiB` `/data/user/0/app.amphora` + `3.49 MiB` release APK; **`85.8 MiB`** total download including `82.3 MiB` `.tar.xz` runtime, **`5 MiB`** per-game COW prefix, `:sdk` AAR `1.1 MiB`, down `-61.2%` download & `-43.0%` unpacked from `m3.14`).
   - **WinNative `v0.8.0-beta`**: **`3.6 GiB`** (`6.1×` larger; `581 MiB` APK, `1,141 MiB` per-game prefix).
   - **GameNative `v1.4.2`**: **`4.1 GiB`** (`6.9×` larger; `548 MiB` APK, `343 MiB` per-game prefix).
   - **DroidDeck**: **`7.0 GiB`** (`11.9×` larger; `100 MiB` APK + SteamOS rootfs/Proton/SteamRT + `1,132 MiB` compatdata, excl. `2.7 GiB` Steam games).
-- **Lossless Size Engineering (`m3.18`)**: ARM64/ARM64EC 16 KB PE section alignment + `--strip-all` + `--gc-sections` + deterministic `.tar.xz` (pure-Java `org.tukaani:xz`) cut the full 1,799-file runtime from **212.1 → 81.9 MiB download (-61.4%)** and **1,010.0 → 573.2 MiB unpacked (-43.2%)**; `:sdk` dropped `material-icons-extended` (**-34 MB / -11,123 classes**) and `localeFilters` trimmed `resources.arsc` by **-81%**.
+- **Lossless Size Engineering (`m3.18`–`m3.21`)**: ARM64/ARM64EC 16 KB PE section alignment + `--strip-all` + `--gc-sections` + deterministic `.tar.xz` (pure-Java `org.tukaani:xz`) cut the full 1,801-file runtime (including Fossilize) from **212.1 → 82.3 MiB download (-61.2%)** and **1,010.0 → 575.7 MiB unpacked (-43.0%)**; `:sdk` dropped `material-icons-extended` (**-34 MB / -11,123 classes**) and `localeFilters` trimmed `resources.arsc` by **-81%**.
+- **Loaderless Cross-GPU Fossilize & Adreno 740 `CP_REG_RMW` Fix (`m3.20`–`m3.21`)**: Chaining `libVkLayer_fossilize.so` directly over Turnip HAL (no Khronos loader) + [`amphora-cache`](https://github.com/amphora-dev/amphora-cache) (Cloudflare Worker + R2 + `sync`/`download`/`off` switch & silent circuit breaker) pre-warms a Y700 (`A830`) `1.1 MiB` `.foz` on cold Galaxy S24 (`A750`, `1.0 s`) and Tab S8 Ultra (`A730`, `1.5 s`) with **`0 B` new shader compilation (100% cross-gen hit)**. Turnip's KGSL `CP_REG_RMW` patch atomically preserves `TP_UBWC_FLAG_HINT`, eliminating Galaxy S23 (`A740`, Android 15 / One UI 7) black-tile UBWC corruption at **41.9 FPS vs 27.8 FPS `noubwc` (+50.7%)** with zero env vars and zero Android 13 regressions.
 - **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; 4.3–6.7 MiB populated). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
 - **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC` (and 10-bit `RGBA_1010102_UBWC` on UE5), `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix & Kiro 7/7 Suite**: **41-test** on-device smoke suite (`tools/device/smoke.sh full`: **39/39** full matrix in 172s + `crash64/32` SEH probes), **31/31** cloud OCI Arm `device-smoke` CI (`m3.18` `.tar.xz`), **351** JVM unit and property-based tests (`:sdk` 314, `:app` 26, `:ui` 11), plus `.kiro/` Steering, Skills, Hooks, Specs, Custom Agents (`recipe-auditor`, `device-diagnostician`), and pure-Python MCP server (`tools/mcp/amphora_mcp.py`, 5/5 tests).
+- **Automated Test Matrix & Kiro 7/7 Suite**: **41-test** on-device smoke suite (`tools/device/smoke.sh full`: **39/39** full matrix in 172s + `crash64/32` SEH probes), **9 physical devices across 5 OEMs & 5 Snapdragon GPU generations** (`A730`/`A735`/`A740`/`A750`/`A830` + Pixel 6 / Mali GDI fix), **31/31** cloud OCI Arm `device-smoke` CI, **351+** JVM unit and property-based tests, plus `.kiro/` Steering, Skills, Hooks, Specs, Custom Agents (`recipe-auditor`, `device-diagnostician`), and pure-Python MCP server (`tools/mcp/amphora_mcp.py`, 5/5 tests).
 
 ---
 
@@ -115,7 +116,7 @@ An objective comparison of Amphora's design against established Android Windows 
 | Dimension | Amphora | Traditional Android Layers (Winlator / Mobox / GameNative / MiceWine) |
 |---|---|---|
 | **Form Factor** | **Embeddable Android SDK** (`:sdk` AAR) + thin Compose reference shell | Monolithic end-user launcher / container application |
-| **C Library & Sandbox** | **Native Android Bionic** (`API 30`, 16 KB aligned); zero `proot`/`chroot` | Embedded `glibc` rootfs, `proot`, `Termux`, or custom bionic-glibc shims |
+| **C Library & Sandbox** | **Native Android Bionic** (`API 31+` SDK, 16 KB aligned); zero `proot`/`chroot` | Embedded `glibc` rootfs, `proot`, `Termux`, or custom bionic-glibc shims |
 | **x86/x64 Translation** | **Wine-integrated FEX-Emu** (`libarm64ecfex` / `libwow64fex`, native ARM64EC DLLs) | Typically Box64 / Box86 (with some forks experimenting with FEX/WoW64) |
 | **Display & Swapchain** | **Zero-X11 per-`HWND` `SurfaceControl` + `AHardwareBuffer`** with QCOM UBWC HWC direct scanout | X11 (`Termux-X11` / `XServer`) + DRI3 / VirGL / Vortek bridges |
 | **Synchronization** | **Clean-room 640 KiB lock-free Android fsync** (seccomp-safe `futex_waitv` bypass) | `wineserver` IPC or `esync` (file-descriptor limited) |
@@ -129,8 +130,8 @@ An objective comparison of Amphora's design against established Android Windows 
 
 ### Requirements
 
-- **Build host**: JDK 17+, Android SDK (compileSdk 37, targetSdk 36, minSdk 30)
-- **Test device**: ARM64 Android 11+ (API 30+) device with **Adreno 7xx/8xx** GPU (primary reference device: Lenovo Legion Y700 `HA262AAH`, Adreno 830)
+- **Build host**: JDK 17+, Android SDK (compileSdk 37, targetSdk 36, minSdk 31)
+- **Test device**: ARM64 Android 12+ (API 31+) device with **Adreno 7xx/8xx** GPU (verified across Adreno 730 / 735 / 740 / 750 / 830 on 9 physical devices across 5 OEMs; primary reference device: Lenovo Legion Y700 `HA262AAH`, Adreno 830)
 
 ### Build, Format & Test
 
@@ -192,8 +193,9 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 
 ### Companion Repositories
 
-- [`amphora-dev/amphora-engine`](https://github.com/amphora-dev/amphora-engine) — Reproducible BuildStream recipes producing CI runtime releases (Wine, FEX, DXVK, vkd3d-proton, Mesa Turnip, GnuTLS, Noto CJK)
-- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental (`amphora/exp-11.0-20261123b`) with Bionic, `wineandroid.drv` (UBWC + `VK_KHR_present_wait{,2}`), `wineaaudio.drv`, `winegstreamer`/`winedmo`, Android fsync, and `winebus/bus_android.c` patches
+- [`amphora-dev/amphora-engine`](https://github.com/amphora-dev/amphora-engine) — Reproducible BuildStream recipes producing CI runtime releases (Wine, FEX, DXVK, vkd3d-proton, Mesa Turnip + `CP_REG_RMW` UBWC fix, Mesa WGL/Zink, Fossilize, GStreamer/FFmpeg, GnuTLS, Noto CJK)
+- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental (`amphora/exp-11.0-20261123b`) with Bionic, `wineandroid.drv` (UBWC, `VK_KHR_present_wait{,2}`, loaderless Fossilize layer chaining), `wineaaudio.drv`, `winegstreamer`/`winedmo`, Android fsync, and `winebus/bus_android.c` patches
+- [`amphora-dev/amphora-cache`](https://github.com/amphora-dev/amphora-cache) — Open Cloudflare Worker + R2 crowd-sourced Fossilize cloud shader pool with automated `fossilize-merge-db` deduplication
 - [`amphora-dev/buildstream-sdk`](https://github.com/amphora-dev/buildstream-sdk) — Host SDK, Android NDK r29, and `llvm-mingw` cross-toolchain
 - [`amphora-dev/content_manifest`](https://github.com/amphora-dev/content_manifest) — Pinned upstream component commits and checksums
 

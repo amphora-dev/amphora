@@ -10,7 +10,7 @@ description: End-to-end BuildStream runtime build, Wine incremental dev loop, H6
 BuildStream requires x86_64 Linux. On macOS, run inside the OrbStack amd64 VM `bst-amd64` (repo paths match macOS paths verbatim):
 
 ```bash
-cd /Users/sky/co/github/amphora-engine
+cd ../amphora-engine
 
 # Pull CI build cache once before local work (run from repo root)
 GH_TOKEN=$(gh auth token) orb -m bst-amd64 bash ci/cache/pull-ci.sh
@@ -24,10 +24,10 @@ orb -m bst-amd64 ./bst artifact checkout runtime.bst --directory out/runtime
 
 ## 2. Fast Incremental Wine Development Loop
 
-Edit Wine source in `/Users/sky/co/github/wine-arm64ec` (branch `amphora/exp-11.0-20261123b`). Do **not** use BuildStream workspaces for daily edits; use `dev/wine.sh` + `dev/push.sh`:
+Edit Wine source in `../wine-arm64ec` (branch `amphora/exp-11.0-20261123b`). Do **not** use BuildStream workspaces for daily edits; use `dev/wine.sh` + `dev/push.sh`:
 
 ```bash
-cd /Users/sky/co/github/amphora-engine
+cd ../amphora-engine
 
 # 1. Mark baseline mtime before editing
 orb -m bst-amd64 dev/wine.sh mark
@@ -59,7 +59,7 @@ Every BuildStream element pin is checked by CI (`.github/workflows/lint.yml`). U
 Run the exact CI lint suite locally before pushing `amphora-engine`:
 
 ```bash
-cd /Users/sky/co/github/amphora-engine
+cd ../amphora-engine
 mapfile -t scripts < <(find . -name '*.sh' -not -path './.git/*' -not -path './.bst/*' -not -path './out/*' | sort)
 scripts+=(./bst)
 shellcheck -S warning -f gcc "${scripts[@]}"
@@ -85,8 +85,8 @@ python3 ci/lint/check-pins.py
 1. Push Wine commits to `amphora-dev/proton-wine` (`amphora/exp-11.0-20261123b`) first.
 2. Update pins in `amphora-engine`, run the lint suite above, and push to `main`.
 3. Wait for `.github/workflows/build.yml` to finish and publish the GitHub Release containing `<name>.tar.xz`, `<name>.tar.xz.sha256`, and `runtime.env`.
-4. Read `runtime.env` from the Release and update `/Users/sky/co/github/amphora-steam/sdk/src/main/assets/amphora/recipe.json`:
-   - `id`: bump milestone tag (e.g., `2026.12-m3.18`)
+4. Read `runtime.env` from the Release and update `sdk/src/main/assets/amphora/recipe.json`:
+   - `id`: bump milestone tag (e.g., `2026.12-m3.21`)
    - `runtime.name`, `runtime.url`, `runtime.sha256`, `runtime.size` (`RUNTIME_SIZE`), `runtime.files`, `runtime.bytes`
    - `components`: update if any component (`wine`, `fex`, `dxvk`, `vkd3d`, `mesa`, `opengl`, `audio`, `media`) was added or removed (gating `SettingsCatalog.kt` availability)
-5. Build & install the updated debug APK on Y700, install the **clean CI runtime** via `RunActivity --es install 1`, run `tools/device/smoke.sh full` (all 39 checks), and record the verified Release ID, sha256, and evidence in `docs/TRACKING.md`.
+5. Build & install the updated debug APK on Y700, install the **clean CI runtime** via `RunActivity --es install 1`, run `tools/device/smoke.sh full` (39 core checks + 2 SEH crash probes = 41), and record the verified Release ID, sha256, and evidence in `docs/TRACKING.md`.

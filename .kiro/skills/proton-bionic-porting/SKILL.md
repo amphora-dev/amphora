@@ -5,7 +5,7 @@ description: Hard-won engineering playbook for porting Valve Proton Experimental
 
 # Proton 11 ARM64EC → Android Bionic Porting Playbook
 
-Target ABI: `aarch64-linux-android30` (NDK r29), 16 KB ELF `LOAD` alignment (`0x4000`), PE targets `aarch64` / `arm64ec` / `i386` via `llvm-mingw`. Base branch: `amphora-dev/proton-wine` (`amphora/exp-11.0-20261027b`, Valve `7b3ceaf8644b`).
+Target ABI: `aarch64-linux-android30` (NDK r29), 16 KB ELF `LOAD` alignment (`0x4000`), PE targets `aarch64` / `arm64ec` / `i386` via `llvm-mingw`. Base branch: `amphora-dev/proton-wine` (`amphora/exp-11.0-20261123b`, Valve Proton Experimental 11).
 
 ## 1. Android App Sandbox Seccomp `SIGSYS` Traps
 

@@ -8,7 +8,8 @@ fileMatchPattern: "tools/**"
 
 ## Reference Hardware & Test Assets
 
-- **Supported device**: Lenovo Legion Y700 (`ANDROID_SERIAL=HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16 / API 36).
+- **Primary reference device**: Lenovo Legion Y700 (`ANDROID_SERIAL=HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16 / API 36).
+- **Multi-OEM physical device fleet** (`minSdk = 31` / Android 12+): 9 physical devices across 5 OEMs & 5 Snapdragon GPU generations (`Adreno 730 / 735 / 740 / 750 / 830`) verified via Firebase Test Lab (`Samsung S25 Ultra / S24 / S23 / S23 Ultra / Tab S8 Ultra`, `Xiaomi 14` HyperOS arm64-only, `Motorola razr+ 2024` foldable, `Google Pixel 6` + Mali GDI fix).
 - **On-device test fixtures**: `/sdcard/Download/amphora-test/`:
   - `x86/`: `hello64.exe`, `hello32.exe` (FEX CPUID, SSE, 4-thread atomic add, VEH, GDI MessageBox)
   - `vk/`: `vktest-arm64.exe`, `vktest64.exe`, `vktest32.exe` (offscreen triangle + pixel readback; `--window` for swapchain)
@@ -49,7 +50,7 @@ fileMatchPattern: "tools/**"
 # Quick gate (~20s): hello64/32, vk-arm64/x64/x86, aio64-dx11, aio32-dx9
 tools/device/smoke.sh
 
-# Full 41-test regression gate (recipe 2026.12-m3.18): 39 core tests (all AIO 64/32 backends vk, gl, dx7-dx12,
+# Full 41-test regression gate (recipe 2026.12-m3.21): 39 core tests (all AIO 64/32 backends vk, gl, dx7-dx12,
 # presentwait64/32, audio64/32, media64/32, tls64/32, dns64/32, input64/32, font, cow --expect-replace,
 # maps H6 zero libandroid.so, winver, fsyncstress, p0test) + 2 SEH crash probes (crash64/32).
 # Cloud Arm CI (`.github/workflows/device-smoke.yml`) runs 31/31 automated tests on Mesa Lavapipe.
