@@ -131,11 +131,11 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
-| 着色器缓存上限 | 256 MB / 512 MB / 1 GB / 2 GB | 1 GB（每游戏） | 每个游戏单独目录，互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧 | 全 / 游 | `MESA_SHADER_CACHE_DIR`、`MESA_SHADER_CACHE_MAX_SIZE`、`DXVK_SHADER_CACHE_PATH`、`VKD3D_SHADER_CACHE_PATH` |
-| FEX 代码缓存 | 开 / 关 | 开 | Proton 在 aarch64 上默认开（`FEX_DISKCACHE=1`）；第二次启动少翻译、少卡顿。代价每游戏约 100 MB | 全 / 游 | `FEX_DISKCACHE` |
+| 着色器缓存上限 | 256 MB / 512 MB / 1 GB / 2 GB | 1 GB（每游戏） | 每个游戏单独目录，互不挤占；引擎默认启用 `MESA_DISK_CACHE_DATABASE=1`（50 分片有界数据库，支持上限淘汰）并挂载 `fossilize/{record,pool}` 录制与驱动升级/跨机离线重放；Steam 允许每游戏约 5 GB，手机存储更紧 | 全 / 游 | `MESA_SHADER_CACHE_DIR`、`MESA_DISK_CACHE_DATABASE=1`、`MESA_SHADER_CACHE_MAX_SIZE`、`DXVK_SHADER_CACHE_PATH`、`VKD3D_SHADER_CACHE_PATH`、`FOSSILIZE_DUMP_PATH` |
+| FEX 代码缓存 | 开 / 关 | 开 | Proton 在 aarch64 上默认开（`FEX_DISKCACHE=1`）；第二次启动少翻译、少卡顿。`m3.20` 起经 `FEX_DISKCACHEPATH` 归口至每游戏 `cache/amphora/games/<id>/fex-emu/`（清缓存可回收，自动迁移旧 `userdata` 缓存）；不做跨机云端 FEX 二进制共享（强绑定 SoC、50–321 MB/游戏） | 全 / 游 | `FEX_DISKCACHE`、`FEX_DISKCACHEPATH` |
 | 盘符映射（高级） | 自动 / 手动 | 自动：游戏所在目录一个盘符，下载目录、设备存储、SD 卡依次往后（旧仓库是 D: 下载、F: 设备存储、G: 起 SD 卡） | 游戏和存档放哪由用户决定，不复制进前缀 | 游 | 前缀 `dosdevices/` |
 | 前缀信息 | 只读：大小、模板版本、实体文件数 | — | 薄前缀（12 §3.3）应在十几 MiB；变大说明游戏装了东西 | 游 | — |
-| 操作 | 清缓存 / 重建前缀（保留存档）/ 删除游戏数据 | — | 重建前缀不动 `userdata/` | 游 | — |
+| 操作 | 清缓存 / 重建前缀（保留存档）/ 删除游戏数据 | — | 清缓存一并回收 Mesa-DB、DXVK/vkd3d、Fossilize 与 FEX 代码缓存；重建前缀不动 `userdata/` | 游 | — |
 
 ### 3.8 调试（开发者）
 
