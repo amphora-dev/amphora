@@ -186,12 +186,22 @@ class ShaderCacheSyncTest {
     }
 
     @Test
-    fun `uploadDelta submits new recordings once and skips duplicates or invalid files`() {
+    fun `uploadDelta solves PoW challenge, submits new recordings once, and skips duplicates or invalid files`() {
         val received = ArrayList<ByteArray>()
+        val receivedPow = ArrayList<Pair<String?, String?>>()
+        val testChallenge = "9999999999999.10.abcd1234abcd1234.salt.sig"
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/foz/challenge") { ex ->
+            val resp = """{"challenge":"$testChallenge","difficulty":10,"expiresAt":9999999999999}""".toByteArray()
+            ex.sendResponseHeaders(200, resp.size.toLong())
+            ex.responseBody.use { it.write(resp) }
+        }
         server.createContext("/v1/foz/dxvk3-vkd3d3/") { ex ->
             val body = ex.requestBody.readBytes()
+            val ch = ex.requestHeaders.getFirst("X-Amphora-Challenge")
+            val nonce = ex.requestHeaders.getFirst("X-Amphora-Nonce")
             received += body
+            receivedPow += (ch to nonce)
             val resp = """{"status":"accepted"}""".toByteArray()
             ex.sendResponseHeaders(202, resp.size.toLong())
             ex.responseBody.use { it.write(resp) }
@@ -212,12 +222,18 @@ class ShaderCacheSyncTest {
             assertEquals(0, blocked.uploaded)
             assertEquals(0, received.size)
 
-            // Mode "sync" uploads validFoz and skips corrupt.foz
+            // Mode "sync" solves PoW, uploads validFoz, and skips corrupt.foz
             val first = ShaderCacheSync.uploadDelta(baseUrl, "sync", rt, game, cacheDir, requireUnmetered = false)
             assertEquals(1, first.uploaded)
             assertEquals(1, first.skipped)
             assertEquals(1, received.size)
             assertArrayEquals(validFoz, received[0])
+            assertEquals(testChallenge, receivedPow[0].first)
+            val nonce = requireNotNull(receivedPow[0].second)
+            val proof =
+                MessageDigest.getInstance("SHA-256")
+                    .digest("$testChallenge:${sha256(validFoz)}:$nonce".toByteArray())
+            assertTrue(ShaderCacheSync.countLeadingZeroBits(proof) >= 10)
 
             // Second run skips already-uploaded hash
             val second = ShaderCacheSync.uploadDelta(baseUrl, "sync", rt, game, cacheDir, requireUnmetered = false)

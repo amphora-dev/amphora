@@ -34,8 +34,10 @@ internal object ShaderCacheSync {
     private const val CIRCUIT_FILE = "shader_cloud_circuit.txt"
 
     private const val MIN_FOZ_BYTES = 64L
-    private const val MAX_UPLOAD_BYTES = 20L * 1024L * 1024L
+    private const val MAX_UPLOAD_BYTES = 15L * 1024L * 1024L
     private const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
+    private const val MAX_SOLVABLE_POW_BITS = 24
+    private const val MAX_POW_SOLVE_MS = 15_000L
     private const val HIT_CHECK_TTL_MS = 6L * 60L * 60L * 1000L // 6 hours
     private const val MISS_CHECK_TTL_MS = 10L * 60L * 1000L // 10 minutes
     private const val DISABLED_503_BACKOFF_MS = 6L * 60L * 60L * 1000L // 6 hours on explicit 503 shutdown
@@ -77,6 +79,9 @@ internal object ShaderCacheSync {
         val updatedAt: String = "",
         val exeName: String? = null,
     )
+
+    @Serializable
+    internal data class PowChallenge(val challenge: String, val difficulty: Int, val expiresAt: Long = 0L)
 
     data class SyncOutcome(
         val status: String,
@@ -319,17 +324,59 @@ internal object ShaderCacheSync {
                 continue
             }
 
+            // Acquire server-signed PoW challenge and solve in background before uploading.
+            val challengeUrl = "$cleanBase/v1/foz/challenge"
+            val (chCode, chBody) =
+                runCatching { httpGetText(challengeUrl, META_READ_TIMEOUT_MS) }.getOrElse { e ->
+                    tripCircuit(circuitFile, nowMs, explicitShutdown = false)
+                    AmphoraLog.w("shader-cache-upload: challenge fetch failed (${e.message})")
+                    -1 to null
+                }
+            if (chCode == 503) {
+                tripCircuit(circuitFile, nowMs, explicitShutdown = true)
+                skipped++
+                break
+            }
+            if (chCode < 0 || chCode >= 500) {
+                tripCircuit(circuitFile, nowMs, explicitShutdown = false)
+                skipped++
+                break
+            }
+            val powHeaders = LinkedHashMap<String, String>()
+            if (chCode == 200 && !chBody.isNullOrBlank()) {
+                val challenge =
+                    runCatching { AmphoraJson.decodeFromString(PowChallenge.serializer(), chBody) }.getOrNull()
+                if (challenge == null || challenge.difficulty !in 1..MAX_SOLVABLE_POW_BITS) {
+                    AmphoraLog.w("shader-cache-upload: skipping upload (pow difficulty=${challenge?.difficulty})")
+                    skipped++
+                    continue
+                }
+                val powStart = System.currentTimeMillis()
+                val nonce = solvePow(challenge.challenge, sha, challenge.difficulty, MAX_POW_SOLVE_MS)
+                if (nonce == null) {
+                    AmphoraLog.w("shader-cache-upload: PoW timed out (bits=${challenge.difficulty})")
+                    skipped++
+                    continue
+                }
+                AmphoraLog.i(
+                    "shader-cache-upload: solved PoW bits=${challenge.difficulty} in ${System.currentTimeMillis() - powStart}ms",
+                )
+                powHeaders["X-Amphora-Challenge"] = challenge.challenge
+                powHeaders["X-Amphora-Nonce"] = nonce
+            }
+
             val code =
                 runCatching {
                     httpPostFile(
                         url = submitUrl,
                         file = file,
                         headers =
-                        mapOf(
-                            "X-Amphora-Exe" to File(game.exePath).name,
-                            "X-Amphora-Runtime" to runtime.manifest.name,
-                            "X-Amphora-Gpu" to Build.MODEL,
-                        ),
+                        powHeaders +
+                            mapOf(
+                                "X-Amphora-Exe" to File(game.exePath).name,
+                                "X-Amphora-Runtime" to runtime.manifest.name,
+                                "X-Amphora-Gpu" to Build.MODEL,
+                            ),
                     )
                 }.getOrElse { e ->
                     AmphoraLog.w("shader-cache-sync: upload failed (${e.message})")
@@ -377,6 +424,45 @@ internal object ShaderCacheSync {
             skipped = skipped,
             durationMs = ms,
         )
+    }
+
+    internal fun solvePow(
+        challenge: String,
+        payloadSha256: String,
+        difficulty: Int,
+        timeoutMs: Long = MAX_POW_SOLVE_MS,
+    ): String? {
+        if (difficulty !in 1..MAX_SOLVABLE_POW_BITS) return null
+        val prefix = "$challenge:$payloadSha256:".toByteArray(Charsets.UTF_8)
+        val md = MessageDigest.getInstance("SHA-256")
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var counter = 0L
+        while (true) {
+            if ((counter and 0x3FFFL) == 0L && counter > 0L && System.currentTimeMillis() > deadline) {
+                return null
+            }
+            val nonce = counter.toString(36)
+            md.reset()
+            md.update(prefix)
+            md.update(nonce.toByteArray(Charsets.US_ASCII))
+            val digest = md.digest()
+            if (countLeadingZeroBits(digest) >= difficulty) return nonce
+            counter++
+        }
+    }
+
+    internal fun countLeadingZeroBits(digest: ByteArray): Int {
+        var bits = 0
+        for (b in digest) {
+            val v = b.toInt() and 0xFF
+            if (v == 0) {
+                bits += 8
+            } else {
+                bits += Integer.numberOfLeadingZeros(v) - 24
+                break
+            }
+        }
+        return bits
     }
 
     private fun majorVersion(version: String): String? = MAJOR_VERSION_REGEX.find(version)?.groupValues?.get(1)
