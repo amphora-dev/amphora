@@ -31,6 +31,7 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -127,19 +128,43 @@ class SessionPlannerTest {
         assertTrue(plan.config.env.take(6).all { it.origin == ConfigEntry.ENGINE })
         assertEquals("the spec carries exactly the effective environment", plan.config.envMap(), env)
         assertNull("no FEX in this runtime", env["FEX_APP_CONFIG_LOCATION"])
+        assertNull("no FEX in this runtime", env["FEX_DISKCACHEPATH"])
     }
 
     @Test
-    fun `a runtime with FEX points FEX at its defaults through drive Z`() = runTest {
+    fun `a runtime with FEX points FEX at its defaults and per-game DiskCache through drive Z`() = runTest {
         val lib = paths.runtime(RUNTIME)
         val withFex = InstalledRuntime(manifest().copy(fex = FexInfo("FEX-2610", "1c4f04b")), lib)
-        settings.setGame(game(), SettingsCatalog.ENV, "FEX_APP_CONFIG_LOCATION=/sdcard/fex/")
+        settings.setGame(
+            game(),
+            SettingsCatalog.ENV,
+            "FEX_APP_CONFIG_LOCATION=/sdcard/fex/\nFEX_DISKCACHEPATH=/sdcard/cache/",
+        )
 
-        val plan = planner(recipe(Component.Wine, Component.Fex)).plan(LaunchTarget.Play(game()), withFex, NOW)
+        val fexPlanner = planner(recipe(Component.Wine, Component.Fex))
+        val plan = fexPlanner.plan(LaunchTarget.Play(game()), withFex, NOW)
 
-        val want = "Z:" + File(lib, "share/fex-emu").path.replace('/', '\\') + "\\"
-        assertEquals(want, plan.spec.env["FEX_APP_CONFIG_LOCATION"])
-        assertEquals(listOf("FEX_APP_CONFIG_LOCATION"), plan.config.rejectedEnv.map { it.name })
+        val wantCfg = "Z:" + File(lib, "share/fex-emu").path.replace('/', '\\') + "\\"
+        val wantCache = "Z:" + File(paths.gameCache("g1"), "fex-emu").path.replace('/', '\\') + "\\"
+        assertEquals(wantCfg, plan.spec.env["FEX_APP_CONFIG_LOCATION"])
+        assertEquals(wantCache, plan.spec.env["FEX_DISKCACHEPATH"])
+        assertEquals(
+            listOf("FEX_APP_CONFIG_LOCATION", "FEX_DISKCACHEPATH"),
+            plan.config.rejectedEnv.map { it.name },
+        )
+
+        val legacyFex = File(paths.userdata("p1"), "steamuser/AppData/Local/fex-emu/DiskCache/abcd1234/RWCacheDB.foz")
+        legacyFex.parentFile!!.mkdirs()
+        legacyFex.writeText("cached")
+        val legacyMesa = File(plan.cacheDir, "mesa_shader_cache/ab/entry")
+        legacyMesa.parentFile!!.mkdirs()
+        legacyMesa.writeText("old")
+
+        fexPlanner.prepareCacheDir(plan, "p1")
+
+        assertTrue(File(plan.cacheDir, "fex-emu/abcd1234/RWCacheDB.foz").isFile)
+        assertFalse(File(paths.userdata("p1"), "steamuser/AppData/Local/fex-emu").exists())
+        assertFalse(File(plan.cacheDir, "mesa_shader_cache").exists())
     }
 
     @Test
@@ -256,22 +281,30 @@ class SessionPlannerTest {
         assertEquals(expectedCache, plan.cacheDir)
         assertEquals(File(runtime.dir, "lib/libvulkan_freedreno.so").path, env["WINE_ANDROID_VULKAN_HAL"])
         assertEquals(expectedCache.path, env["MESA_SHADER_CACHE_DIR"])
+        assertEquals("1", env["MESA_DISK_CACHE_DATABASE"])
         assertEquals(expectedDosCache, env["VKD3D_SHADER_CACHE_PATH"])
         assertEquals(expectedDosCache, env["DXVK_SHADER_CACHE_PATH"])
         assertEquals("d3d11=n;dxgi=n;d3d12=n", env["WINEDLLOVERRIDES"])
         assertTrue(
             plan.config.env.filter {
-                it.name in setOf("MESA_SHADER_CACHE_DIR", "VKD3D_SHADER_CACHE_PATH", "DXVK_SHADER_CACHE_PATH")
+                it.name in setOf(
+                    "MESA_SHADER_CACHE_DIR",
+                    "MESA_DISK_CACHE_DATABASE",
+                    "VKD3D_SHADER_CACHE_PATH",
+                    "DXVK_SHADER_CACHE_PATH",
+                )
             }.all { it.origin == ConfigEntry.ENGINE },
         )
 
         val gamePlan = planner().plan(LaunchTarget.Play(game()), graphics, NOW)
         assertEquals(paths.gameCache("g1"), gamePlan.cacheDir)
         assertEquals(paths.gameCache("g1").path, gamePlan.spec.env["MESA_SHADER_CACHE_DIR"])
+        assertEquals("1", gamePlan.spec.env["MESA_DISK_CACHE_DATABASE"])
 
         val plain = planner().plan(LaunchTarget.Tool(BuiltinTool.Notepad), runtime, NOW).spec.env
         assertNull(plain["WINE_ANDROID_VULKAN_HAL"])
         assertNull(plain["MESA_SHADER_CACHE_DIR"])
+        assertNull(plain["MESA_DISK_CACHE_DATABASE"])
         assertNull(plain["VKD3D_SHADER_CACHE_PATH"])
         assertNull(plain["DXVK_SHADER_CACHE_PATH"])
         assertNull(plain["WINEDLLOVERRIDES"])

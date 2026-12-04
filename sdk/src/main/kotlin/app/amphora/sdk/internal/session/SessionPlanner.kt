@@ -54,7 +54,7 @@ internal class SessionPlanner(
         val config =
             EffectiveConfig.build(
                 resolved,
-                engineEnv(paths, runtime, prefixDir, cacheDir),
+                engineEnv(paths, runtime, prefixDir, cacheDir, recordShaders = game != null),
                 game?.detectedAppId,
                 engineDllOverrides(runtime),
             )
@@ -129,6 +129,32 @@ internal class SessionPlanner(
         val file = File(plan.spec.prefixDir, DXVK_CONFIG_FILE)
         if (file.isFile) {
             file.delete()
+        }
+    }
+
+    /**
+     * Prepares the per-game cache layout: creates `fex-emu/` (migrating any legacy DiskCache out
+     * of `userdata/<prefix>/steamuser/AppData/Local/fex-emu`) and removes legacy multi-file
+     * `mesa_shader_cache/` now replaced by `mesa_shader_cache_db/`.
+     */
+    fun prepareCacheDir(plan: Plan, prefixId: String) {
+        plan.cacheDir.mkdirs()
+        val fexCacheDir = File(plan.cacheDir, "fex-emu").apply { mkdirs() }
+        val legacyFexRoot = File(paths.userdata(prefixId), "steamuser/AppData/Local/fex-emu")
+        val legacyDiskCache = File(legacyFexRoot, "DiskCache")
+        if (legacyDiskCache.isDirectory) {
+            legacyDiskCache.listFiles().orEmpty().forEach { child ->
+                val target = File(fexCacheDir, child.name)
+                if (!target.exists()) child.renameTo(target)
+            }
+            legacyFexRoot.deleteRecursively()
+        }
+        val legacyMesaDir = File(plan.cacheDir, "mesa_shader_cache")
+        if (legacyMesaDir.isDirectory) {
+            legacyMesaDir.deleteRecursively()
+        }
+        if (plan.spec.gameId != null) {
+            FossilizeReplayer.ensureDirs(plan.cacheDir)
         }
     }
 

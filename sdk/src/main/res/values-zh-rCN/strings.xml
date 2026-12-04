@@ -100,6 +100,7 @@
     <string name="amphora_launch_step_planning">准备启动</string>
     <string name="amphora_launch_step_template">初始化 Windows 环境</string>
     <string name="amphora_launch_step_prefix">建立前缀</string>
+    <string name="amphora_launch_step_shaders">预热着色器</string>
     <string name="amphora_launch_step_starting">启动会话</string>
 
     <string name="amphora_tool_console_title">命令提示符</string>

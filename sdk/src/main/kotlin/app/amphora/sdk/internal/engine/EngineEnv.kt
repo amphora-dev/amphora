@@ -3,6 +3,7 @@ package app.amphora.sdk.internal.engine
 import app.amphora.sdk.engine.FexInfo
 import app.amphora.sdk.engine.InstalledRuntime
 import app.amphora.sdk.internal.AmphoraPaths
+import app.amphora.sdk.internal.session.FossilizeReplayer
 import app.amphora.sdk.internal.session.SessionNetwork
 import java.io.File
 
@@ -16,6 +17,7 @@ internal fun engineEnv(
     runtime: InstalledRuntime,
     prefixDir: File,
     cacheDir: File? = null,
+    recordShaders: Boolean = false,
 ): Map<String, String> = linkedMapOf<String, String>(
     "WINEPREFIX" to prefixDir.path,
     "LD_LIBRARY_PATH" to runtime.libraryPath.joinToString(":") { it.path },
@@ -41,7 +43,23 @@ internal fun engineEnv(
             // Force Zink over Vulkan rather than allowing a silent fallback to softpipe.
             put("GALLIUM_DRIVER", "zink")
         }
-        if (cacheDir != null) put("MESA_SHADER_CACHE_DIR", cacheDir.path)
+        if (cacheDir != null) {
+            put("MESA_SHADER_CACHE_DIR", cacheDir.path)
+            // Mesa-DB packs compiled shaders into bounded DB parts while honoring
+            // MESA_SHADER_CACHE_MAX_SIZE (unlike MESA_DISK_CACHE_SINGLE_FILE, which does not evict).
+            put("MESA_DISK_CACHE_DATABASE", "1")
+            runtime.manifest.fossilize?.takeIf { recordShaders }?.let { foz ->
+                val layerFile = File(runtime.dir, foz.layer)
+                if (layerFile.isFile) {
+                    put("WINE_ANDROID_VULKAN_LAYER", layerFile.path)
+                    put("FOSSILIZE_DUMP_PATH", FossilizeReplayer.recordPrefix(cacheDir).path)
+                    val readOnly = FossilizeReplayer.readOnlyPoolPaths(cacheDir)
+                    if (readOnly.isNotEmpty()) {
+                        put("FOSSILIZE_DUMP_PATH_READ_ONLY", readOnly.joinToString(":"))
+                    }
+                }
+            }
+        }
     }
     if (cacheDir != null) {
         val dosCache = dosPath(cacheDir)
@@ -53,6 +71,11 @@ internal fun engineEnv(
         // the file from inside Windows, where a bare unix path would resolve against the
         // current drive (D: for a game), so it gets the Z: form.
         put("FEX_APP_CONFIG_LOCATION", dosPath(File(runtime.dir, FexInfo.CONFIG_DIR)) + "\\")
+        if (cacheDir != null) {
+            // Keep FEX's DiskCache in the per-game cache dir rather than userdata/AppData/Local
+            // so clearing cache reclaims it cleanly; FEX requires a trailing backslash.
+            put("FEX_DISKCACHEPATH", dosPath(File(cacheDir, "fex-emu")) + "\\")
+        }
     }
     runtime.manifest.media?.let { media ->
         put("GST_PLUGIN_SYSTEM_PATH_1_0", File(runtime.dir, media.pluginDir).path)

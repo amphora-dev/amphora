@@ -170,6 +170,8 @@ internal class RuntimeInstaller(private val runtimes: File) {
                     manifest.mesa?.vulkanDriver,
                     manifest.mesa?.wgl?.dir,
                     manifest.media?.pluginDir,
+                    manifest.fossilize?.layer,
+                    manifest.fossilize?.replayer,
                 )
         for (path in paths) {
             try {

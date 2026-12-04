@@ -24,6 +24,8 @@ public data class RuntimeManifest(
     val mesa: MesaInfo? = null,
     /** Media decoding (GStreamer + FFmpeg); null in runtimes without it. */
     val media: MediaInfo? = null,
+    /** Valve Fossilize Vulkan pipeline recorder and offline replayer; null when absent. */
+    val fossilize: FossilizeInfo? = null,
     /** Paths relative to the runtime root. */
     val loader: String,
     val server: String,
@@ -106,4 +108,17 @@ public data class MediaInfo(
     val ffmpegVersion: String,
     /** GStreamer 1.0 plugin directory, relative to the runtime root. */
     val pluginDir: String = "lib/gstreamer-1.0",
+)
+
+/**
+ * Valve Fossilize pipeline recorder ([layer], chained inside `wineandroid.drv`)
+ * and offline pre-warmer ([replayer], run via `/system/bin/linker64` against Turnip).
+ */
+@Serializable
+public data class FossilizeInfo(
+    val commit: String,
+    /** Relative to the runtime root. */
+    val layer: String = "lib/libVkLayer_fossilize.so",
+    /** Relative to the runtime root. */
+    val replayer: String = "bin/fossilize-replay",
 )

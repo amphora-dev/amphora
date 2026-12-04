@@ -219,7 +219,12 @@ internal object SettingsGenerators {
         "WINE_COW_STORE",
         "WINE_ANDROID_VULKAN_HAL",
         "FEX_APP_CONFIG_LOCATION",
+        "FEX_DISKCACHEPATH",
         "MESA_SHADER_CACHE_DIR",
+        "MESA_DISK_CACHE_DATABASE",
+        "WINE_ANDROID_VULKAN_LAYER",
+        "FOSSILIZE_DUMP_PATH",
+        "FOSSILIZE_DUMP_PATH_READ_ONLY",
         "GST_PLUGIN_SYSTEM_PATH_1_0",
         "WINE_GST_REGISTRY_DIR",
     )

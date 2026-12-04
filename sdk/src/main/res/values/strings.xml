@@ -105,6 +105,7 @@
     <string name="amphora_launch_step_planning">Preparing launch</string>
     <string name="amphora_launch_step_template">Initializing Windows environment</string>
     <string name="amphora_launch_step_prefix">Creating prefix</string>
+    <string name="amphora_launch_step_shaders">Preparing shaders</string>
     <string name="amphora_launch_step_starting">Starting session</string>
 
     <string name="amphora_tool_console_title">Command Prompt</string>

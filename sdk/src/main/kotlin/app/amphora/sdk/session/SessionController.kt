@@ -11,6 +11,7 @@ import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.AmphoraPaths
 import app.amphora.sdk.internal.container.PrepareStep
 import app.amphora.sdk.internal.sdkString
+import app.amphora.sdk.internal.session.FossilizeReplayer
 import app.amphora.sdk.internal.session.Plan
 import app.amphora.sdk.internal.session.SessionActivity
 import app.amphora.sdk.internal.session.SessionLock
@@ -303,7 +304,15 @@ public class SessionController internal constructor(
             paths.home.mkdirs()
             paths.tmp.mkdirs()
             paths.sessions.mkdirs()
-            plan.cacheDir.mkdirs()
+            planner.prepareCacheDir(plan, game?.prefixId ?: Game.DEFAULT_PREFIX)
+            if (game != null) {
+                FossilizeReplayer.prepareIfNeeded(
+                    runtime = installed,
+                    cacheDir = plan.cacheDir,
+                    sessionEnv = spec.env,
+                    onStart = { step(LaunchStep.Shaders) },
+                )
+            }
             SessionNetwork.writeSnapshot(context, SessionNetwork.resolvFile(File(spec.prefixDir)))
             planner.cleanStaleDxvkConfig(plan)
             val log = SessionLog(File(spec.logFile))
