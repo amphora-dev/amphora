@@ -55,8 +55,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -81,6 +84,7 @@ import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
 import app.amphora.shell.ScreenLayout
 import app.amphora.shell.TextPromptDialog
+import app.amphora.shell.launchAnchor
 import app.amphora.shell.rememberCopier
 import app.amphora.shell.rememberLaunchGate
 import app.amphora.shell.rememberNow
@@ -468,7 +472,7 @@ private fun Hero(
                             ready,
                             overrideCount,
                             wide = true,
-                            gate::request,
+                            { target, origin -> gate.request(target, origin) },
                             model,
                             onOpenSettings,
                             onOpenLog,
@@ -493,7 +497,7 @@ private fun Hero(
                     ready,
                     overrideCount,
                     wide = false,
-                    gate::request,
+                    { target, origin -> gate.request(target, origin) },
                     model,
                     onOpenSettings,
                     onOpenLog,
@@ -522,13 +526,15 @@ private fun Actions(
     ready: Boolean,
     overrideCount: Int,
     wide: Boolean,
-    launch: (LaunchTarget) -> Unit,
+    launch: (LaunchTarget, Rect?) -> Unit,
     model: GameViewModel,
     onOpenSettings: () -> Unit,
     onOpenLog: (String) -> Unit,
 ) {
     val colors = Amphora.colors
     val live = (session as? SessionState.Live)?.session
+    var playBounds by remember { mutableStateOf<Rect?>(null) }
+    val anchors = LocalAppGraph.current.launcher.anchors
     val settingsLabel =
         if (overrideCount > 0) {
             pluralStringResource(R.plurals.game_btn_settings_count, overrideCount, overrideCount)
@@ -573,7 +579,8 @@ private fun Actions(
         ) {
             AmphoraButton(
                 stringResource(R.string.game_btn_play),
-                { launch(LaunchTarget.Play(game)) },
+                { launch(LaunchTarget.Play(game), playBounds) },
+                modifier = Modifier.launchAnchor(anchors, LaunchTarget.Play(game)) { playBounds = it },
                 kind = ButtonKind.Primary,
                 size = ButtonSize.Large,
                 icon = Icons.Outlined.PlayArrow,
@@ -591,8 +598,8 @@ private fun Actions(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AmphoraButton(
                 stringResource(R.string.game_btn_play),
-                { launch(LaunchTarget.Play(game)) },
-                modifier = Modifier.fillMaxWidth(),
+                { launch(LaunchTarget.Play(game), playBounds) },
+                modifier = Modifier.fillMaxWidth().launchAnchor(anchors, LaunchTarget.Play(game)) { playBounds = it },
                 kind = ButtonKind.Primary,
                 size = ButtonSize.Large,
                 icon = Icons.Outlined.PlayArrow,

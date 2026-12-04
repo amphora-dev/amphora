@@ -62,10 +62,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -93,6 +96,7 @@ import app.amphora.sdk.settings.SettingsCatalog
 import app.amphora.shell.LaunchGate
 import app.amphora.shell.Screen
 import app.amphora.shell.gridItems
+import app.amphora.shell.launchAnchor
 import app.amphora.shell.rememberLaunchGate
 import app.amphora.shell.rememberNow
 import app.amphora.system.StorageAccess
@@ -301,7 +305,7 @@ fun LibraryScreen(onOpenGame: (String) -> Unit, onAddGame: () -> Unit, onOpenLog
                             canLaunch = ui.canLaunch,
                             wide = layout.wide,
                             onOpen = { onOpenGame(spotlight.id) },
-                            onPlay = { gate.request(LaunchTarget.Play(spotlight)) },
+                            onPlay = { origin -> gate.request(LaunchTarget.Play(spotlight), origin) },
                             onResume = model::resume,
                         )
                     }
@@ -609,12 +613,13 @@ private fun HeroGameCard(
     canLaunch: Boolean,
     wide: Boolean,
     onOpen: () -> Unit,
-    onPlay: () -> Unit,
+    onPlay: (Rect?) -> Unit,
     onResume: () -> Unit,
 ) {
     val colors = Amphora.colors
     val now by rememberNow(periodMillis = 60_000)
     val shape = MaterialTheme.shapes.large
+    var playBounds by remember { mutableStateOf<Rect?>(null) }
     val openLabel = stringResource(R.string.library_open_game, game.title)
     val meta = buildList {
         game.lastPlayedAt?.let { add(formatAgo(it, now)) }
@@ -707,7 +712,11 @@ private fun HeroGameCard(
                     } else {
                         AmphoraButton(
                             stringResource(R.string.game_btn_play),
-                            onClick = onPlay,
+                            onClick = { onPlay(playBounds) },
+                            modifier =
+                            Modifier.launchAnchor(LocalAppGraph.current.launcher.anchors, LaunchTarget.Play(game)) {
+                                playBounds = it
+                            },
                             kind = ButtonKind.Primary,
                             size = if (wide) ButtonSize.Large else ButtonSize.Compact,
                             icon = Icons.Outlined.PlayArrow,
@@ -1062,10 +1071,15 @@ private fun GameCard(game: Game, running: Boolean, onOpen: () -> Unit) {
 @Composable
 private fun ToolTile(tool: BuiltinTool, enabled: Boolean, gate: LaunchGate) {
     val colors = Amphora.colors
+    var tileBounds by remember { mutableStateOf<Rect?>(null) }
     Panel(
-        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.5f),
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .launchAnchor(LocalAppGraph.current.launcher.anchors, LaunchTarget.Tool(tool)) { tileBounds = it }
+            .alpha(if (enabled) 1f else 0.5f),
         contentPadding = PaddingValues(14.dp),
-        onClick = if (enabled) ({ gate.request(LaunchTarget.Tool(tool)) }) else null,
+        onClick = if (enabled) ({ gate.request(LaunchTarget.Tool(tool), tileBounds, accentMorph = false) }) else null,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconTile(tool.icon, tint = colors.accent)

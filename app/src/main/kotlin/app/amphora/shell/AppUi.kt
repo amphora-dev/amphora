@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -169,40 +171,56 @@ fun AmphoraAppUi() {
             )
         }
     }
+    var floodProgress by remember { mutableFloatStateOf(0f) }
     Backdrop(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 600.dp
             val system = WindowInsets.safeDrawing.asPaddingValues()
-            if (maxWidth >= 600.dp) {
-                Row(
-                    Modifier.fillMaxSize().windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                    ),
-                ) {
-                    Rail(selected, onTab)
-                    Box(Modifier.weight(1f).fillMaxHeight()) {
-                        ScreenInsets(
-                            PaddingValues(top = system.calculateTopPadding(), bottom = system.calculateBottomPadding()),
-                        ) {
-                            AppNavHost(nav)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = launchSinkScale(floodProgress)
+                        scaleX = s
+                        scaleY = s
+                    },
+            ) {
+                if (wide) {
+                    Row(
+                        Modifier.fillMaxSize().windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                        ),
+                    ) {
+                        Rail(selected, onTab)
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            ScreenInsets(
+                                PaddingValues(
+                                    top = system.calculateTopPadding(),
+                                    bottom = system.calculateBottomPadding(),
+                                ),
+                            ) {
+                                AppNavHost(nav)
+                            }
+                            messages(
+                                Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                                    .padding(bottom = 16.dp),
+                            )
                         }
-                        messages(
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                                .padding(bottom = 16.dp),
-                        )
                     }
-                }
-            } else {
-                Column(Modifier.fillMaxSize()) {
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        // The bottom bar takes the navigation bar inset.
-                        ScreenInsets(PaddingValues(top = system.calculateTopPadding())) { AppNavHost(nav) }
-                        messages(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+                } else {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            // The bottom bar takes the navigation bar inset.
+                            ScreenInsets(PaddingValues(top = system.calculateTopPadding())) { AppNavHost(nav) }
+                            messages(Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp))
+                        }
+                        BottomBar(selected, onTab)
                     }
-                    BottomBar(selected, onTab)
                 }
             }
+            LaunchRevealOverlay(onProgress = { floodProgress = it })
         }
     }
 }
