@@ -16,43 +16,21 @@
 
 ---
 
-**Amphora** 是一个在 Android 上原生运行 Windows x86/x64 游戏的运行时 SDK——无 glibc 容器、无 `proot`/`chroot`、无 X11 服务、无 PulseAudio 守护进程。它将多个底层组件整合成原生 Android 引擎：直接面向 **Android Bionic** 交叉编译的 Valve **Proton 11**（`aarch64` + `arm64ec`）、内嵌于 Wine 的 **FEX-Emu**（`libarm64ecfex` / `libwow64fex`）、**DXVK 3.1.1** 与 **vkd3d-proton**、**Mesa Turnip 26.3.1** KGSL Vulkan HAL、每 `HWND` 独立零拷贝 **`SurfaceControl` + `AHardwareBuffer`** 交换链（支持高通 UBWC 内联硬件旋转直扫）、绕过 Android seccomp 封禁 `futex_waitv` 的净室 **640 KiB 无锁 Android fsync** 引擎、原生 **AAudio 回调音频驱动**（`wineaaudio.drv`），以及原生 **`winebus/bus_android.c`** `memfd`/seqlock 手柄与 `ClipCursor` 相对鼠标子系统——全部封装为可嵌入的 Android SDK（`:sdk` AAR），并附带一个仅调用公开 API 的 Jetpack Compose 薄壳（`:app`）。
+**Amphora** 是一个可嵌入的 Apache-2.0 Android 运行时 SDK（`:sdk` AAR，`1.1 MiB`），直接在 Android Bionic 上原生运行 Windows x86/x64 游戏——**零 glibc 容器、零 `proot`、零 X11/Wayland、零 PulseAudio**。它将 Valve **Proton 11**（`aarch64` + `arm64ec`）、**FEX-Emu**、**DXVK 3.1.1**、**vkd3d-proton** 与 **Mesa Turnip 26.3.1** 直连 Android `SurfaceControl` + UBWC、`AAudio`、`memfd` 手柄与净室 Android `fsync`。
 
-> **当前进度（`2026.12-m3.18`）**：里程碑 1–3（基于 Proton Experimental `20261123b` 的 Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链 + `VK_KHR_present_wait{,2}` 与 **Mesa WGL/Zink OpenGL**）、原生 AAudio（`wineaaudio.drv`）、**GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 媒体栈**、GnuTLS 3.8.11 + Conscrypt CA、原生 Android DNS（`dnsapi.so`）、静态 CJK 字体、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄（`NonRoamableId`）与 `ClipCursor`、**81.9 MiB 无损精简 `.tar.xz` Runtime（下载 -61.4%、解包 -43.2%、16 KB ARM64 PE 对齐）**、`ApplicationExitInfo` 崩溃横幅、Y700 **41 项**完整冒烟（`39/39` + `crash64/32`）与云端 Arm **31/31** CI，以及完整 7 件套 `.kiro/` 工程护栏（Steering、Skills、Hooks、Specs、PBT、自定义 Agent、纯 Python MCP）均已完成并在真机验证。Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
+| 性能（`Heaven 4.0`，Y700） | 磁盘占用（不含游戏本体） | 同步（Android `fsync`） | 自动化验证（`2026.12-m3.18`） |
+|---|---|---|---|
+| **`71.97 FPS`** 热机 / **`75.58 FPS`** 冷机峰值<br/>领先 X11 **`+54–62%`** · Wayland **`+25–28%`** | **`0.59 GiB`** 磁盘（**小 `6–12×`**）<br/>总下载 `85.4 MiB`（`3.49 MiB` APK + `81.9 MiB` `.tar.xz`） | **`296×`** 轮询加速（`0.10 µs`）<br/>DX11 分数 **`+104.5%`**（`wineserver` `42.8%→0–3.8%`） | Y700 **41** 项冒烟（`39/39` + `crash64/32`）<br/>云端 Arm **31/31** · **351** 项 JVM/PBT |
+
+> 实机验证于 **联想拯救者 Y700（`HA262AAH`，Adreno 830，Android 16）**，其他 Adreno 7xx/8xx 预期可经 Turnip 运行（未实测）。路线与完整记录见 [`docs/TRACKING.md`](docs/TRACKING.md) · [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
 
 ---
 
 ## 系统架构
 
-```mermaid
-flowchart TD
-    APP["Windows x86 / x64 游戏<br/>PE 可执行文件 · Direct3D / Vulkan / Win32 / XInput"]
-    FEX["Wine 内置 FEX-Emu<br/>libarm64ecfex.dll (64位) · libwow64fex.dll (32位 WoW64)<br/>磁盘代码缓存 + 安装器 X87 AppOverrides"]
-    WINE["Proton 11 on Android Bionic (aarch64 + arm64ec)<br/>净室 640 KiB 无锁 Android fsync · COW 薄前缀 (2.9 MiB)<br/>GnuTLS 3.8.11 + Conscrypt CA · 静态 Noto Sans CJK TTC"]
-
-    GFX["DXVK 3.1.1 (D3D8–11)<br/>vkd3d-proton (D3D12)<br/>原生 ARM64EC 与 i386 DLL"]
-    DISP["wineandroid.drv<br/>每 HWND 独立 Socket + AHB 交换链<br/>ClipCursor 指针捕获与相对鼠标"]
-    AUDIO["wineaaudio.drv<br/>AAudio 回调音频 (USAGE_GAME)<br/>零 PulseAudio 守护进程"]
-    INPUT["winebus / bus_android.c<br/>每手柄 memfd Seqlock + eventfd<br/>XInput · DInput 8 · 非阻塞震动"]
-
-    TURNIP["Mesa Turnip 26.3.1 (KGSL HAL)<br/>直接 dlopen · Adreno 7xx/8xx<br/>高通 UBWC (RGBA_8888_UBWC)"]
-    SDK["Amphora SDK (:sdk AAR)<br/>RuntimeManager · PrefixStore · SettingsCatalog<br/>SessionController · SessionService · SurfaceHost · SessionGamepad"]
-    ANDROID["Android OS (API 30+，零 X11 / 零 proot)<br/>SurfaceFlinger HWC DEVICE · AAudio · KGSL · InputManager · VibratorManager"]
-    SHELL["Jetpack Compose 薄壳 (:app + :ui)<br/>仅依赖 SDK 公开 API"]
-
-    APP --> FEX --> WINE
-    WINE --> GFX --> TURNIP
-    WINE --> DISP
-    WINE --> AUDIO
-    WINE --> INPUT
-    TURNIP --> DISP
-    DISP --> SDK
-    AUDIO --> ANDROID
-    INPUT --> SDK
-    TURNIP --> ANDROID
-    SDK --> ANDROID
-    SHELL -. "公开 API" .-> SDK
-```
+<p align="center">
+  <img src="docs/assets/amphora-architecture.svg" alt="Amphora 三层原生 Android 架构图" width="100%" />
+</p>
 
 ### 设计原则
 
@@ -119,14 +97,14 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 ### 4. 系统效率与自动化验证
 
 - **四家同平板实测空间占用（干净重装 + 1 个游戏前缀，均剔除游戏本体，Y700）**：
-  - **Amphora（`m3.18`）**：磁盘仅 **`0.59 GiB`**（`/data/user/0/app.amphora` `597 MiB` + Release APK `~3.8 MiB`；首次总下载 **`85.7 MiB`**，单游戏 COW 前缀 **`5 MiB`**，`:sdk` AAR `1.1 MiB`）。
+  - **Amphora（`m3.18`）**：磁盘仅 **`0.59 GiB`**（`/data/user/0/app.amphora` `597 MiB` + Release APK `3.49 MiB`；首次总下载 **`85.4 MiB`**，单游戏 COW 前缀 **`5 MiB`**，`:sdk` AAR `1.1 MiB`）。
   - **WinNative `v0.8.0-beta`**：**`3.6 GiB`**（**6.1×**；仅 APK 就 `581 MiB`，单前缀 `1,141 MiB`）。
   - **GameNative `v1.4.2`**：**`4.1 GiB`**（**6.9×**；仅 APK 就 `548 MiB`，单前缀 `343 MiB`）。
   - **DroidDeck**：**`7.0 GiB`**（**11.9×**；`100 MiB` APK + SteamOS 容器/Proton/SteamRT + `1,132 MiB` compatdata，已剔除 `2.7 GiB` Steam 游戏）。
 - **无损体积工程（`m3.18`）**：ARM64/ARM64EC 16 KB PE 对齐 + `--strip-all` + `--gc-sections` + 确定性 `.tar.xz`（纯 Java `org.tukaani:xz`）将 1,799 文件完整 Runtime 从 **212.1 → 81.9 MiB 下载（-61.4%）**、**1,010.0 → 573.2 MiB 解包（-43.2%）**；`:sdk` 剥离 `material-icons-extended`（**-34 MB / -11,123 类**），APK `resources.arsc` **-81%**。
 - **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 约 4.3–6.7 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
 - **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`（UE5 支持 10-bit `RGBA_1010102_UBWC`）、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
-- **自动化测试矩阵与 Kiro 7 件套**：真机 **41 项**完整冒烟套件（`tools/device/smoke.sh full`：**39/39** 172 秒 + `crash64/32` 崩溃探针）、云端 OCI Arm `device-smoke` CI（**31/31** 通过 `m3.18` `.tar.xz`）、**336+** 项 JVM 单元测试与属性测试，以及 `.kiro/` Steering、Skills、Hooks、Specs、自定义 Agent（`recipe-auditor`、`device-diagnostician`）与纯 Python MCP 服务（`tools/mcp/amphora_mcp.py`，5/5 通过）。
+- **自动化测试矩阵与 Kiro 7 件套**：真机 **41 项**完整冒烟套件（`tools/device/smoke.sh full`：**39/39** 172 秒 + `crash64/32` 崩溃探针）、云端 OCI Arm `device-smoke` CI（**31/31** 通过 `m3.18` `.tar.xz`）、**351** 项 JVM 单元测试与属性测试（`:sdk` 314、`:app` 26、`:ui` 11），以及 `.kiro/` Steering、Skills、Hooks、Specs、自定义 Agent（`recipe-auditor`、`device-diagnostician`）与纯 Python MCP 服务（`tools/mcp/amphora_mcp.py`，5/5 通过）。
 
 ---
 

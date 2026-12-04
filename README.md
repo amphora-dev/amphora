@@ -16,43 +16,21 @@
 
 ---
 
-**Amphora** is a native Android runtime SDK for running Windows x86/x64 games directly on Android — without glibc containers, `proot`/`chroot`, X11 servers, or PulseAudio daemons. It combines Valve's **Proton 11** (`aarch64` + `arm64ec`) cross-compiled directly against **Android Bionic**, **FEX-Emu** embedded inside Wine (`libarm64ecfex` / `libwow64fex`), **DXVK 3.1.1** and **vkd3d-proton**, a **Mesa Turnip 26.3.1** KGSL Vulkan HAL, a zero-copy per-`HWND` **`SurfaceControl` + `AHardwareBuffer`** swapchain with Qualcomm UBWC inline hardware rotation, a clean-room **640 KiB lock-free Android fsync** engine that bypasses Android seccomp's `futex_waitv` block, a native **AAudio callback driver** (`wineaaudio.drv`), and a native **`winebus/bus_android.c`** `memfd`/seqlock gamepad + `ClipCursor` relative mouse stack — all packaged as an embeddable Android library (`:sdk` AAR) paired with a thin Jetpack Compose shell (`:app`).
+**Amphora** is an embeddable Apache-2.0 Android SDK (`:sdk` AAR, `1.1 MiB`) for running Windows x86/x64 games natively on Android Bionic — with **zero glibc containers, zero `proot`, zero X11/Wayland, and zero PulseAudio**. It stitches Valve's **Proton 11** (`aarch64` + `arm64ec`), **FEX-Emu**, **DXVK 3.1.1**, **vkd3d-proton**, and **Mesa Turnip 26.3.1** directly onto Android's `SurfaceControl` + UBWC, `AAudio`, `memfd` `winebus`, and a clean-room Android `fsync` engine.
 
-> **Current Status (`2026.12-m3.18`)**: Milestones 1–3 (`Bionic Wine` on Proton Experimental `20261123b`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain + VK_KHR_present_wait{,2}`, and **Mesa WGL/Zink OpenGL**), native AAudio (`wineaaudio.drv`), **GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 media stack**, GnuTLS 3.8.11 + Conscrypt CA, host-synced Android DNS (`dnsapi.so`), static CJK fonts, clean-room Android fsync, COW thin prefixes, native `winebus` gamepad (`NonRoamableId`) + `ClipCursor`, **81.9 MiB lossless `.tar.xz` runtime (-61.4% download, -43.2% unpacked, 16 KB ARM64 PE alignment)**, `ApplicationExitInfo` crash banners, **41-test** Y700 smoke matrix (`39/39` + `crash64/32`) & **31/31** cloud Arm CI, and 7-part `.kiro/` engineering suite (Steering, Skills, Hooks, Specs, PBT, Custom Agents, pure-Python MCP) are complete and verified on hardware. Fossilize local replay remains on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
+| Performance (`Heaven 4.0`, Y700) | Total Footprint (Excl. Games) | Sync (`Android fsync`) | Automated Verification (`2026.12-m3.18`) |
+|---|---|---|---|
+| **`71.97 FPS`** warm / **`75.58 FPS`** cold peak<br/>`+54–62%` vs X11 · `+25–28%` vs Wayland | **`0.59 GiB`** on disk (**`6–12×`** smaller)<br/>`85.4 MiB` download (`3.49 MiB` APK + `81.9 MiB` `.tar.xz`) | **`296×`** faster `WaitForSingleObject(0)`<br/>**`+104.5%`** DX11 score (`wineserver` `42.8% → 0–3.8%`) | **41** Y700 smoke (`39/39` + `crash64/32`)<br/>**31/31** cloud Arm CI · **351** JVM/PBT tests |
+
+> Verified on **Lenovo Legion Y700 (`HA262AAH`, Adreno 830, Android 16)**; other Adreno 7xx/8xx devices expected via Turnip (untested). Roadmap & full logs: [`docs/TRACKING.md`](docs/TRACKING.md) · [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
 
 ---
 
 ## Architecture
 
-```mermaid
-flowchart TD
-    APP["Windows x86 / x64 Game<br/>PE Binary + Direct3D / Vulkan / Win32 / XInput"]
-    FEX["FEX-Emu inside Wine<br/>libarm64ecfex.dll (x64) · libwow64fex.dll (x86 WoW64)<br/>Disk Cache + Installer X87 AppOverrides"]
-    WINE["Proton 11 on Android Bionic (aarch64 + arm64ec)<br/>Clean-Room 640 KiB Lock-Free Android fsync · COW Thin Prefix (2.9 MiB)<br/>GnuTLS 3.8.11 + Conscrypt CA · Static Noto Sans CJK TTC"]
-
-    GFX["DXVK 3.1.1 (D3D8–11)<br/>vkd3d-proton (D3D12)<br/>Native ARM64EC & i386 DLLs"]
-    DISP["wineandroid.drv<br/>Per-HWND Socket + AHB Swapchain<br/>ClipCursor Pointer Capture"]
-    AUDIO["wineaaudio.drv<br/>AAudio Callback (USAGE_GAME)<br/>Zero PulseAudio Daemon"]
-    INPUT["winebus / bus_android.c<br/>Per-Pad memfd Seqlock + eventfd<br/>XInput · DInput 8 · Rumble"]
-
-    TURNIP["Mesa Turnip 26.3.1 (KGSL HAL)<br/>Direct dlopen · Adreno 7xx/8xx<br/>QCOM UBWC (RGBA_8888_UBWC)"]
-    SDK["Amphora SDK (:sdk AAR)<br/>RuntimeManager · PrefixStore · SettingsCatalog<br/>SessionController · SessionService · SurfaceHost · SessionGamepad"]
-    ANDROID["Android OS (API 30+, Zero X11 / Zero proot)<br/>SurfaceFlinger HWC DEVICE · AAudio · KGSL · InputManager · VibratorManager"]
-    SHELL["Thin Jetpack Compose Shell (:app + :ui)<br/>Public SDK API Only"]
-
-    APP --> FEX --> WINE
-    WINE --> GFX --> TURNIP
-    WINE --> DISP
-    WINE --> AUDIO
-    WINE --> INPUT
-    TURNIP --> DISP
-    DISP --> SDK
-    AUDIO --> ANDROID
-    INPUT --> SDK
-    TURNIP --> ANDROID
-    SDK --> ANDROID
-    SHELL -. "public API" .-> SDK
-```
+<p align="center">
+  <img src="docs/assets/amphora-architecture.svg" alt="Amphora 3-Layer Native Android Architecture" width="100%" />
+</p>
 
 ### Design Principles
 
@@ -119,14 +97,14 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 ### 4. System Efficiency & Automated Verification
 
 - **Same-Tablet 4-App Footprint (Fresh Clean Install + 1 Isolated Prefix, Excl. User Games, Y700)**:
-  - **Amphora (`m3.18`)**: **`0.59 GiB` on disk** (`597 MiB` `/data/user/0/app.amphora` + `~3.8 MiB` release APK; **`85.7 MiB`** total download, **`5 MiB`** per-game COW prefix, `:sdk` AAR `1.1 MiB`, down `-61.4%` download & `-43.2%` unpacked from `m3.14`).
+  - **Amphora (`m3.18`)**: **`0.59 GiB` on disk** (`597 MiB` `/data/user/0/app.amphora` + `3.49 MiB` release APK; **`85.4 MiB`** total download, **`5 MiB`** per-game COW prefix, `:sdk` AAR `1.1 MiB`, down `-61.4%` download & `-43.2%` unpacked from `m3.14`).
   - **WinNative `v0.8.0-beta`**: **`3.6 GiB`** (`6.1×` larger; `581 MiB` APK, `1,141 MiB` per-game prefix).
   - **GameNative `v1.4.2`**: **`4.1 GiB`** (`6.9×` larger; `548 MiB` APK, `343 MiB` per-game prefix).
   - **DroidDeck**: **`7.0 GiB`** (`11.9×` larger; `100 MiB` APK + SteamOS rootfs/Proton/SteamRT + `1,132 MiB` compatdata, excl. `2.7 GiB` Steam games).
 - **Lossless Size Engineering (`m3.18`)**: ARM64/ARM64EC 16 KB PE section alignment + `--strip-all` + `--gc-sections` + deterministic `.tar.xz` (pure-Java `org.tukaani:xz`) cut the full 1,799-file runtime from **212.1 → 81.9 MiB download (-61.4%)** and **1,010.0 → 573.2 MiB unpacked (-43.2%)**; `:sdk` dropped `material-icons-extended` (**-34 MB / -11,123 classes**) and `localeFilters` trimmed `resources.arsc` by **-81%**.
 - **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; 4.3–6.7 MiB populated). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
 - **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC` (and 10-bit `RGBA_1010102_UBWC` on UE5), `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix & Kiro 7/7 Suite**: **41-test** on-device smoke suite (`tools/device/smoke.sh full`: **39/39** full matrix in 172s + `crash64/32` SEH probes), **31/31** cloud OCI Arm `device-smoke` CI (`m3.18` `.tar.xz`), **336+** JVM unit and property-based tests, plus `.kiro/` Steering, Skills, Hooks, Specs, Custom Agents (`recipe-auditor`, `device-diagnostician`), and pure-Python MCP server (`tools/mcp/amphora_mcp.py`, 5/5 tests).
+- **Automated Test Matrix & Kiro 7/7 Suite**: **41-test** on-device smoke suite (`tools/device/smoke.sh full`: **39/39** full matrix in 172s + `crash64/32` SEH probes), **31/31** cloud OCI Arm `device-smoke` CI (`m3.18` `.tar.xz`), **351** JVM unit and property-based tests (`:sdk` 314, `:app` 26, `:ui` 11), plus `.kiro/` Steering, Skills, Hooks, Specs, Custom Agents (`recipe-auditor`, `device-diagnostician`), and pure-Python MCP server (`tools/mcp/amphora_mcp.py`, 5/5 tests).
 
 ---
 
