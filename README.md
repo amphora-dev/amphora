@@ -18,7 +18,7 @@
 
 **Amphora** is a native Android runtime SDK for running Windows x86/x64 games directly on Android — without glibc containers, `proot`/`chroot`, X11 servers, or PulseAudio daemons. It combines Valve's **Proton 11** (`aarch64` + `arm64ec`) cross-compiled directly against **Android Bionic**, **FEX-Emu** embedded inside Wine (`libarm64ecfex` / `libwow64fex`), **DXVK 3.1.1** and **vkd3d-proton**, a **Mesa Turnip 26.3.1** KGSL Vulkan HAL, a zero-copy per-`HWND` **`SurfaceControl` + `AHardwareBuffer`** swapchain with Qualcomm UBWC inline hardware rotation, a clean-room **640 KiB lock-free Android fsync** engine that bypasses Android seccomp's `futex_waitv` block, a native **AAudio callback driver** (`wineaaudio.drv`), and a native **`winebus/bus_android.c`** `memfd`/seqlock gamepad + `ClipCursor` relative mouse stack — all packaged as an embeddable Android library (`:sdk` AAR) paired with a thin Jetpack Compose shell (`:app`).
 
-> **Current Status (`2026.12-m3.14`)**: Milestones 1–3 (`Bionic Wine` on Proton Experimental `20261123b`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain + VK_KHR_present_wait{,2}`, and **Mesa WGL/Zink OpenGL**), native AAudio (`wineaaudio.drv`), **GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 media stack** (`winegstreamer` + `winedmo`), GnuTLS 3.8.11 + Android 14+ Conscrypt CA, host-synced Android DNS (`dnsapi.so` + `SessionNetwork` + `nsiproxy` route fallback), static CJK fonts (YaHei vertical metrics), clean-room Android fsync, COW thin prefixes, native `winebus` gamepad + `ClipCursor` pointer capture, FEX installer `AppOverrides`, `dxvk.conf`, performance HUD, 3-tab SessionMenu, trackpad/Moonlight-grid virtual gamepad overlays, and bilingual AAR i18n are complete and verified on hardware. Fossilize local replay remains on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
+> **Current Status (`2026.12-m3.18`)**: Milestones 1–3 (`Bionic Wine` on Proton Experimental `20261123b`, `FEX 64/32-bit`, `Turnip + DXVK + vkd3d-proton + UBWC swapchain + VK_KHR_present_wait{,2}`, and **Mesa WGL/Zink OpenGL**), native AAudio (`wineaaudio.drv`), **GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 media stack**, GnuTLS 3.8.11 + Conscrypt CA, host-synced Android DNS (`dnsapi.so`), static CJK fonts, clean-room Android fsync, COW thin prefixes, native `winebus` gamepad (`NonRoamableId`) + `ClipCursor`, **81.9 MiB lossless `.tar.xz` runtime (-61.4% download, -43.2% unpacked, 16 KB ARM64 PE alignment)**, `ApplicationExitInfo` crash banners, **41-test** Y700 smoke matrix (`39/39` + `crash64/32`) & **31/31** cloud Arm CI, and 7-part `.kiro/` engineering suite (Steering, Skills, Hooks, Specs, PBT, Custom Agents, pure-Python MCP) are complete and verified on hardware. Fossilize local replay remains on the roadmap — see [`docs/TRACKING.md`](docs/TRACKING.md) and [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md).
 
 ---
 
@@ -65,7 +65,19 @@ flowchart TD
 
 ## Real-Device Verified Benchmarks
 
-All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.12-m3.14`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
+All measurements below are reproducible runs captured on a **Lenovo Legion Y700 (`HA262AAH`, Snapdragon 8 Elite / Adreno 830, Android 16)** using clean CI-published runtimes (`2026.11-m3.1` through `2026.12-m3.18`, documented in [`docs/TRACKING.md`](docs/TRACKING.md)).
+
+### 0. Same-Tablet 4-Stack Head-to-Head (`Unigine Heaven 4.0`, 720p DX11 High)
+
+Full 26-scene / 260.7s benchmark (`1280×720` Fullscreen, DX11 High, Tessellation Normal, AA Off, identical Lenovo Legion Y700):
+
+| Stack | Presentation & Driver Path | Avg FPS | Amphora Lead |
+|---|---|---:|---:|
+| **Amphora (`2026.12-m3.18`, default)** | **Zero X11 / Zero Wayland · Native Bionic + UBWC (`DEVICE`)** | **71.97 FPS** *(70.31 warm / **75.58 cold peak**)* | **Baseline (18,759 / 19,700 frames)** |
+| **Amphora (`TU_DEBUG=noconform,nolrz`)** | Same native path, controlled A/B disabling LRZ | **67.97 FPS** | *+52.7% vs GameNative* |
+| **DroidDeck** | Proton 11 · `gamescope` Wayland · SteamOS container (`sysmem`) | 56.45 FPS | **Amphora +24.6–27.5%** |
+| **WinNative `v0.8.0-beta`** | Mesa 26.3 (`WN-Turnip-1.19-b`) · X11 / Vulkan wrapper | 45.63 FPS | **Amphora +54.1–57.7%** |
+| **GameNative `v1.4.2`** | Mesa 26.2 (`Turnip Gen8 V30`) · X11 / Vulkan wrapper (`nolrz`) | 44.52 FPS | **Amphora +57.9–61.7%** |
 
 ### 1. Graphics Pipeline Throughput (Uncapped Microbenchmark)
 
@@ -82,10 +94,13 @@ Measured with `AIO-Graphics-Test` (rotating cube stress test quantifying fixed p
 
 | Workload | Stack & Config | Verified Result on Y700 (Adreno 830) |
 |---|---|---|
-| **GravityMark 1.89** *(200k asteroids + TAA, 167s)* | Vulkan · D3D12 (`vkd3d-proton`) · D3D11 (`DXVK`) | **Vulkan:** `30.58 FPS` (`5,110`) · **D3D12:** `28.62 FPS` (**93.6% of Vulkan**) · **D3D11:** `26.41 FPS` (**86.4% of Vulkan**). Warm shader cache cut D3D11 CPU `261% → 137%` and RSS `634 → 549 MiB`. |
+| **GravityMark 1.89** *(200k asteroids + TAA, 167s)* | Vulkan · D3D12 (`vkd3d-proton`) · D3D11 (`DXVK`) | **Vulkan:** `30.58 FPS` (`5,110`) · **D3D12:** **98.0% of Vulkan** (`m3.14`–`m3.16`, up from `93.6%` in `m3.4`) · **D3D11:** `26.41 FPS` (**86.4% of Vulkan**). Warm shader cache cut D3D11 CPU `261% → 137%` and RSS `634 → 549 MiB`. |
+| **Unreal Engine 5.7.4** *(`OdinUnrealSample v2.1.0`, 2.9 GB)* | DX12 (`vkd3d-proton` + Agility SDK + Lumen) | Boots straight to lobby (`Adreno 830v1`, SM 6.7, 10-bit `RGBA_1010102_UBWC` HWC `DEVICE`, 0 audio underruns). |
+| **Unity 6** *(`YARG v0.15.0`, Unity `6000.3.5f2`)* | DX11 (`DXVK`) + BASS audio | **115.9 FPS** out-of-the-box (`DEVICE` + UBWC, 0 audio underruns). |
+| **SuperTuxKart 1.5** *(open-source 3D racer)* | Native Vulkan 1.4 · OpenGL (`Zink`) | **120.00 FPS locked** (`1% Low 120.00`, `P99 8.33 ms`, **0.00 FPS drop** during H.264 recording) · **66.96 FPS** on Zink. |
+| **OpenRA** *(`.NET 6`)* · **Thrive** *(Godot 4.7 `.NET 8`)* · **Cave Story** | Auto `icu=` shield · DXVK / Vulkan / Zink | **OpenRA:** `118.11 FPS` (HTTPS works) · **Thrive:** `72.34 FPS` · **Cave Story (32-bit):** `50.07 FPS` locked · **Factorio Demo:** `60.0 FPS` locked. |
 | **FFXIV: Dawntrail Benchmark v1.1** *(4.85 GB DX11)* | 720p Maximum + FSR, 120s run, `wineaaudio` + CJK | Zero crashes (`2.19 GiB` RSS, crisp Japanese CJK UI). Enabling Android fsync cut `wineserver` CPU **`42.8% → 0.0–3.8%`** and lifted the 120s score **`1,168 → 2,389` (+104.5%)**. |
-| **Veloren** *(Rust + `wgpu` 3D RPG)* | 720p Vulkan | Full 3D voxel landscape, water reflections, and menu UI cleanly rendered (`934 MiB` RSS). |
-| **Unigine Heaven 4.0** *(32-bit WoW64)* | Inno Setup 6.0 + DX11 (tessellation) & DX9 | Silent installer completes in 10s via automatic FEX `AppOverrides` disabling `X87ReducedPrecision`; DX11 & DX9 render cleanly via multi-level `D:\bin\Heaven.exe` mapping. |
+| **Veloren** *(Rust + `wgpu` 3D RPG)* | 720p Vulkan + WGI Gamepad | Full 3D voxel landscape, water reflections, and WGI `NonRoamableId` controller support (`934 MiB` RSS). |
 
 ### 3. Clean-Room Android fsync Synchronization Breakthrough
 
@@ -103,9 +118,15 @@ Verified with `fsyncstress64` (64-thread cross-process contention, `TerminateThr
 
 ### 4. System Efficiency & Automated Verification
 
-- **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; ~4.5 MiB with WoW64 + DXVK/vkd3d-proton's 1,699 links). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
-- **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC`, `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
-- **Automated Test Matrix**: **39-test** on-device smoke suite (`tools/device/smoke.sh full`, covering FEX 64/32, 3-arch Vulkan, 64/32-bit AIO `vk`/`gl`/`dx7`–`dx12`, `presentwait64/32`, `audio64/32`, `media64/32`, `tls64/32`, `dns64/32`, `input64/32`, CJK `font`, strict `cow`, `maps` zero-`libandroid.so`, `winver`, `fsyncstress`, and `p0test`) + **336** JVM unit and property-based tests across `:sdk` (299), `:app` (26), and `:ui` (11).
+- **Same-Tablet 4-App Footprint (Fresh Clean Install + 1 Isolated Prefix, Excl. User Games, Y700)**:
+  - **Amphora (`m3.18`)**: **`0.59 GiB` on disk** (`597 MiB` `/data/user/0/app.amphora` + `~3.8 MiB` release APK; **`85.7 MiB`** total download, **`5 MiB`** per-game COW prefix, `:sdk` AAR `1.1 MiB`, down `-61.4%` download & `-43.2%` unpacked from `m3.14`).
+  - **WinNative `v0.8.0-beta`**: **`3.6 GiB`** (`6.1×` larger; `581 MiB` APK, `1,141 MiB` per-game prefix).
+  - **GameNative `v1.4.2`**: **`4.1 GiB`** (`6.9×` larger; `548 MiB` APK, `343 MiB` per-game prefix).
+  - **DroidDeck**: **`7.0 GiB`** (`11.9×` larger; `100 MiB` APK + SteamOS rootfs/Proton/SteamRT + `1,132 MiB` compatdata, excl. `2.7 GiB` Steam games).
+- **Lossless Size Engineering (`m3.18`)**: ARM64/ARM64EC 16 KB PE section alignment + `--strip-all` + `--gc-sections` + deterministic `.tar.xz` (pure-Java `org.tukaani:xz`) cut the full 1,799-file runtime from **212.1 → 81.9 MiB download (-61.4%)** and **1,010.0 → 573.2 MiB unpacked (-43.2%)**; `:sdk` dropped `material-icons-extended` (**-34 MB / -11,123 classes**) and `localeFilters` trimmed `resources.arsc` by **-81%**.
+- **Thin Copy-on-Write Prefixes**: Default prefix shrinks from **688 MiB → 2.9 MiB** (866 deduplicated relative links to the read-only runtime store; 4.3–6.7 MiB populated). New prefixes clone instantly without re-running `wineboot`, with kernel-safe COW on writes and `MoveFileEx(REPLACE_EXISTING)`.
+- **Hardware-Composed Zero-Copy Swapchain**: 720p `dumpsys SurfaceFlinger` confirms `usesClientComposition=false`, `composition: 2/2 (DEVICE)`, `RGBA_8888_UBWC` (and 10-bit `RGBA_1010102_UBWC` on UE5), `compressed: true` through Qualcomm DPU inline hardware rotation (`SDE Rot-inl-1/2`).
+- **Automated Test Matrix & Kiro 7/7 Suite**: **41-test** on-device smoke suite (`tools/device/smoke.sh full`: **39/39** full matrix in 172s + `crash64/32` SEH probes), **31/31** cloud OCI Arm `device-smoke` CI (`m3.18` `.tar.xz`), **336+** JVM unit and property-based tests, plus `.kiro/` Steering, Skills, Hooks, Specs, Custom Agents (`recipe-auditor`, `device-diagnostician`), and pure-Python MCP server (`tools/mcp/amphora_mcp.py`, 5/5 tests).
 
 ---
 

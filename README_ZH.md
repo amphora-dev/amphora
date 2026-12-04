@@ -18,7 +18,7 @@
 
 **Amphora** 是一个在 Android 上原生运行 Windows x86/x64 游戏的运行时 SDK——无 glibc 容器、无 `proot`/`chroot`、无 X11 服务、无 PulseAudio 守护进程。它将多个底层组件整合成原生 Android 引擎：直接面向 **Android Bionic** 交叉编译的 Valve **Proton 11**（`aarch64` + `arm64ec`）、内嵌于 Wine 的 **FEX-Emu**（`libarm64ecfex` / `libwow64fex`）、**DXVK 3.1.1** 与 **vkd3d-proton**、**Mesa Turnip 26.3.1** KGSL Vulkan HAL、每 `HWND` 独立零拷贝 **`SurfaceControl` + `AHardwareBuffer`** 交换链（支持高通 UBWC 内联硬件旋转直扫）、绕过 Android seccomp 封禁 `futex_waitv` 的净室 **640 KiB 无锁 Android fsync** 引擎、原生 **AAudio 回调音频驱动**（`wineaaudio.drv`），以及原生 **`winebus/bus_android.c`** `memfd`/seqlock 手柄与 `ClipCursor` 相对鼠标子系统——全部封装为可嵌入的 Android SDK（`:sdk` AAR），并附带一个仅调用公开 API 的 Jetpack Compose 薄壳（`:app`）。
 
-> **当前进度（`2026.12-m3.14`）**：里程碑 1–3（基于 Proton Experimental `20261123b` 的 Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链 + `VK_KHR_present_wait{,2}` 与 **Mesa WGL/Zink OpenGL**）、原生 AAudio（`wineaaudio.drv`）、**GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 媒体解码栈**（`winegstreamer` + `winedmo`）、GnuTLS 3.8.11 + Android 14+ Conscrypt CA、原生 Android DNS（`dnsapi.so` + 宿主 `SessionNetwork` + `nsiproxy` 路由回退）、静态 CJK 字体（雅黑纵向度量）、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄与 `ClipCursor` 指针捕获、FEX 安装器 `AppOverrides`、`dxvk.conf`、实时 HUD、三标签会话菜单、触控板与 Moonlight 网格虚拟手柄叠加层及双语 AAR 均已完成并在真机验证。Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
+> **当前进度（`2026.12-m3.18`）**：里程碑 1–3（基于 Proton Experimental `20261123b` 的 Bionic Wine、FEX 64/32 位、Turnip + DXVK + vkd3d-proton + UBWC 交换链 + `VK_KHR_present_wait{,2}` 与 **Mesa WGL/Zink OpenGL**）、原生 AAudio（`wineaaudio.drv`）、**GStreamer 1.26.1 + LGPL FFmpeg 7.1.1 媒体栈**、GnuTLS 3.8.11 + Conscrypt CA、原生 Android DNS（`dnsapi.so`）、静态 CJK 字体、净室 Android fsync、写时复制薄前缀、原生 `winebus` 手柄（`NonRoamableId`）与 `ClipCursor`、**81.9 MiB 无损精简 `.tar.xz` Runtime（下载 -61.4%、解包 -43.2%、16 KB ARM64 PE 对齐）**、`ApplicationExitInfo` 崩溃横幅、Y700 **41 项**完整冒烟（`39/39` + `crash64/32`）与云端 Arm **31/31** CI，以及完整 7 件套 `.kiro/` 工程护栏（Steering、Skills、Hooks、Specs、PBT、自定义 Agent、纯 Python MCP）均已完成并在真机验证。Fossilize 本地回放待做——详见 [`docs/TRACKING.md`](docs/TRACKING.md) 与 [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
 
 ---
 
@@ -65,7 +65,19 @@ flowchart TD
 
 ## 真机实测基准
 
-以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.11-m3.9`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
+以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.12-m3.18`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
+
+### 0. 四家同平板同条件基准对照（`Unigine Heaven 4.0`，720p DX11 High）
+
+完整 26 场景 / 260.7 秒跑分（`1280×720` 全屏，DX11 High，Tessellation Normal，AA Off，同一台联想拯救者 Y700）：
+
+| 方案 | 渲染与显示链路 | 平均帧率 | Amphora 领先幅度 |
+|---|---|---:|---:|
+| **Amphora（`2026.12-m3.18` 默认）** | **零 X11 / 零 Wayland · 原生 Bionic + UBWC（`DEVICE`）** | **71.97 FPS** *（热机 70.31 / **纯冷机 75.58**）* | **基线（18,759 / 19,700 帧）** |
+| **Amphora（强制 `TU_DEBUG=noconform,nolrz`）** | 相同原生链路，对照关闭 LRZ 验证纯架构收益 | **67.97 FPS** | *仍领先 GameNative +52.7%* |
+| **DroidDeck** | Proton 11 · `gamescope` Wayland · SteamOS 容器（`sysmem`） | 56.45 FPS | **Amphora +24.6%–27.5%** |
+| **WinNative `v0.8.0-beta`** | Mesa 26.3（`WN-Turnip-1.19-b`）· X11 / Vulkan Wrapper | 45.63 FPS | **Amphora +54.1%–57.7%** |
+| **GameNative `v1.4.2`** | Mesa 26.2（`Turnip Gen8 V30`）· X11 / Vulkan Wrapper（`nolrz`） | 44.52 FPS | **Amphora +57.9%–61.7%** |
 
 ### 1. 图形链路固定开销微基准（AIO 不限帧）
 
@@ -82,10 +94,13 @@ flowchart TD
 
 | 负载 / 游戏 | 技术栈与配置 | Y700（Adreno 830）实测结果 |
 |---|---|---|
-| **GravityMark 1.89** *（20 万小行星 + TAA，167 秒）* | Vulkan · D3D12 (`vkd3d-proton`) · D3D11 (`DXVK`) | **Vulkan：** `30.58 FPS`（`5,110` 分）· **D3D12：** `28.62 FPS`（**Vulkan 的 93.6%**）· **D3D11：** `26.41 FPS`（**Vulkan 的 86.4%**）。每游戏热着色器缓存将 D3D11 CPU 从 `261%` 降至 `137%`、RSS 从 `634` 降至 `549 MiB`。 |
+| **GravityMark 1.89** *（20 万小行星 + TAA，167 秒）* | Vulkan · D3D12 (`vkd3d-proton`) · D3D11 (`DXVK`) | **Vulkan：** `30.58 FPS`（`5,110` 分）· **D3D12：** **Vulkan 的 98.0%**（`m3.14`–`m3.16`，较 `m3.4` 的 `93.6%` 进一步提升）· **D3D11：** `26.41 FPS`（**Vulkan 的 86.4%**）。每游戏热着色器缓存将 D3D11 CPU 从 `261%` 降至 `137%`、RSS 从 `634` 降至 `549 MiB`。 |
+| **Unreal Engine 5.7.4** *（`OdinUnrealSample v2.1.0`，2.9 GB）* | DX12（`vkd3d-proton` + Agility SDK + Lumen） | 开箱直进大厅（`Adreno 830v1`，SM 6.7，10-bit `RGBA_1010102_UBWC` HWC `DEVICE` 直出，0 欠载）。 |
+| **Unity 6** *（`YARG v0.15.0`，Unity `6000.3.5f2`）* | DX11（`DXVK`）+ BASS 音频 | 开箱 **115.9 FPS**（`DEVICE` + UBWC，0 欠载）。 |
+| **SuperTuxKart 1.5** *（开源 3D 竞速）* | 原生 Vulkan 1.4 · OpenGL（`Zink`） | **120.00 FPS 满帧锁死**（`1% Low 120.00`，`P99 8.33 ms`，H.264 硬件录屏 **0.00 FPS 损失**）· Zink **66.96 FPS**。 |
+| **OpenRA** *(`.NET 6`)* · **Thrive** *(Godot 4.7 `.NET 8`)* · **Cave Story** | 自动 `icu=` 护盾 · DXVK / Vulkan / Zink | **OpenRA：** `118.11 FPS`（HTTPS 正常）· **Thrive：** `72.34 FPS` · **Cave Story（32 位）：** `50.07 FPS` 满帧 · **Factorio Demo：** `60.0 FPS` 稳锁。 |
 | **最终幻想 XIV：Dawntrail Benchmark v1.1** *（4.85 GB 商业 DX11）* | 720p 最高品质 + FSR，120 秒运行，`wineaaudio` + 日文 CJK | 零崩溃（`2.19 GiB` RSS，日文 UI 与 3D 场景清晰无花屏）。开启 Android fsync 后 `wineserver` CPU 从 **`42.8% → 0.0–3.8%`**，120 秒实时分数从 **`1,168 → 2,389`（+104.5%）**。 |
-| **Veloren** *（开源 Rust + `wgpu` 3D 开放世界 RPG）* | 720p Vulkan | 完整 3D 体素风景、水面反射与主菜单 UI 清晰渲染（`934 MiB` RSS）。 |
-| **Unigine Heaven 4.0** *（32 位 WoW64）* | Inno Setup 6.0 + DX11（曲面细分）& DX9 | FEX `AppOverrides` 自动为安装器关闭 `X87ReducedPrecision` 实现 10 秒静默安装；经多级目录 `D:\bin\Heaven.exe` 映射，DX11 与 DX9 均正常出画。 |
+| **Veloren** *（开源 Rust + `wgpu` 3D 开放世界 RPG）* | 720p Vulkan + WGI 手柄 | 完整 3D 体素风景、水面反射与 WGI `NonRoamableId` 手柄开箱可用（`934 MiB` RSS）。 |
 
 ### 3. 净室 Android fsync 进程内同步突破
 
@@ -103,9 +118,15 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 
 ### 4. 系统效率与自动化验证
 
-- **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 的 1,699 条链接约 4.5 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
-- **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
-- **自动化测试矩阵**：真机 **39 项**完整冒烟套件（`tools/device/smoke.sh full`，覆盖 FEX 64/32、三架构 Vulkan、64/32 位 AIO `vk`/`gl`/`dx7`–`dx12`、`presentwait64/32`、`audio64/32`、`media64/32`、`tls64/32`、`dns64/32`、`input64/32`、CJK `font`、严格 `cow`、`maps` 零 `libandroid.so`、`winver`、`fsyncstress` 与 `p0test`）+ **336 项** JVM 单元测试与属性测试（`:sdk` 299、`:app` 26、`:ui` 11）。
+- **四家同平板实测空间占用（干净重装 + 1 个游戏前缀，均剔除游戏本体，Y700）**：
+  - **Amphora（`m3.18`）**：磁盘仅 **`0.59 GiB`**（`/data/user/0/app.amphora` `597 MiB` + Release APK `~3.8 MiB`；首次总下载 **`85.7 MiB`**，单游戏 COW 前缀 **`5 MiB`**，`:sdk` AAR `1.1 MiB`）。
+  - **WinNative `v0.8.0-beta`**：**`3.6 GiB`**（**6.1×**；仅 APK 就 `581 MiB`，单前缀 `1,141 MiB`）。
+  - **GameNative `v1.4.2`**：**`4.1 GiB`**（**6.9×**；仅 APK 就 `548 MiB`，单前缀 `343 MiB`）。
+  - **DroidDeck**：**`7.0 GiB`**（**11.9×**；`100 MiB` APK + SteamOS 容器/Proton/SteamRT + `1,132 MiB` compatdata，已剔除 `2.7 GiB` Steam 游戏）。
+- **无损体积工程（`m3.18`）**：ARM64/ARM64EC 16 KB PE 对齐 + `--strip-all` + `--gc-sections` + 确定性 `.tar.xz`（纯 Java `org.tukaani:xz`）将 1,799 文件完整 Runtime 从 **212.1 → 81.9 MiB 下载（-61.4%）**、**1,010.0 → 573.2 MiB 解包（-43.2%）**；`:sdk` 剥离 `material-icons-extended`（**-34 MB / -11,123 类**），APK `resources.arsc` **-81%**。
+- **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 约 4.3–6.7 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
+- **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`（UE5 支持 10-bit `RGBA_1010102_UBWC`）、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
+- **自动化测试矩阵与 Kiro 7 件套**：真机 **41 项**完整冒烟套件（`tools/device/smoke.sh full`：**39/39** 172 秒 + `crash64/32` 崩溃探针）、云端 OCI Arm `device-smoke` CI（**31/31** 通过 `m3.18` `.tar.xz`）、**336+** 项 JVM 单元测试与属性测试，以及 `.kiro/` Steering、Skills、Hooks、Specs、自定义 Agent（`recipe-auditor`、`device-diagnostician`）与纯 Python MCP 服务（`tools/mcp/amphora_mcp.py`，5/5 通过）。
 
 ---
 
