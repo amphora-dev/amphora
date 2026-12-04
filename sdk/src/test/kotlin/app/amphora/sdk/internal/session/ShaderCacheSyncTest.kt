@@ -188,8 +188,10 @@ class ShaderCacheSyncTest {
     @Test
     fun `uploadDelta submits new recordings once and skips duplicates or invalid files`() {
         val received = ArrayList<ByteArray>()
+        val receivedShas = ArrayList<String?>()
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/v1/foz/dxvk3-vkd3d3/") { ex ->
+            receivedShas += ex.requestHeaders.getFirst("X-Content-Sha256")
             val body = ex.requestBody.readBytes()
             received += body
             val resp = """{"status":"accepted"}""".toByteArray()
@@ -218,6 +220,7 @@ class ShaderCacheSyncTest {
             assertEquals(1, first.skipped)
             assertEquals(1, received.size)
             assertArrayEquals(validFoz, received[0])
+            assertEquals(sha256(validFoz), receivedShas[0])
 
             // Second run skips already-uploaded hash
             val second = ShaderCacheSync.uploadDelta(baseUrl, "sync", rt, game, cacheDir, requireUnmetered = false)

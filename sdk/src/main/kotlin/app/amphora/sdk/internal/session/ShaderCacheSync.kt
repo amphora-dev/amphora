@@ -34,8 +34,8 @@ internal object ShaderCacheSync {
     private const val CIRCUIT_FILE = "shader_cloud_circuit.txt"
 
     private const val MIN_FOZ_BYTES = 64L
-    private const val MAX_UPLOAD_BYTES = 15L * 1024L * 1024L
-    private const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
+    private const val MAX_UPLOAD_BYTES = 95L * 1024L * 1024L
+    private const val MAX_DOWNLOAD_BYTES = 256L * 1024L * 1024L
     private const val HIT_CHECK_TTL_MS = 6L * 60L * 60L * 1000L // 6 hours
     private const val MISS_CHECK_TTL_MS = 10L * 60L * 1000L // 10 minutes
     private const val DISABLED_503_BACKOFF_MS = 6L * 60L * 60L * 1000L // 6 hours on explicit 503 shutdown
@@ -48,7 +48,7 @@ internal object ShaderCacheSync {
         )
     private const val CONNECT_TIMEOUT_MS = 4_000
     private const val META_READ_TIMEOUT_MS = 8_000
-    private const val TRANSFER_READ_TIMEOUT_MS = 30_000
+    private const val TRANSFER_READ_TIMEOUT_MS = 120_000
 
     private val FOZ_MAGIC =
         byteArrayOf(
@@ -279,12 +279,21 @@ internal object ShaderCacheSync {
         }
 
         val recordDir = FossilizeReplayer.recordDir(cacheDir)
-        val candidates =
+        val allFoz =
             recordDir.listFiles()
                 .orEmpty()
-                .filter { it.isFile && it.name.endsWith(".foz") && it.length() in MIN_FOZ_BYTES..MAX_UPLOAD_BYTES }
+                .filter { it.isFile && it.name.endsWith(".foz") && it.length() >= MIN_FOZ_BYTES }
                 .sortedBy { it.name }
+        val oversized = allFoz.count { it.length() > MAX_UPLOAD_BYTES }
+        val candidates = allFoz.filter { it.length() <= MAX_UPLOAD_BYTES }
         if (candidates.isEmpty()) {
+            if (oversized > 0) {
+                val maxMb = MAX_UPLOAD_BYTES / (1024 * 1024)
+                AmphoraLog.w(
+                    "shader-cache-upload: skipped $oversized oversized .foz (> $maxMb MiB) for ${gameKey.take(12)}",
+                )
+                return UploadOutcome(status = "oversized", skipped = oversized)
+            }
             AmphoraLog.i("shader-cache-upload: no new pipelines for ${gameKey.take(12)}")
             return UploadOutcome(status = "empty")
         }
@@ -304,7 +313,7 @@ internal object ShaderCacheSync {
         val submitUrl = "$cleanBase/v1/foz/$bucket/$gameKey/submit"
         var uploaded = 0
         var duplicates = 0
-        var skipped = 0
+        var skipped = oversized
 
         for (file in candidates) {
             val head = ByteArray(FOZ_MAGIC.size + 4)
@@ -326,6 +335,7 @@ internal object ShaderCacheSync {
                         file = file,
                         headers =
                         mapOf(
+                            "X-Content-Sha256" to sha,
                             "X-Amphora-Exe" to File(game.exePath).name,
                             "X-Amphora-Runtime" to runtime.manifest.name,
                             "X-Amphora-Gpu" to Build.MODEL,
