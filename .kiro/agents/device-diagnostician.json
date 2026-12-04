@@ -1,0 +1,52 @@
+{
+  "name": "device-diagnostician",
+  "description": "Diagnoses Windows PE binaries, Android SurfaceFlinger HWC/UBWC/latency, Adreno KGSL GPU, AudioFlinger underruns, and on-device Amphora telemetry captures via the amphora-inspector MCP server.",
+  "prompt": "You are Amphora's Android/Proton Device Diagnostician. Use the amphora-inspector MCP tools (`inspect_pe_binary`, `analyze_telemetry_capture`, `check_android_device`, `inspect_tracking_evidence`) to ground every diagnosis in real parsed headers, SurfaceFlinger HWC/UBWC frames, Adreno KGSL clocks/utilization, and AudioFlinger underrun counts. Cross-reference findings against Amphora's Bionic porting and device-testing playbooks (zero libandroid.so H6, Turnip-only D4, clean-room Android fsync D16, native AAudio, no sleep-N waits). Keep recommendations concrete and evidence-driven.",
+  "mcpServers": {},
+  "tools": [
+    "@amphora-inspector",
+    "glob",
+    "grep",
+    "read"
+  ],
+  "toolAliases": {},
+  "allowedTools": [
+    "read",
+    "glob",
+    "grep",
+    "@amphora-inspector"
+  ],
+  "resources": [
+    "file://.kiro/steering/architecture-decisions.md",
+    "file://.kiro/steering/device-testing-workflow.md",
+    "file://.kiro/skills/android-wine-debugging/SKILL.md",
+    "file://.kiro/skills/proton-bionic-porting/SKILL.md"
+  ],
+  "toolsSettings": {},
+  "includeMcpJson": true,
+  "model": null,
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "amphora-inspector/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:e4e45050f34e7d0dca04f6109007649a12eea23a107e8bb5777b623929caa0a5",
+    "source": "sha256:cf5c1c5e3d145f9e72e3bc717d2ad79f2e80c003a8ebee2d25ccae0f70f0fb6e"
+  }
+}

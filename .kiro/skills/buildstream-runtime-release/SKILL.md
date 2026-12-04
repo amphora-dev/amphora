@@ -24,7 +24,7 @@ orb -m bst-amd64 ./bst artifact checkout runtime.bst --directory out/runtime
 
 ## 2. Fast Incremental Wine Development Loop
 
-Edit Wine source in `/Users/sky/co/github/wine-arm64ec` (branch `amphora/exp-11.0-20261027b`). Do **not** use BuildStream workspaces for daily edits; use `dev/wine.sh` + `dev/push.sh`:
+Edit Wine source in `/Users/sky/co/github/wine-arm64ec` (branch `amphora/exp-11.0-20261123b`). Do **not** use BuildStream workspaces for daily edits; use `dev/wine.sh` + `dev/push.sh`:
 
 ```bash
 cd /Users/sky/co/github/amphora-engine
@@ -76,17 +76,17 @@ python3 ci/lint/check-pins.py
 1. **Zero-byte & `MZ` check**: Every file under `lib/wine/*-windows/*` must start with `MZ`; no file in the runtime may be all zeros.
 2. **16 KB page alignment**: Every ELF `LOAD` segment must report `0x4000` alignment via `llvm-readelf -lW` (API 30 floor set in `project.conf`'s `target-triple`).
 3. **H6 SONAME / `DT_NEEDED` / Platform-Library Collision Check**:
-   - Compares every file and `SONAME` under `$STAGE/lib/` against NDK API 30 sysroot libs and `scripts/android-system-libs.txt` (1,072 Android 16 `/system/lib64` & `/system_ext/lib64` libraries from Y700, with sentinels `libz.so`, `libssl.so`, `libcrypto.so`, `libexpat.so`, `libxml2.so`, `libpng.so`, `libjpeg.so`, `libsqlite.so`, `libEGL.so`, `libGLESv2.so`, `libvulkan.so`).
+   - Compares every file and `SONAME` under `$STAGE/lib/` against NDK API 30 sysroot libs and `scripts/android-system-libs.txt` (1,068 Android 16 `/system/lib64` & `/system_ext/lib64` libraries from Y700, with sentinels `libz.so`, `libssl.so`, `libcrypto.so`, `libexpat.so`, `libxml2.so`, `libpng.so`, `libjpeg.so`, `libsqlite.so`, `libEGL.so`, `libGLESv2.so`, `libvulkan.so`).
    - Verifies every ELF `DT_NEEDED` resolves strictly to shipped runtime libs or NDK API 30 libs, and Wine `SONAME_*` macros match.
    - Any new library added under `elements/libs/` (like `gmp`, `nettle`, `gnutls` with `--without-zlib --disable-cxx`) must pass H6 with zero shadowing.
 
 ## 4. Publishing a Release & Syncing `recipe.json`
 
-1. Push Wine commits to `amphora-dev/proton-wine` (`amphora/exp-11.0-20261027b`) first.
+1. Push Wine commits to `amphora-dev/proton-wine` (`amphora/exp-11.0-20261123b`) first.
 2. Update pins in `amphora-engine`, run the lint suite above, and push to `main`.
-3. Wait for `.github/workflows/build.yml` to finish and publish the GitHub Release containing `<name>.tar.gz`, `<name>.tar.gz.sha256`, and `runtime.env`.
+3. Wait for `.github/workflows/build.yml` to finish and publish the GitHub Release containing `<name>.tar.xz`, `<name>.tar.xz.sha256`, and `runtime.env`.
 4. Read `runtime.env` from the Release and update `/Users/sky/co/github/amphora-steam/sdk/src/main/assets/amphora/recipe.json`:
-   - `id`: bump milestone tag (e.g., `2026.11-m3.7`)
+   - `id`: bump milestone tag (e.g., `2026.12-m3.18`)
    - `runtime.name`, `runtime.url`, `runtime.sha256`, `runtime.size` (`RUNTIME_SIZE`), `runtime.files`, `runtime.bytes`
-   - `components`: update if any component (`wine`, `fex`, `dxvk`, `vkd3d`, `mesa`, `audio`) was added or removed (gating `SettingsCatalog.kt` availability)
-5. Build & install the updated debug APK on Y700, install the **clean CI runtime** via `RunActivity --es install 1`, run `tools/device/smoke.sh full` (all 26 checks), and record the verified Release ID, sha256, and evidence in `docs/TRACKING.md`.
+   - `components`: update if any component (`wine`, `fex`, `dxvk`, `vkd3d`, `mesa`, `opengl`, `audio`, `media`) was added or removed (gating `SettingsCatalog.kt` availability)
+5. Build & install the updated debug APK on Y700, install the **clean CI runtime** via `RunActivity --es install 1`, run `tools/device/smoke.sh full` (all 39 checks), and record the verified Release ID, sha256, and evidence in `docs/TRACKING.md`.

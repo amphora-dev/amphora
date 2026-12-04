@@ -49,10 +49,10 @@ fileMatchPattern: "tools/**"
 # Quick gate (~20s): hello64/32, vk-arm64/x64/x86, aio64-dx11, aio32-dx9
 tools/device/smoke.sh
 
-# Full 39-test regression gate (recipe 2026.12-m3.14): all AIO 64/32 backends (vk, gl, dx7-dx12),
-# presentwait64/32, audio64/32, media64/32, tls64/32, dns64/32, input64/32, font, cow (--expect-replace),
-# maps (H6 zero libandroid.so), winver, fsyncstress, p0test. Cloud Arm CI (`.github/workflows/device-smoke.yml`)
-# also runs automated tests on Mesa Lavapipe.
+# Full 41-test regression gate (recipe 2026.12-m3.18): 39 core tests (all AIO 64/32 backends vk, gl, dx7-dx12,
+# presentwait64/32, audio64/32, media64/32, tls64/32, dns64/32, input64/32, font, cow --expect-replace,
+# maps H6 zero libandroid.so, winver, fsyncstress, p0test) + 2 SEH crash probes (crash64/32).
+# Cloud Arm CI (`.github/workflows/device-smoke.yml`) runs 31/31 automated tests on Mesa Lavapipe.
 tools/device/smoke.sh full
 
 # Single 8-second benchmark run (prints mid-run CPU frequency caps—only compare equal caps)

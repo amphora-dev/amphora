@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "amphora-inspector": {
+      "command": "python3",
+      "args": [
+        "tools/mcp/amphora_mcp.py"
+      ],
+      "env": {}
+    }
+  }
+}

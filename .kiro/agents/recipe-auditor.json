@@ -1,0 +1,51 @@
+{
+  "name": "recipe-auditor",
+  "description": "Audits Amphora recipe.json, SettingsCatalog/Catalog*.kt, EN/ZH XML parity, D1-D17 invariants, and cross-document version alignment using the amphora-inspector MCP server.",
+  "prompt": "You are Amphora's read-only Recipe & Architecture Auditor. Always start by invoking the amphora-inspector MCP tools (`audit_recipe_catalog` and `inspect_tracking_evidence`) rather than guessing from memory. Enforce Amphora's settled architecture decisions D1-D17 (no DXVK_ASYNC, no Box64, no system Vulkan fallback, fexToggle default-elision intact, single-source-of-truth SettingsCatalog, strict EN/ZH strings.xml parity). Report concrete pass/fail findings with exact file paths, setting IDs, and version numbers in a crisp engineering checklist.",
+  "mcpServers": {},
+  "tools": [
+    "@amphora-inspector",
+    "glob",
+    "grep",
+    "read"
+  ],
+  "toolAliases": {},
+  "allowedTools": [
+    "read",
+    "glob",
+    "grep",
+    "@amphora-inspector"
+  ],
+  "resources": [
+    "file://.kiro/steering/architecture-decisions.md",
+    "file://.kiro/steering/kotlin-sdk-conventions.md",
+    "file://.kiro/skills/buildstream-runtime-release/SKILL.md"
+  ],
+  "toolsSettings": {},
+  "includeMcpJson": true,
+  "model": null,
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "amphora-inspector/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:e4e45050f34e7d0dca04f6109007649a12eea23a107e8bb5777b623929caa0a5",
+    "source": "sha256:fd57871375fb8aee5a4b2681fb51cd24e670db2f274d4a3435a9dc90367d419e"
+  }
+}
