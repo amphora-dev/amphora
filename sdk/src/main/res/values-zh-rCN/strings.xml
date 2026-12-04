@@ -7,14 +7,19 @@
     <string name="amphora_stage_launch">启动 Wine</string>
     <string name="amphora_stage_desktop">准备桌面环境</string>
     <string name="amphora_stage_game">等待游戏画面</string>
+    <string name="amphora_stage_ready">准备就绪</string>
     <string name="amphora_stage_running">运行中</string>
     <string name="amphora_stage_ending">正在结束</string>
     <string name="amphora_stage_failed">启动失败</string>
     <string name="amphora_btn_close">关闭</string>
     <string name="amphora_btn_cancel">取消</string>
+    <string name="amphora_btn_show_log">查看日志</string>
+    <string name="amphora_btn_hide_log">收起日志</string>
     <string name="amphora_btn_copy_log">复制日志</string>
     <string name="amphora_log_copied">已复制</string>
     <string name="amphora_menu_handle_desc">打开会话菜单</string>
+    <string name="amphora_menu_top_handle">顶部菜单手柄</string>
+    <string name="amphora_menu_top_handle_hint">可沿顶部拖动 · 关闭后可用返回手势打开菜单</string>
     <string name="amphora_trackpad_guide_title">触控板手势</string>
     <string name="amphora_trackpad_guide_move">单指滑动 · 移动光标</string>
     <string name="amphora_trackpad_guide_left">单指轻点 · 左键点击</string>
@@ -23,6 +28,7 @@
     <string name="amphora_trackpad_guide_scroll">双指上下滑 · 鼠标滚轮</string>
     <string name="amphora_trackpad_guide_dismiss">轻点任意处继续</string>
     <string name="amphora_log_tail">日志 · 末尾</string>
+    <string name="amphora_log_live">日志 · 实时</string>
     <string name="amphora_log_waiting">等待输出…</string>
     <string name="amphora_session_ending">正在结束会话</string>
     <string name="amphora_session_ending_detail">正在关闭 Wine 会话…</string>
@@ -39,6 +45,9 @@
     <string name="amphora_menu_tab_session">会话</string>
     <string name="amphora_menu_hud">性能浮层</string>
     <string name="amphora_menu_hud_position">浮层角落</string>
+    <string name="amphora_menu_hud_opacity">浮层透明度</string>
+    <string name="amphora_menu_hud_lock">锁定浮层位置</string>
+    <string name="amphora_menu_hud_lock_hint">锁定后触摸穿透 · 未锁定时可拖动或轻点切换档位</string>
     <string name="amphora_hud_pos_tl">左上</string>
     <string name="amphora_hud_pos_tr">右上</string>
     <string name="amphora_hud_pos_bl">左下</string>
@@ -242,7 +251,8 @@
     <string name="amphora_set_scale_rationale">等比不变形；整数倍适合像素风游戏，画面最锐利但可能留更宽的边；拉伸会变形。</string>
     <string name="amphora_target_host_geometry">宿主层几何</string>
 
-    <string name="amphora_opt_hud_fps">帧率</string>
+    <string name="amphora_opt_hud_mini">极简</string>
+    <string name="amphora_opt_hud_fps">简洁</string>
     <string name="amphora_opt_hud_detail">详细</string>
     <string name="amphora_set_hud_title">性能浮层</string>
     <string name="amphora_set_hud_summary">在画面上显示帧率或更详细的负载信息。</string>

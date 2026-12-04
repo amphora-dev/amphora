@@ -9,9 +9,11 @@ import app.amphora.sdk.internal.AmphoraJson
 import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.library.Game
 import java.io.File
+import java.io.InterruptedIOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.Serializable
 
 /**
@@ -87,12 +89,32 @@ internal object ShaderCacheSync {
         val durationMs: Long = 0L,
     )
 
+    internal data class UploadRequest(
+        val baseUrl: String,
+        val bucket: String,
+        val gameId: String,
+        val exeSha256: String,
+        val exeName: String,
+        val runtimeName: String,
+        val cacheDirPath: String,
+        val logFilePath: String? = null,
+    )
+
+    internal data class PendingUpload(
+        val status: String,
+        val request: UploadRequest? = null,
+        val fileCount: Int = 0,
+        val totalBytes: Long = 0L,
+        val oversized: Int = 0,
+    )
+
     data class UploadOutcome(
         val status: String = "ok",
         val uploaded: Int = 0,
         val duplicates: Int = 0,
         val skipped: Int = 0,
         val durationMs: Long = 0L,
+        val retryable: Boolean = false,
     )
 
     /**
@@ -247,6 +269,68 @@ internal object ShaderCacheSync {
         }
     }
 
+    /**
+     * Checks whether [cacheDir] has at least one new valid `.foz` delta worth scheduling for
+     * background upload, without making any network calls.
+     */
+    internal fun inspectPendingUpload(
+        baseUrl: String?,
+        mode: String,
+        runtime: InstalledRuntime,
+        game: Game,
+        cacheDir: File,
+        logFilePath: String? = null,
+        nowMs: Long = System.currentTimeMillis(),
+    ): PendingUpload {
+        val cleanBase = baseUrl?.trim()?.trimEnd('/').orEmpty()
+        if (mode != "sync") return PendingUpload("disabled_$mode")
+        if (cleanBase.isEmpty()) return PendingUpload("no_url")
+        if (runtime.manifest.fossilize == null) return PendingUpload("no_fossilize")
+        val gameKey = game.exeSha256.lowercase()
+        if (!SHA256_REGEX.matches(gameKey)) return PendingUpload("invalid_game_hash")
+        val circuitFile = circuitStateFile(cacheDir)
+        if (isCircuitOpen(circuitFile, nowMs)) return PendingUpload("circuit_open")
+
+        val allFoz = listRecordedFoz(cacheDir)
+        val oversized = allFoz.count { it.length() > MAX_UPLOAD_BYTES }
+        val candidates = allFoz.filter { it.length() <= MAX_UPLOAD_BYTES }
+        if (candidates.isEmpty()) {
+            return PendingUpload(if (oversized > 0) "oversized" else "empty", oversized = oversized)
+        }
+
+        val alreadyUploaded = loadUploadedHashes(cacheDir)
+        var pendingFiles = 0
+        var pendingBytes = 0L
+        for (file in candidates) {
+            if (!fileHasFozMagic(file)) continue
+            val sha = runCatching { sha256File(file) }.getOrNull() ?: continue
+            if (sha in alreadyUploaded) continue
+            pendingFiles++
+            pendingBytes += file.length()
+        }
+        if (pendingFiles == 0) {
+            return PendingUpload(if (oversized > 0) "oversized" else "up_to_date", oversized = oversized)
+        }
+        val request =
+            UploadRequest(
+                baseUrl = cleanBase,
+                bucket = shaderBucket(runtime.manifest),
+                gameId = game.id,
+                exeSha256 = gameKey,
+                exeName = File(game.exePath).name,
+                runtimeName = runtime.manifest.name,
+                cacheDirPath = cacheDir.path,
+                logFilePath = logFilePath,
+            )
+        return PendingUpload(
+            status = "ready",
+            request = request,
+            fileCount = pendingFiles,
+            totalBytes = pendingBytes,
+            oversized = oversized,
+        )
+    }
+
     /** Uploads newly recorded delta `.foz` archives after a session ends cleanly. */
     fun uploadDelta(
         baseUrl: String?,
@@ -258,7 +342,6 @@ internal object ShaderCacheSync {
         requireUnmetered: Boolean = true,
         nowMs: Long = System.currentTimeMillis(),
     ): UploadOutcome {
-        val t0 = System.currentTimeMillis()
         val cleanBase = baseUrl?.trim()?.trimEnd('/').orEmpty()
         if (mode != "sync") {
             AmphoraLog.i("shader-cache-upload: skipped (mode=$mode)")
@@ -268,6 +351,44 @@ internal object ShaderCacheSync {
         if (runtime.manifest.fossilize == null) return UploadOutcome(status = "no_fossilize", skipped = 1)
         val gameKey = game.exeSha256.lowercase()
         if (!SHA256_REGEX.matches(gameKey)) return UploadOutcome(status = "invalid_game_hash", skipped = 1)
+        val request =
+            UploadRequest(
+                baseUrl = cleanBase,
+                bucket = shaderBucket(runtime.manifest),
+                gameId = game.id,
+                exeSha256 = gameKey,
+                exeName = File(game.exePath).name,
+                runtimeName = runtime.manifest.name,
+                cacheDirPath = cacheDir.path,
+            )
+        return uploadDelta(
+            request = request,
+            context = context,
+            requireUnmetered = requireUnmetered,
+            nowMs = nowMs,
+        )
+    }
+
+    /**
+     * Uploads newly recorded `.foz` deltas described by [request]. Designed to run either
+     * directly or inside [ShaderUploadJobService] without needing live in-memory SDK state.
+     */
+    internal fun uploadDelta(
+        request: UploadRequest,
+        context: Context? = null,
+        requireUnmetered: Boolean = true,
+        nowMs: Long = System.currentTimeMillis(),
+        isCancelled: () -> Boolean = { false },
+        activeConnection: AtomicReference<HttpURLConnection?>? = null,
+    ): UploadOutcome {
+        val t0 = System.currentTimeMillis()
+        val cleanBase = request.baseUrl.trim().trimEnd('/')
+        if (cleanBase.isEmpty() || request.bucket.isBlank()) {
+            return UploadOutcome(status = "invalid_request", skipped = 1)
+        }
+        val gameKey = request.exeSha256.lowercase()
+        if (!SHA256_REGEX.matches(gameKey)) return UploadOutcome(status = "invalid_game_hash", skipped = 1)
+        val cacheDir = File(request.cacheDirPath)
         val circuitFile = circuitStateFile(cacheDir)
         if (isCircuitOpen(circuitFile, nowMs)) {
             AmphoraLog.i("shader-cache-upload: skipped (circuit_open)")
@@ -275,15 +396,10 @@ internal object ShaderCacheSync {
         }
         if (requireUnmetered && context != null && !isUnmeteredNetwork(context)) {
             AmphoraLog.i("shader-cache-upload: skipped (metered network)")
-            return UploadOutcome(status = "metered", skipped = 1)
+            return UploadOutcome(status = "metered", skipped = 1, retryable = true)
         }
 
-        val recordDir = FossilizeReplayer.recordDir(cacheDir)
-        val allFoz =
-            recordDir.listFiles()
-                .orEmpty()
-                .filter { it.isFile && it.name.endsWith(".foz") && it.length() >= MIN_FOZ_BYTES }
-                .sortedBy { it.name }
+        val allFoz = listRecordedFoz(cacheDir)
         val oversized = allFoz.count { it.length() > MAX_UPLOAD_BYTES }
         val candidates = allFoz.filter { it.length() <= MAX_UPLOAD_BYTES }
         if (candidates.isEmpty()) {
@@ -300,25 +416,23 @@ internal object ShaderCacheSync {
 
         val rootDir = FossilizeReplayer.rootDir(cacheDir).apply { mkdirs() }
         val uploadedFile = File(rootDir, UPLOADED_LOG)
-        val alreadyUploaded =
-            if (uploadedFile.isFile) {
-                runCatching { uploadedFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet() }
-                    .getOrElse { mutableSetOf() }
-            } else {
-                mutableSetOf()
-            }
-        readTrimmed(File(FossilizeReplayer.poolDir(cacheDir), CLOUD_SHA))?.let { alreadyUploaded += it }
+        val alreadyUploaded = loadUploadedHashes(cacheDir)
 
-        val bucket = shaderBucket(runtime.manifest)
+        val bucket = request.bucket
         val submitUrl = "$cleanBase/v1/foz/$bucket/$gameKey/submit"
         var uploaded = 0
         var duplicates = 0
         var skipped = oversized
+        var cancelled = false
+        var retryable = false
 
         for (file in candidates) {
-            val head = ByteArray(FOZ_MAGIC.size + 4)
-            val headRead = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
-            if (!hasFozMagic(head, headRead)) {
+            if (isCancelled()) {
+                cancelled = true
+                retryable = true
+                break
+            }
+            if (!fileHasFozMagic(file)) {
                 skipped++
                 continue
             }
@@ -336,15 +450,26 @@ internal object ShaderCacheSync {
                         headers =
                         mapOf(
                             "X-Content-Sha256" to sha,
-                            "X-Amphora-Exe" to File(game.exePath).name,
-                            "X-Amphora-Runtime" to runtime.manifest.name,
+                            "X-Amphora-Exe" to request.exeName,
+                            "X-Amphora-Runtime" to request.runtimeName,
                             "X-Amphora-Gpu" to Build.MODEL,
                         ),
+                        isCancelled = isCancelled,
+                        activeConnection = activeConnection,
                     )
                 }.getOrElse { e ->
-                    AmphoraLog.w("shader-cache-sync: upload failed (${e.message})")
-                    -1
+                    if (isCancelled()) {
+                        cancelled = true
+                        retryable = true
+                        AmphoraLog.i("shader-cache-sync: upload cancelled (${e.message})")
+                        -2
+                    } else {
+                        AmphoraLog.w("shader-cache-sync: upload failed (${e.message})")
+                        -1
+                    }
                 }
+
+            if (cancelled) break
 
             when (code) {
                 202 -> {
@@ -368,6 +493,7 @@ internal object ShaderCacheSync {
                 else -> {
                     if (code >= 500 || code < 0) {
                         tripCircuit(circuitFile, nowMs, explicitShutdown = false)
+                        retryable = true
                         skipped++
                         break
                     }
@@ -377,16 +503,49 @@ internal object ShaderCacheSync {
         }
         val ms = System.currentTimeMillis() - t0
         val shortKey = gameKey.take(12)
+        val status =
+            when {
+                cancelled -> "cancelled"
+                retryable -> "retry"
+                else -> "done"
+            }
         AmphoraLog.i(
-            "shader-cache-upload: $bucket/$shortKey uploaded=$uploaded dup=$duplicates skipped=$skipped ${ms}ms",
+            "shader-cache-upload: $bucket/$shortKey status=$status " +
+                "uploaded=$uploaded dup=$duplicates skipped=$skipped ${ms}ms",
         )
         return UploadOutcome(
-            status = "done",
+            status = status,
             uploaded = uploaded,
             duplicates = duplicates,
             skipped = skipped,
             durationMs = ms,
+            retryable = retryable,
         )
+    }
+
+    private fun listRecordedFoz(cacheDir: File): List<File> = FossilizeReplayer.recordDir(cacheDir)
+        .listFiles()
+        .orEmpty()
+        .filter { it.isFile && it.name.endsWith(".foz") && it.length() >= MIN_FOZ_BYTES }
+        .sortedBy { it.name }
+
+    private fun loadUploadedHashes(cacheDir: File): MutableSet<String> {
+        val uploadedFile = File(FossilizeReplayer.rootDir(cacheDir), UPLOADED_LOG)
+        val hashes =
+            if (uploadedFile.isFile) {
+                runCatching { uploadedFile.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toMutableSet() }
+                    .getOrElse { mutableSetOf() }
+            } else {
+                mutableSetOf()
+            }
+        readTrimmed(File(FossilizeReplayer.poolDir(cacheDir), CLOUD_SHA))?.let { hashes += it }
+        return hashes
+    }
+
+    private fun fileHasFozMagic(file: File): Boolean {
+        val head = ByteArray(FOZ_MAGIC.size + 4)
+        val headRead = runCatching { file.inputStream().use { it.read(head) } }.getOrDefault(0)
+        return hasFozMagic(head, headRead)
     }
 
     private fun majorVersion(version: String): String? = MAJOR_VERSION_REGEX.find(version)?.groupValues?.get(1)
@@ -492,26 +651,45 @@ internal object ShaderCacheSync {
         }
     }
 
-    private fun httpPostFile(url: String, file: File, headers: Map<String, String>): Int {
+    private fun httpPostFile(
+        url: String,
+        file: File,
+        headers: Map<String, String>,
+        isCancelled: () -> Boolean = { false },
+        activeConnection: AtomicReference<HttpURLConnection?>? = null,
+    ): Int {
+        val expectedLength = file.length()
         val conn =
             (URL(url).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 doOutput = true
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = TRANSFER_READ_TIMEOUT_MS
-                setFixedLengthStreamingMode(file.length())
+                setFixedLengthStreamingMode(expectedLength)
                 setRequestProperty("Content-Type", "application/octet-stream")
                 setRequestProperty("User-Agent", "Amphora-SDK/1")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
             }
+        activeConnection?.set(conn)
         return try {
+            val buf = ByteArray(32 * 1024)
+            var remaining = expectedLength
             file.inputStream().use { input ->
                 conn.outputStream.use { out ->
-                    input.copyTo(out, bufferSize = 32 * 1024)
+                    while (remaining > 0L) {
+                        if (isCancelled()) throw InterruptedIOException("upload cancelled")
+                        val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                        val n = input.read(buf, 0, toRead)
+                        if (n <= 0) throw InterruptedIOException("file truncated during upload")
+                        out.write(buf, 0, n)
+                        remaining -= n
+                    }
                 }
             }
+            if (isCancelled()) throw InterruptedIOException("upload cancelled")
             conn.responseCode
         } finally {
+            activeConnection?.compareAndSet(conn, null)
             conn.disconnect()
         }
     }

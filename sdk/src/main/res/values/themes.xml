@@ -1,8 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.Amphora.Session" parent="android:Theme.Material.NoActionBar.Fullscreen">
-        <item name="android:windowBackground">@android:color/black</item>
+        <item name="android:windowBackground">@color/amphora_session_canvas</item>
         <item name="android:windowLayoutInDisplayCutoutMode">always</item>
-        <item name="android:windowSplashScreenBackground">@android:color/black</item>
+        <!-- No starting window for launches from the app: the transition waits for the
+             session's first frame (the launch flood's color), so MainActivity's flood stays
+             on screen instead of a graphite splash. Launches from recents still get the
+             splash, which therefore stays graphite. -->
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:windowSplashScreenBackground">@color/amphora_session_canvas</item>
     </style>
 </resources>

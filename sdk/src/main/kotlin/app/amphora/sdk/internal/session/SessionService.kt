@@ -46,11 +46,10 @@ internal class SessionService : Service() {
             leave()
             return
         }
-        // System dispatches onTaskRemoved for every task of this package; ignore
-        // dismissing the library card and only end when the session task is swiped away.
-        if (rootIntent?.component?.className == SessionActivity::class.java.name) {
-            SessionHost.end()
-        }
+        // SessionActivity shares the host task when launched from the library (rootIntent is
+        // MainActivity) or owns its own task when launched standalone (RunActivity). Either way,
+        // dismissing the app card from recents ends the active session cleanly.
+        SessionHost.end()
     }
 
     private fun promote(title: String) {

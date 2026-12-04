@@ -92,21 +92,30 @@ internal class PresentTracker(
             val spanNs = newestNs - oldestNs
             if (inWindow < 2 || spanNs <= 0L) return PresentMetrics.Idle
             val avgFrameNs = spanNs.toDouble() / (inWindow - 1)
-            val intervalCount = minOf(count - 1, GRAPH_FRAMES)
-            val recentMs = ArrayList<Float>(intervalCount)
-            val startOffset = intervalCount
-            for (k in startOffset downTo 1) {
+            val lowWindow = minOf(count - 1, LOWS_FRAMES)
+            val allIntervals = ArrayList<Float>(lowWindow)
+            for (k in lowWindow downTo 1) {
                 val prev = timestamps[(newestIdx - k) and MASK]
                 val curr = timestamps[(newestIdx - k + 1) and MASK]
                 val dtMs = ((curr - prev) / NANOS_PER_MILLISECOND).toFloat()
-                if (dtMs > 0f && dtMs < 500f) recentMs.add(dtMs)
+                if (dtMs > 0f && dtMs < 500f) allIntervals.add(dtMs)
             }
+            val recentMs =
+                if (allIntervals.size > GRAPH_FRAMES) {
+                    allIntervals.subList(allIntervals.size - GRAPH_FRAMES, allIntervals.size).toList()
+                } else {
+                    allIntervals
+                }
             val low1 =
-                if (recentMs.size >= 8) {
-                    val sorted = recentMs.sorted()
-                    val p99Idx = ((sorted.size - 1) * 0.99f).toInt().coerceIn(0, sorted.lastIndex)
-                    val p99Ms = sorted[p99Idx]
-                    if (p99Ms > 0f) 1000f / p99Ms else 0f
+                if (allIntervals.size >= 8) {
+                    val sorted = allIntervals.sorted()
+                    val worstCount = (sorted.size / 100).coerceAtLeast(1)
+                    var worstSum = 0.0
+                    for (j in (sorted.size - worstCount) until sorted.size) {
+                        worstSum += sorted[j]
+                    }
+                    val avgWorstMs = worstSum / worstCount
+                    if (avgWorstMs > 0.0) (1000.0 / avgWorstMs).toFloat() else 0f
                 } else {
                     0f
                 }
@@ -128,8 +137,9 @@ internal class PresentTracker(
     }
 
     companion object {
-        private const val CAPACITY = 512
+        private const val CAPACITY = 1024
         private const val MASK = CAPACITY - 1
+        private const val LOWS_FRAMES = 600
         private const val GRAPH_FRAMES = 90
         private const val NANOS_PER_SECOND = 1_000_000_000.0
         private const val NANOS_PER_MILLISECOND = 1_000_000.0

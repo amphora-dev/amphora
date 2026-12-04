@@ -12,9 +12,12 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.net.InetSocketAddress
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -326,5 +329,114 @@ class ShaderCacheSyncTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `inspectPendingUpload detects new files, skips uploaded hashes, and computes exact byte count`() {
+        val rt = makeRuntime()
+        val game = makeGame()
+        val cacheDir = tmp.newFolder("cache-inspect")
+        val recordDir = FossilizeReplayer.recordDir(cacheDir).apply { mkdirs() }
+
+        // Empty record dir -> no job needed
+        val empty = ShaderCacheSync.inspectPendingUpload("https://example.invalid", "sync", rt, game, cacheDir)
+        assertEquals("empty", empty.status)
+        assertNull(empty.request)
+
+        // Two valid .foz files + one corrupt file
+        val f1 = fakeFoz(10, 256)
+        val f2 = fakeFoz(11, 512)
+        File(recordDir, "app_cache.1.foz").writeBytes(f1)
+        File(recordDir, "app_cache.2.foz").writeBytes(f2)
+        File(recordDir, "corrupt.foz").writeBytes(ByteArray(128))
+
+        val ready = ShaderCacheSync.inspectPendingUpload("https://example.invalid", "sync", rt, game, cacheDir)
+        assertEquals("ready", ready.status)
+        assertNotNull(ready.request)
+        assertEquals(2, ready.fileCount)
+        assertEquals(768L, ready.totalBytes)
+
+        // Download-only mode must not schedule
+        val dlOnly = ShaderCacheSync.inspectPendingUpload("https://example.invalid", "download", rt, game, cacheDir)
+        assertEquals("disabled_download", dlOnly.status)
+        assertNull(dlOnly.request)
+
+        // Marking both hashes uploaded makes repeat check return up_to_date
+        val uploadedLog = File(FossilizeReplayer.rootDir(cacheDir), "record.uploaded")
+        uploadedLog.writeText("${sha256(f1)}\n${sha256(f2)}\n")
+        val done = ShaderCacheSync.inspectPendingUpload("https://example.invalid", "sync", rt, game, cacheDir)
+        assertEquals("up_to_date", done.status)
+        assertNull(done.request)
+    }
+
+    @Test
+    fun `cancelled upload marks retryable without tripping circuit breaker`() {
+        val rt = makeRuntime()
+        val game = makeGame()
+        val cacheRoot = tmp.newFolder("cache-cancel")
+        val cacheDir = File(cacheRoot, "games/g1").apply { mkdirs() }
+        val recordDir = FossilizeReplayer.recordDir(cacheDir).apply { mkdirs() }
+        File(recordDir, "app_cache.1.foz").writeBytes(fakeFoz(21, 256))
+
+        val pending = ShaderCacheSync.inspectPendingUpload("http://127.0.0.1:1", "sync", rt, game, cacheDir)
+        val request = pending.request!!
+        val cancelled = AtomicBoolean(true)
+
+        val outcome =
+            ShaderCacheSync.uploadDelta(
+                request = request,
+                requireUnmetered = false,
+                isCancelled = { cancelled.get() },
+            )
+        assertEquals("cancelled", outcome.status)
+        assertTrue(outcome.retryable)
+        assertEquals(0, outcome.uploaded)
+
+        // Circuit breaker must NOT have been tripped by local cancellation
+        val next = ShaderCacheSync.inspectPendingUpload("http://127.0.0.1:1", "sync", rt, game, cacheDir)
+        assertEquals("ready", next.status)
+        assertNotNull(next.request)
+    }
+
+    @Test
+    fun `500 server error marks retryable while 503 explicit shutdown does not`() {
+        var codeToReturn = 500
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            ex.requestBody.readBytes()
+            ex.sendResponseHeaders(codeToReturn, -1)
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val rt = makeRuntime()
+            val game = makeGame()
+
+            val cache500 = tmp.newFolder("cache-500")
+            FossilizeReplayer.recordDir(cache500).apply { mkdirs() }
+                .let { File(it, "app_cache.1.foz").writeBytes(fakeFoz(31, 256)) }
+            val r500 = ShaderCacheSync.uploadDelta(baseUrl, "sync", rt, game, cache500, requireUnmetered = false)
+            assertEquals("retry", r500.status)
+            assertTrue(r500.retryable)
+
+            codeToReturn = 503
+            val cache503 = tmp.newFolder("cache-503")
+            FossilizeReplayer.recordDir(cache503).apply { mkdirs() }
+                .let { File(it, "app_cache.1.foz").writeBytes(fakeFoz(32, 256)) }
+            val r503 = ShaderCacheSync.uploadDelta(baseUrl, "sync", rt, game, cache503, requireUnmetered = false)
+            assertEquals("done", r503.status)
+            assertFalse(r503.retryable)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun `jobIdFor is deterministic and stays in Amphora namespace range`() {
+        val id1 = ShaderUploadJobService.jobIdFor("sf6-bench")
+        val id2 = ShaderUploadJobService.jobIdFor("sf6-bench")
+        assertEquals(id1, id2)
+        assertEquals(0x414D_0000, id1 and 0xFFFF_8000.toInt())
+        assertTrue(id1 > 0)
     }
 }

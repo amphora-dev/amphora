@@ -56,6 +56,9 @@ internal object WineDriver {
         fun onSetPointerCapture(capture: Boolean) = Unit
 
         fun onGamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) = Unit
+
+        /** First 3D swapchain frame committed to SurfaceFlinger by the native presenter. */
+        fun onFramePresented() = Unit
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -70,6 +73,10 @@ internal object WineDriver {
         private set
 
     @Volatile private var listener: Listener? = null
+
+    @Volatile private var nativePresentsProbe: Boolean? = null
+
+    private val emptyTimestamps = LongArray(0)
 
     /**
      * Loads the driver's Unix libraries from [unixLibDir]. Blocking; call off
@@ -138,6 +145,34 @@ internal object WineDriver {
         hatY: Int,
     )
 
+    private external fun wine_drain_presents(outTimestampsNs: LongArray): Int
+
+    /** True when the loaded `wineandroid.so` exposes native 3D present timestamps and first-frame wakeup. */
+    fun supportsNativePresents(): Boolean {
+        if (!loaded) return false
+        nativePresentsProbe?.let { return it }
+        val ok =
+            try {
+                wine_drain_presents(emptyTimestamps)
+                true
+            } catch (_: UnsatisfiedLinkError) {
+                false
+            }
+        nativePresentsProbe = ok
+        return ok
+    }
+
+    /** Drains queued 3D present timestamps (CLOCK_MONOTONIC ns) into [outTimestampsNs]; returns count written. */
+    fun drainPresents(outTimestampsNs: LongArray): Int {
+        if (!supportsNativePresents()) return 0
+        return try {
+            wine_drain_presents(outTimestampsNs)
+        } catch (_: UnsatisfiedLinkError) {
+            nativePresentsProbe = false
+            0
+        }
+    }
+
     // Callbacks, looked up by name and signature by wine_init.
 
     fun createDesktopView() {
@@ -166,6 +201,10 @@ internal object WineDriver {
 
     fun gamepadRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
         post { it.onGamepadRumble(id, lowFreq, highFreq, durationMs) }
+    }
+
+    fun framePresented() {
+        post { it.onFramePresented() }
     }
 
     @Suppress("LongParameterList")

@@ -1,8 +1,11 @@
 package app.amphora.sdk.session
 
+import android.app.Activity
 import android.app.ActivityManager
+import android.app.ActivityOptions
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import app.amphora.sdk.R
 import app.amphora.sdk.container.PrefixStore
 import app.amphora.sdk.engine.Recipe
@@ -23,7 +26,9 @@ import app.amphora.sdk.internal.session.SessionProblemDetector
 import app.amphora.sdk.internal.session.SessionRecord
 import app.amphora.sdk.internal.session.SessionRecords
 import app.amphora.sdk.internal.session.SessionSpec
+import app.amphora.sdk.internal.session.SessionWarmup
 import app.amphora.sdk.internal.session.ShaderCacheSync
+import app.amphora.sdk.internal.session.ShaderUploadJobService
 import app.amphora.sdk.internal.session.WineProcesses
 import app.amphora.sdk.internal.session.WineServer
 import app.amphora.sdk.library.Game
@@ -69,15 +74,19 @@ public class SessionController internal constructor(
     private val recipe: Recipe? = null,
     private val shaderCloudMode: suspend (Game) -> String = { "off" },
     private val isAlive: () -> Boolean = SessionLock(paths.sessionLock)::heldByOther,
-    private val startSession: (SessionSpec) -> Unit = { spec ->
-        val ctx = requireNotNull(context)
-        ctx.startActivity(
-            SessionActivity.launchIntent(ctx, AmphoraJson.encodeToString(SessionSpec.serializer(), spec)),
-        )
-    },
+    private val startSession: ((SessionSpec) -> Unit)? = null,
     private val resumeSession: () -> Unit = {
         val ctx = requireNotNull(context)
-        ctx.startActivity(SessionActivity.resumeIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        val options =
+            ActivityOptions.makeCustomAnimation(
+                ctx,
+                R.anim.amphora_session_enter,
+                R.anim.amphora_session_hold,
+            )
+        ctx.startActivity(
+            SessionActivity.resumeIntent(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            options.toBundle(),
+        )
     },
     private val killServer: (SessionSpec) -> Unit = WineServer::kill,
     private val killServerForce: (SessionSpec) -> Unit = { spec ->
@@ -148,7 +157,14 @@ public class SessionController internal constructor(
         return LaunchPreview(plan.config, plan.spec.argv(), plan.spec.workingDir, plan.warnings)
     }
 
-    public suspend fun launch(target: LaunchTarget): LaunchResult {
+    public suspend fun launch(
+        target: LaunchTarget,
+        floodColor: Int? = null,
+        hostActivity: Activity? = null,
+        awaitReadyToPresent: (suspend () -> Unit)? = null,
+        /** When the user asked for the launch (wall clock); the session's timer counts from it. */
+        launchStartedAt: Long? = null,
+    ): LaunchResult {
         val installed = runtime.current ?: return LaunchResult.RuntimeNotReady
         observe()?.let { return LaunchResult.Busy(it) }
         val displayTitle =
@@ -169,11 +185,14 @@ public class SessionController internal constructor(
                     withContext(io) { sweepProcesses(0L, null) }
                 }
             }
+            // Start the session process now, beside prepare(), so it is warm when the activity starts.
+            if (startSession == null) context?.let(SessionWarmup::bind)
             val plan = planner.plan(target, installed)
             logs.prune(LogStore.KEEP - 1)
             val finalSpec = prepare(plan, target)
             step(LaunchStep.Starting)
-            start(finalSpec)
+            awaitReadyToPresent?.invoke()
+            start(finalSpec, floodColor, hostActivity, launchStartedAt)
             AmphoraLog.i("session ${finalSpec.id}: ${finalSpec.argv()}")
             // Stay "launching" until the session process reports in, so the UI does not flash idle.
             awaitRecord(finalSpec.id)
@@ -184,6 +203,7 @@ public class SessionController internal constructor(
             AmphoraLog.e("launch failed", e)
             LaunchResult.Failed(e.message ?: e.javaClass.simpleName)
         } finally {
+            if (startSession == null) context?.let(SessionWarmup::unbind)
             launching.value = null
         }
     }
@@ -223,6 +243,11 @@ public class SessionController internal constructor(
         } finally {
             ending.value = false
         }
+    }
+
+    /** Immediately re-checks whether the session process is still alive (used on host return). */
+    public suspend fun refresh() {
+        observe()
     }
 
     /** Reads the record, and finalizes it if its process is gone. */
@@ -267,20 +292,41 @@ public class SessionController internal constructor(
                 scope.launch(io) {
                     val game = library.games.value?.firstOrNull { it.id == gameId } ?: return@launch
                     val mode = runCatching { shaderCloudMode(game) }.getOrDefault("off")
-                    val upload =
-                        ShaderCacheSync.uploadDelta(
+                    val pending =
+                        ShaderCacheSync.inspectPendingUpload(
                             baseUrl = baseUrl,
                             mode = mode,
                             runtime = installed,
                             game = game,
                             cacheDir = paths.gameCache(game.id),
-                            context = context,
+                            logFilePath = logFile.path,
                         )
-                    sessionLog.line(
-                        "shader-cache upload: mode=$mode status=${upload.status} " +
-                            "uploaded=${upload.uploaded} dup=${upload.duplicates} skipped=${upload.skipped} " +
-                            "${upload.durationMs}ms",
-                    )
+                    val request = pending.request
+                    if (request == null) {
+                        sessionLog.line(
+                            "shader-cache upload: mode=$mode status=${pending.status} skipped=${pending.oversized}",
+                        )
+                        return@launch
+                    }
+                    val scheduled =
+                        context != null &&
+                            ShaderUploadJobService.schedule(context, request, pending.totalBytes)
+                    if (scheduled) {
+                        sessionLog.line(
+                            "shader-cache upload: scheduled ${pending.fileCount} file(s) (${pending.totalBytes}B)",
+                        )
+                    } else {
+                        val upload =
+                            ShaderCacheSync.uploadDelta(
+                                request = request,
+                                context = context,
+                            )
+                        sessionLog.line(
+                            "shader-cache upload: mode=$mode status=${upload.status} " +
+                                "uploaded=${upload.uploaded} dup=${upload.duplicates} skipped=${upload.skipped} " +
+                                "${upload.durationMs}ms",
+                        )
+                    }
                 }
             }
         }
@@ -337,6 +383,7 @@ public class SessionController internal constructor(
             var syncOutcome: ShaderCacheSync.SyncOutcome? = null
             var replayOutcome: FossilizeReplayer.ReplayOutcome? = null
             if (game != null) {
+                context?.let { ShaderUploadJobService.cancel(it, game.id) }
                 syncOutcome =
                     ShaderCacheSync.syncBeforeLaunch(
                         baseUrl = recipe?.shaderCacheUrl,
@@ -391,8 +438,42 @@ public class SessionController internal constructor(
         launching.update { it?.copy(step = step) }
     }
 
-    private fun start(spec: SessionSpec) {
-        startSession(spec)
+    private fun start(spec: SessionSpec, floodColor: Int?, hostActivity: Activity?, launchStartedAt: Long?) {
+        startSession?.let {
+            it(spec)
+            return
+        }
+        val ctx = hostActivity ?: requireNotNull(context)
+        val inHostTask = hostActivity != null
+        val intent =
+            SessionActivity.launchIntent(
+                context = ctx,
+                specJson = AmphoraJson.encodeToString(SessionSpec.serializer(), spec),
+                floodColor = floodColor,
+                launchStartedAt = launchStartedAt,
+                inHostTask = inHostTask,
+            )
+        if (floodColor != null) {
+            val options =
+                ActivityOptions.makeCustomAnimation(
+                    ctx,
+                    R.anim.amphora_no_anim,
+                    R.anim.amphora_no_anim,
+                )
+            ctx.startActivity(intent, options.toBundle())
+            if (hostActivity != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                @Suppress("DEPRECATION")
+                hostActivity.overridePendingTransition(R.anim.amphora_no_anim, R.anim.amphora_no_anim)
+            }
+        } else {
+            val options =
+                ActivityOptions.makeCustomAnimation(
+                    ctx,
+                    R.anim.amphora_session_enter,
+                    R.anim.amphora_session_hold,
+                )
+            ctx.startActivity(intent, options.toBundle())
+        }
     }
 
     private suspend fun awaitRecord(id: String) {

@@ -88,6 +88,24 @@ class GameSurfaceLayoutTest {
         assertEquals(PresentMetrics.Idle, tracker.snapshot(nowNs = startNs + 36 * stepNs))
     }
 
+    @Test
+    fun `present tracker computes 1 percent low across a 600-frame window`() {
+        val tracker = PresentTracker(windowNs = 1_000_000_000L, idleTimeoutNs = 1_500_000_000L)
+        val stepNs = 16_666_667L
+        var ts = 10_000_000_000L
+        tracker.recordPresent(ts)
+        // 500 intervals: 1 isolated 50ms hitch + 499 steady 16.67ms frames.
+        // Slowest 1% (5 frames) = (50 + 4 * 16.67) / 5 = 23.33ms -> ~42.9 FPS, not dragged to 20 FPS by 1 spike.
+        for (i in 1..500) {
+            ts += if (i == 250) 50_000_000L else stepNs
+            tracker.recordPresent(ts)
+        }
+        val metrics = tracker.snapshot(nowNs = ts + 5_000_000L)
+        assertEquals(60f, metrics.fps, 0.25f)
+        assertEquals(42.86f, metrics.low1Fps, 0.5f)
+        assertEquals(90, metrics.recentFrameTimesMs.size)
+    }
+
     private fun transform(w: Int, h: Int, containerW: Int, containerH: Int, mode: ScaleMode) =
         GameSurfaceLayout.transform(w, h, containerW, containerH, mode)
 

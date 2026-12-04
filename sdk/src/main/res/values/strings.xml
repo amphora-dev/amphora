@@ -7,14 +7,19 @@
     <string name="amphora_stage_launch">Starting Wine</string>
     <string name="amphora_stage_desktop">Preparing desktop</string>
     <string name="amphora_stage_game">Launching game</string>
+    <string name="amphora_stage_ready">Ready</string>
     <string name="amphora_stage_running">Running</string>
     <string name="amphora_stage_ending">Ending</string>
     <string name="amphora_stage_failed">Launch failed</string>
     <string name="amphora_btn_close">Close</string>
     <string name="amphora_btn_cancel">Cancel</string>
+    <string name="amphora_btn_show_log">Show Log</string>
+    <string name="amphora_btn_hide_log">Hide Log</string>
     <string name="amphora_btn_copy_log">Copy Log</string>
     <string name="amphora_log_copied">Copied</string>
     <string name="amphora_menu_handle_desc">Open session menu</string>
+    <string name="amphora_menu_top_handle">Top Menu Handle</string>
+    <string name="amphora_menu_top_handle_hint">Drag along top edge · Back gesture always opens menu</string>
     <string name="amphora_trackpad_guide_title">Trackpad Gestures</string>
     <string name="amphora_trackpad_guide_move">1-finger drag · Move cursor</string>
     <string name="amphora_trackpad_guide_left">1-finger tap · Left click</string>
@@ -23,6 +28,7 @@
     <string name="amphora_trackpad_guide_scroll">2-finger drag · Scroll wheel</string>
     <string name="amphora_trackpad_guide_dismiss">Tap anywhere to continue</string>
     <string name="amphora_log_tail">Log · tail</string>
+    <string name="amphora_log_live">Log · live</string>
     <string name="amphora_log_waiting">Waiting for output…</string>
     <string name="amphora_session_ending">Ending session</string>
     <string name="amphora_session_ending_detail">Closing Wine session…</string>
@@ -39,6 +45,9 @@
     <string name="amphora_menu_tab_session">Session</string>
     <string name="amphora_menu_hud">Performance HUD</string>
     <string name="amphora_menu_hud_position">HUD Corner</string>
+    <string name="amphora_menu_hud_opacity">HUD Opacity</string>
+    <string name="amphora_menu_hud_lock">Lock HUD Position</string>
+    <string name="amphora_menu_hud_lock_hint">Touches pass through when locked · Drag or tap HUD to cycle when unlocked</string>
     <string name="amphora_hud_pos_tl">TL</string>
     <string name="amphora_hud_pos_tr">TR</string>
     <string name="amphora_hud_pos_bl">BL</string>
@@ -251,7 +260,8 @@
     <string name="amphora_set_scale_rationale">Fit preserves aspect ratio without distortion. Integer scaling keeps pixel-art games razor sharp with wider borders. Stretch fills the screen but distorts proportions.</string>
     <string name="amphora_target_host_geometry">Host surface geometry</string>
 
-    <string name="amphora_opt_hud_fps">FPS</string>
+    <string name="amphora_opt_hud_mini">Mini</string>
+    <string name="amphora_opt_hud_fps">Bar</string>
     <string name="amphora_opt_hud_detail">Detailed</string>
     <string name="amphora_set_hud_title">Performance HUD</string>
     <string name="amphora_set_hud_summary">Show frame rate or detailed telemetry overlaid on the game.</string>

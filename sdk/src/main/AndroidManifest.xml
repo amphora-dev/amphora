@@ -16,19 +16,20 @@
         <!-- The game window. Its own process because wineandroid's driver owns
              the process: wine_init() binds the device socket for the process's
              lifetime and the driver _exit()s the process when the desktop
-             goes away. Its own task so the session sits beside the app in
-             recents rather than on top of the library. Landscape is a hint:
-             Android 16 ignores it on large screens, and the surface letterboxes
-             the desktop into whatever size the window gets. -->
+             goes away. Shares the app's task when launched from the library so
+             in-task Activity transitions (0ms flood handoff) work on Android 14–16
+             without OEM cross-task animations; standalone launchers (RunActivity)
+             still pass FLAG_ACTIVITY_NEW_TASK. Landscape is a hint: Android 16
+             ignores it on large screens, and the surface letterboxes the desktop
+             into whatever size the window gets. -->
         <activity
             android:name="app.amphora.sdk.internal.session.SessionActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection|touchscreen|mcc|mnc"
             android:excludeFromRecents="false"
             android:exported="false"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:process=":wine"
             android:screenOrientation="sensorLandscape"
-            android:taskAffinity="${applicationId}.session"
             android:theme="@style/Theme.Amphora.Session"
             android:windowSoftInputMode="stateHidden|adjustNothing"
             tools:ignore="DiscouragedApi" />
@@ -46,6 +47,21 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Runs a Windows game the user started; it must keep running, with its network connections, while the user switches apps" />
         </service>
+
+        <!-- Does nothing: binding it starts the :wine process while the app prepares a
+             launch, so SessionActivity finds a warm process. Never touches the driver. -->
+        <service
+            android:name="app.amphora.sdk.internal.session.SessionWarmup"
+            android:exported="false"
+            android:process=":wine" />
+
+        <!-- Uploads newly recorded Fossilize .foz shader deltas on unmetered networks.
+             Running inside JobScheduler keeps background network access alive on Android 15+
+             after the user leaves the app following a game session. -->
+        <service
+            android:name="app.amphora.sdk.internal.session.ShaderUploadJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Shares session logs (LogStore.shareUri); read access is granted per share. -->
         <provider

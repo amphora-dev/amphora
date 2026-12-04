@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
 /**
- * The five Material Outlined icons used by [SessionOverlay], inlined so `:sdk`
+ * The Material Outlined icons used by [SessionOverlay], inlined so `:sdk`
  * does not pull the 34 MB `material-icons-extended` artifact onto SDK consumers.
  */
 internal object OverlayIcons {
@@ -152,6 +152,71 @@ internal object OverlayIcons {
             curveToRelative(0f, 4.97f, 4.03f, 9.0f, 9.0f, 9.0f)
             reflectiveCurveToRelative(9.0f, -4.03f, 9.0f, -9.0f)
             curveToRelative(0f, -2.74f, -1.23f, -5.18f, -3.17f, -6.83f)
+            close()
+        }
+    }
+
+    val Terminal: ImageVector by lazy {
+        icon("OverlayIcons.Terminal") {
+            moveTo(20.0f, 4.0f)
+            horizontalLineTo(4.0f)
+            curveTo(2.89f, 4.0f, 2.0f, 4.9f, 2.0f, 6.0f)
+            verticalLineToRelative(12.0f)
+            curveToRelative(0.0f, 1.1f, 0.89f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(16.0f)
+            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+            verticalLineTo(6.0f)
+            curveTo(22.0f, 4.9f, 21.11f, 4.0f, 20.0f, 4.0f)
+            close()
+            moveTo(20.0f, 18.0f)
+            horizontalLineTo(4.0f)
+            verticalLineTo(8.0f)
+            horizontalLineToRelative(16.0f)
+            verticalLineTo(18.0f)
+            close()
+            moveTo(18.0f, 17.0f)
+            horizontalLineToRelative(-6.0f)
+            verticalLineToRelative(-2.0f)
+            horizontalLineToRelative(6.0f)
+            verticalLineTo(17.0f)
+            close()
+            moveTo(7.5f, 17.0f)
+            lineToRelative(-1.41f, -1.41f)
+            lineTo(8.67f, 13.0f)
+            lineToRelative(-2.59f, -2.59f)
+            lineTo(7.5f, 9.0f)
+            lineToRelative(4.0f, 4.0f)
+            lineTo(7.5f, 17.0f)
+            close()
+        }
+    }
+
+    val Copy: ImageVector by lazy {
+        icon("OverlayIcons.Copy") {
+            moveTo(16.0f, 1.0f)
+            horizontalLineTo(4.0f)
+            curveTo(2.9f, 1.0f, 2.0f, 1.9f, 2.0f, 3.0f)
+            verticalLineToRelative(14.0f)
+            horizontalLineToRelative(2.0f)
+            verticalLineTo(3.0f)
+            horizontalLineToRelative(12.0f)
+            verticalLineTo(1.0f)
+            close()
+            moveTo(19.0f, 5.0f)
+            horizontalLineTo(8.0f)
+            curveTo(6.9f, 5.0f, 6.0f, 5.9f, 6.0f, 7.0f)
+            verticalLineToRelative(14.0f)
+            curveToRelative(0.0f, 1.1f, 0.9f, 2.0f, 2.0f, 2.0f)
+            horizontalLineToRelative(11.0f)
+            curveToRelative(1.1f, 0.0f, 2.0f, -0.9f, 2.0f, -2.0f)
+            verticalLineTo(7.0f)
+            curveTo(21.0f, 5.9f, 20.1f, 5.0f, 19.0f, 5.0f)
+            close()
+            moveTo(19.0f, 21.0f)
+            horizontalLineTo(8.0f)
+            verticalLineTo(7.0f)
+            horizontalLineToRelative(11.0f)
+            verticalLineTo(21.0f)
             close()
         }
     }

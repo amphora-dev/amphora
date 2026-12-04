@@ -18,12 +18,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -49,17 +49,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -81,99 +82,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Layer 1 — Strictly non-interactive in-session overlay (hosted inside a touch-passthrough
- * wrapper so zero touch events are ever intercepted):
- * 1. Amphora Instrument Performance HUD (Bar / Graph, anchored inside the actual game surface rect).
+ * Layer 1 — Strictly non-interactive full-screen in-session overlay (hosted inside a
+ * touch-passthrough wrapper so zero touch events are ever intercepted):
+ * 1. Trackpad virtual cursor projected cleanly through [SurfaceTransform].
  * 2. First-launch back-gesture menu hint pill (top-center, auto-fades after 3s).
- * 3. Trackpad virtual cursor projected cleanly through [SurfaceTransform].
+ * 3. Brief receipt pill when switching scaling or touch mode.
  */
 @Composable
-internal fun SessionHudLayer(
-    ui: SessionUi,
-    presentMetrics: () -> PresentMetrics,
-    transform: SurfaceTransform?,
-    cursor: TrackpadCursorState,
-) {
+internal fun SessionHudLayer(ui: SessionUi, transform: SurfaceTransform?, cursor: TrackpadCursorState) {
     if (ui.stage != Stage.Running) return
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         if (ui.touchMode == TouchMode.Trackpad && transform != null) {
             TrackpadCursorIndicator(cursor = cursor, transform = transform)
-        }
-
-        if (ui.hud != HudMode.Off) {
-            val density = LocalDensity.current
-            val layoutDir = LocalLayoutDirection.current
-            val safe = WindowInsets.safeDrawing.asPaddingValues()
-            val screenW = constraints.maxWidth.toFloat()
-            val screenH = constraints.maxHeight.toFloat()
-            val (startDp, topDp, endDp, bottomDp) =
-                with(density) {
-                    val safeLeft = safe.calculateLeftPadding(layoutDir).toPx()
-                    val safeTop = safe.calculateTopPadding().toPx()
-                    val safeRight = safe.calculateRightPadding(layoutDir).toPx()
-                    val safeBottom = safe.calculateBottomPadding().toPx()
-                    if (transform != null && screenW > 0f && screenH > 0f) {
-                        val gameLeft = transform.offsetX
-                        val gameTop = transform.offsetY
-                        val gameRight = transform.offsetX + ui.desktop.width * transform.scaleX
-                        val gameBottom = transform.offsetY + ui.desktop.height * transform.scaleY
-                        val left = maxOf(safeLeft, gameLeft).coerceIn(0f, screenW)
-                        val top = maxOf(safeTop, gameTop).coerceIn(0f, screenH)
-                        val right = minOf(screenW - safeRight, gameRight).coerceIn(left, screenW)
-                        val bottom = minOf(screenH - safeBottom, gameBottom).coerceIn(top, screenH)
-                        HudBoundsPadding(
-                            start = left.toDp(),
-                            top = top.toDp(),
-                            end = (screenW - right).coerceAtLeast(0f).toDp(),
-                            bottom = (screenH - bottom).coerceAtLeast(0f).toDp(),
-                        )
-                    } else {
-                        HudBoundsPadding(
-                            start = safeLeft.toDp(),
-                            top = safeTop.toDp(),
-                            end = safeRight.toDp(),
-                            bottom = safeBottom.toDp(),
-                        )
-                    }
-                }
-
-            // Mirror right-docked HUD to the left while the right-side SessionMenu is open
-            // so the user can see live HUD mode/corner changes unobstructed.
-            val effectiveCorner =
-                if (ui.menuOpen) {
-                    when (ui.hudCorner) {
-                        HudCorner.TopRight -> HudCorner.TopLeft
-                        HudCorner.BottomRight -> HudCorner.BottomLeft
-                        else -> ui.hudCorner
-                    }
-                } else {
-                    ui.hudCorner
-                }
-            val alignment =
-                if (ui.virtualGamepadVisible && ui.hud == HudMode.Detail && !ui.menuOpen) {
-                    Alignment.TopCenter
-                } else {
-                    when (effectiveCorner) {
-                        HudCorner.TopLeft -> Alignment.TopStart
-                        HudCorner.TopRight -> Alignment.TopEnd
-                        HudCorner.BottomLeft -> Alignment.BottomStart
-                        HudCorner.BottomRight -> Alignment.BottomEnd
-                    }
-                }
-
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(start = startDp, top = topDp, end = endDp, bottom = bottomDp)
-                    .padding(12.dp),
-            ) {
-                PerformanceHud(
-                    ui = ui,
-                    presentMetrics = presentMetrics,
-                    modifier = Modifier.align(alignment),
-                )
-            }
         }
 
         Box(
@@ -197,13 +118,6 @@ internal fun SessionHudLayer(
     }
 }
 
-private data class HudBoundsPadding(
-    val start: androidx.compose.ui.unit.Dp,
-    val top: androidx.compose.ui.unit.Dp,
-    val end: androidx.compose.ui.unit.Dp,
-    val bottom: androidx.compose.ui.unit.Dp,
-)
-
 internal data class BatteryTelemetry(
     val percent: Int? = null,
     val tempC: Float? = null,
@@ -213,42 +127,121 @@ internal data class BatteryTelemetry(
 
 private data class HudSample(
     val metrics: PresentMetrics = PresentMetrics.Idle,
+    val fpsHistory: List<Float> = emptyList(),
     val battery: BatteryTelemetry = BatteryTelemetry(),
     val rssMiB: Long? = null,
     val clock: String = "",
 )
 
+/**
+ * Layer 1.5 — Self-sized floating performance HUD hosted in [SessionActivity]'s draggable,
+ * lockable container so the rest of the game surface remains 100% touch-passthrough.
+ */
 @Composable
-private fun PerformanceHud(ui: SessionUi, presentMetrics: () -> PresentMetrics, modifier: Modifier = Modifier) {
+internal fun PerformanceHudFloat(ui: SessionUi, presentMetrics: () -> PresentMetrics, modifier: Modifier = Modifier) {
+    if (ui.stage != Stage.Running || ui.hud == HudMode.Off) return
     val context = LocalContext.current
     val detail = ui.hud == HudMode.Detail
+    val needBattery = ui.hud != HudMode.Mini
+    val pollMs = if (detail) HUD_DETAIL_POLL_MS else HUD_BAR_POLL_MS
+    val history = remember { mutableStateListOf<Float>() }
     val sample by produceState(HudSample(), ui.hud) {
         val pkg = context.packageName
+        var lastSlowAt = 0L
+        var cachedBattery = BatteryTelemetry()
+        var cachedRss: Long? = null
         while (isActive) {
             val metrics = presentMetrics()
-            val battery = withContext(Dispatchers.IO) { readBatteryTelemetry(context) }
-            val rss = if (detail) withContext(Dispatchers.IO) { readWineRssMiB(hostPackage = pkg) } else null
+            if (metrics.active && metrics.fps >= 0.5f) {
+                history.add(metrics.fps)
+                if (history.size > FPS_HISTORY_POINTS) history.removeAt(0)
+            }
+            val nowMs = System.currentTimeMillis()
+            if (lastSlowAt == 0L || nowMs - lastSlowAt >= SLOW_TELEMETRY_MS) {
+                lastSlowAt = nowMs
+                cachedBattery =
+                    if (needBattery) {
+                        withContext(Dispatchers.IO) {
+                            readBatteryTelemetry(context)
+                        }
+                    } else {
+                        BatteryTelemetry()
+                    }
+                cachedRss = if (detail) withContext(Dispatchers.IO) { readWineRssMiB(hostPackage = pkg) } else null
+            }
             val clock = if (detail) DateFormat.getTimeFormat(context).format(Date()) else ""
-            value = HudSample(metrics = metrics, battery = battery, rssMiB = rss, clock = clock)
-            delay(HUD_POLL_MS)
+            value = HudSample(
+                metrics = metrics,
+                fpsHistory = history.toList(),
+                battery = cachedBattery,
+                rssMiB = cachedRss,
+                clock = clock,
+            )
+            delay(pollMs)
         }
     }
 
-    if (detail) {
-        GraphHudCard(sample = sample, modifier = modifier)
-    } else {
-        BarHudPill(sample = sample, modifier = modifier)
+    when (ui.hud) {
+        HudMode.Off -> Unit
+        HudMode.Mini -> MiniFpsBadge(sample = sample, opacity = ui.hudOpacity, modifier = modifier)
+        HudMode.Fps -> BarHudPill(sample = sample, opacity = ui.hudOpacity, modifier = modifier)
+        HudMode.Detail -> GraphHudCard(sample = sample, opacity = ui.hudOpacity, modifier = modifier)
+    }
+}
+
+private fun hudTextShadow(opacity: HudOpacity): Shadow? = if (opacity == HudOpacity.Ghost) {
+    Shadow(color = Color.Black.copy(alpha = 0.72f), offset = Offset(0f, 1f), blurRadius = 4f)
+} else {
+    null
+}
+
+/**
+ * Minimal FPS-only badge (`display.hud = mini`):
+ * 24dp tall, tabular min-width so 2-digit / 3-digit FPS never jitters horizontally.
+ */
+@Composable
+private fun MiniFpsBadge(sample: HudSample, opacity: HudOpacity, modifier: Modifier = Modifier) {
+    val colors = Amphora.colors
+    val hasFps = sample.metrics.active && sample.metrics.fps >= 0.5f
+    val shape = RoundedCornerShape(6.dp)
+    val shadow = hudTextShadow(opacity)
+    Row(
+        modifier = modifier
+            .height(24.dp)
+            .clip(shape)
+            .background(colors.canvas.copy(alpha = opacity.bgAlpha))
+            .border(0.75.dp, colors.hairlineStrong.copy(alpha = opacity.borderAlpha), shape)
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(5.dp).clip(CircleShape).background(if (hasFps) colors.accent else colors.textFaint))
+        Text(
+            text = if (hasFps) "${sample.metrics.fps.roundToInt()}" else "—",
+            style = Amphora.type.monoLarge.copy(fontSize = 13.sp, fontWeight = FontWeight.SemiBold, shadow = shadow),
+            color = if (hasFps) colors.text else colors.textFaint,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier.widthIn(min = 24.dp),
+        )
+        Text(
+            text = "FPS",
+            style = Amphora.type.monoSmall.copy(fontSize = 10.sp, shadow = shadow),
+            color = colors.textMuted,
+            maxLines = 1,
+        )
     }
 }
 
 /**
- * Compact 28dp horizontal bar (`display.hud = fps`):
- * Quiet instrument style — pure white FPS, muted hairlined telemetry, color only on alerts.
+ * Compact 24dp horizontal telemetry bar (`display.hud = fps`):
+ * Quiet instrument style — pure white tabular FPS, muted hairlined telemetry, color only on alerts.
  */
 @Composable
-private fun BarHudPill(sample: HudSample, modifier: Modifier = Modifier) {
+private fun BarHudPill(sample: HudSample, opacity: HudOpacity, modifier: Modifier = Modifier) {
     val colors = Amphora.colors
     val hasFps = sample.metrics.active && sample.metrics.fps >= 0.5f
+    val shadow = hudTextShadow(opacity)
     val segments = buildList {
         sample.battery.tempC?.let { temp ->
             add(String.format(Locale.US, "%.0f°C", temp) to tempColor(temp))
@@ -256,7 +249,7 @@ private fun BarHudPill(sample: HudSample, modifier: Modifier = Modifier) {
         when {
             sample.battery.onAc -> add("AC" to colors.textMuted)
             sample.battery.powerWatts != null ->
-                add(String.format(Locale.US, "%.1f W", sample.battery.powerWatts) to colors.textMuted)
+                add(String.format(Locale.US, "%.1fW", sample.battery.powerWatts) to colors.textMuted)
         }
         sample.battery.percent?.let { pct ->
             add("$pct%" to batteryColor(pct, sample.battery.onAc))
@@ -264,31 +257,37 @@ private fun BarHudPill(sample: HudSample, modifier: Modifier = Modifier) {
     }
     if (!hasFps && segments.isEmpty()) return
 
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(6.dp)
     Row(
         modifier = modifier
-            .height(28.dp)
+            .height(24.dp)
             .clip(shape)
-            .background(colors.canvas.copy(alpha = 0.80f))
-            .border(1.dp, colors.hairlineStrong, shape)
-            .padding(horizontal = 10.dp),
+            .background(colors.canvas.copy(alpha = opacity.bgAlpha))
+            .border(0.75.dp, colors.hairlineStrong.copy(alpha = opacity.borderAlpha), shape)
+            .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (hasFps) {
             val fpsInt = sample.metrics.fps.roundToInt()
-            val msText = String.format(Locale.US, "%.1f ms", sample.metrics.frameTimeMs)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(colors.accent))
+            val msText = String.format(Locale.US, "%.1fms", sample.metrics.frameTimeMs)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Box(Modifier.size(5.dp).clip(CircleShape).background(colors.accent))
                 Text(
-                    text = "$fpsInt FPS",
-                    style = Amphora.type.monoLarge.copy(fontWeight = FontWeight.SemiBold),
+                    text = "$fpsInt",
+                    style = Amphora.type.monoLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        shadow = shadow,
+                    ),
                     color = colors.text,
+                    textAlign = TextAlign.End,
                     maxLines = 1,
+                    modifier = Modifier.widthIn(min = 24.dp),
                 )
                 Text(
-                    text = "· $msText",
-                    style = Amphora.type.monoSmall,
+                    text = "FPS · $msText",
+                    style = Amphora.type.monoSmall.copy(fontSize = 10.5.sp, shadow = shadow),
                     color = colors.textMuted,
                     maxLines = 1,
                 )
@@ -296,11 +295,11 @@ private fun BarHudPill(sample: HudSample, modifier: Modifier = Modifier) {
         }
         segments.forEachIndexed { index, (text, color) ->
             if (hasFps || index > 0) {
-                Box(Modifier.width(1.dp).height(12.dp).background(colors.hairlineStrong))
+                Box(Modifier.width(1.dp).height(10.dp).background(colors.hairlineStrong))
             }
             Text(
                 text = text,
-                style = Amphora.type.monoSmall,
+                style = Amphora.type.monoSmall.copy(fontSize = 10.5.sp, shadow = shadow),
                 color = color,
                 maxLines = 1,
             )
@@ -309,20 +308,20 @@ private fun BarHudPill(sample: HudSample, modifier: Modifier = Modifier) {
 }
 
 /**
- * Expanded instrument HUD (`display.hud = detail`):
- * Displays large 28sp FPS + 90-frame frametime sparkline + 1% low when host frame data is live,
- * and always shows quiet device telemetry (temp, power/AC, battery, Wine RSS, clock).
+ * Compact 204dp narrow instrument card (`display.hud = detail`):
+ * Strictly width-bounded so it tucks cleanly into any corner — never stretches across the display.
  */
 @Composable
-private fun GraphHudCard(sample: HudSample, modifier: Modifier = Modifier) {
+private fun GraphHudCard(sample: HudSample, opacity: HudOpacity, modifier: Modifier = Modifier) {
     val colors = Amphora.colors
+    val shadow = hudTextShadow(opacity)
     val hasLiveFps = sample.metrics.active && sample.metrics.fps >= 0.5f
     var lastFpsAt by remember { mutableLongStateOf(0L) }
     val nowMs = System.currentTimeMillis()
     if (hasLiveFps) lastFpsAt = nowMs
     val showFpsSection = hasLiveFps || (lastFpsAt > 0L && nowMs - lastFpsAt < FPS_HOLD_MS)
-    val shape = RoundedCornerShape(9.dp)
-    val footerParts = buildList {
+    val shape = RoundedCornerShape(8.dp)
+    val deviceParts = buildList {
         sample.battery.tempC?.let { temp ->
             add(String.format(Locale.US, "%.1f°C", temp) to tempColor(temp))
         }
@@ -334,151 +333,241 @@ private fun GraphHudCard(sample: HudSample, modifier: Modifier = Modifier) {
         sample.battery.percent?.let { pct ->
             add("$pct%" to batteryColor(pct, sample.battery.onAc))
         }
-        sample.rssMiB?.let { add("$it MiB" to colors.textMuted) }
-        if (sample.clock.isNotEmpty()) add(sample.clock to colors.textFaint)
     }
-    if (!showFpsSection && footerParts.isEmpty()) return
+    val hasMetaRow = sample.rssMiB != null || sample.clock.isNotEmpty()
+    if (!showFpsSection && deviceParts.isEmpty() && !hasMetaRow) return
 
     Column(
         modifier = modifier
-            .widthIn(min = if (showFpsSection) 224.dp else 0.dp)
+            .width(DetailCardWidth)
             .clip(shape)
-            .background(colors.canvas.copy(alpha = 0.82f))
-            .border(1.dp, colors.hairlineStrong, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .background(colors.canvas.copy(alpha = opacity.bgAlpha))
+            .border(0.75.dp, colors.hairlineStrong.copy(alpha = opacity.borderAlpha), shape)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (showFpsSection) {
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
                         text = if (hasLiveFps) "${sample.metrics.fps.roundToInt()}" else "—",
-                        style = Amphora.type.monoDisplay.copy(fontSize = 26.sp, lineHeight = 28.sp),
+                        style = Amphora.type.monoDisplay.copy(
+                            fontSize = 20.sp,
+                            lineHeight = 22.sp,
+                            shadow = shadow,
+                        ),
                         color = if (hasLiveFps) colors.text else colors.textFaint,
                         maxLines = 1,
                     )
                     Text(
                         text = "FPS",
-                        style = Amphora.type.overline,
+                        style = Amphora.type.overline.copy(fontSize = 9.sp, shadow = shadow),
                         color = colors.textFaint,
                         maxLines = 1,
+                        modifier = Modifier.padding(bottom = 2.dp),
                     )
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    FrametimeSparkline(
-                        framesMs = sample.metrics.recentFrameTimesMs,
-                        modifier = Modifier.fillMaxWidth().height(26.dp),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        val lowText =
-                            if (hasLiveFps && sample.metrics.low1Fps >= 0.5f) {
-                                "1% ${sample.metrics.low1Fps.roundToInt()}"
-                            } else {
-                                ""
-                            }
-                        Text(
-                            text = lowText,
-                            style = Amphora.type.monoSmall.copy(fontSize = 10.sp),
-                            color = colors.textFaint,
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = if (hasLiveFps) {
-                                String.format(
-                                    Locale.US,
-                                    "%.1f ms",
-                                    sample.metrics.frameTimeMs,
-                                )
-                            } else {
-                                "—"
-                            },
-                            style = Amphora.type.monoSmall.copy(fontSize = 10.sp),
-                            color = colors.textMuted,
-                            maxLines = 1,
-                        )
+                val statsText =
+                    if (hasLiveFps) {
+                        val ms = String.format(Locale.US, "%.1fms", sample.metrics.frameTimeMs)
+                        if (sample.metrics.low1Fps >= 0.5f) {
+                            "1% ${sample.metrics.low1Fps.roundToInt()} · $ms"
+                        } else {
+                            ms
+                        }
+                    } else {
+                        "—"
                     }
-                }
+                Text(
+                    text = statsText,
+                    style = Amphora.type.monoSmall.copy(fontSize = 9.5.sp, shadow = shadow),
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
+            FpsHistoryGraph(
+                samples = sample.fpsHistory,
+                shadow = shadow,
+                modifier = Modifier.fillMaxWidth().height(38.dp),
+            )
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline.copy(alpha = opacity.borderAlpha)))
         }
-        if (footerParts.isNotEmpty()) {
+        if (deviceParts.isNotEmpty()) {
             Row(
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 if (!showFpsSection) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(colors.accent))
                 }
-                footerParts.forEachIndexed { index, (text, color) ->
+                deviceParts.forEachIndexed { index, (text, color) ->
                     if (index > 0) {
                         Text(
                             text = "·",
-                            style = Amphora.type.monoSmall.copy(fontSize = 10.5.sp),
+                            style = Amphora.type.monoSmall.copy(fontSize = 10.sp, shadow = shadow),
                             color = colors.textFaint,
                         )
                     }
                     Text(
                         text = text,
-                        style = Amphora.type.monoSmall.copy(fontSize = 10.5.sp),
+                        style = Amphora.type.monoSmall.copy(fontSize = 10.sp, shadow = shadow),
                         color = color,
                         maxLines = 1,
                     )
                 }
             }
         }
+        if (hasMetaRow) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = sample.rssMiB?.let { "$it MiB" }.orEmpty(),
+                    style = Amphora.type.monoSmall.copy(fontSize = 9.5.sp, shadow = shadow),
+                    color = colors.textFaint,
+                    maxLines = 1,
+                )
+                Text(
+                    text = sample.clock,
+                    style = Amphora.type.monoSmall.copy(fontSize = 9.5.sp, shadow = shadow),
+                    color = colors.textFaint,
+                    maxLines = 1,
+                )
+            }
+        }
     }
 }
 
-/** 90-frame frametime sparkline with 16.7ms / 33.3ms hairline guides; spikes above 25ms light up terracotta. */
+/**
+ * Dense 96-point real FPS history curve (~9.6s at 10 Hz): micro-step scrolling without a
+ * continuous 120/144Hz Choreographer animation so the host window stays quiet for the game.
+ */
 @Composable
-private fun FrametimeSparkline(framesMs: List<Float>, modifier: Modifier = Modifier) {
+private fun FpsHistoryGraph(samples: List<Float>, shadow: Shadow?, modifier: Modifier = Modifier) {
     val colors = Amphora.colors
-    Canvas(modifier) {
-        val maxMs = 40f
-        val dash = PathEffect.dashPathEffect(floatArrayOf(4f, 4f))
-        fun yFor(ms: Float): Float = size.height - (ms.coerceIn(0f, maxMs) / maxMs) * size.height
+    val peak = samples.maxOrNull() ?: 60f
+    val maxFps =
+        when {
+            peak <= 62f -> 60f
+            peak <= 92f -> 90f
+            peak <= 124f -> 120f
+            else -> (((peak / 30f).toInt() + 1) * 30f)
+        }
+    val midFps = maxFps / 2f
 
-        // 16.7ms (60 FPS) & 33.3ms (30 FPS) hairline references
-        drawLine(
-            color = colors.hairlineStrong,
-            start = Offset(0f, yFor(16.67f)),
-            end = Offset(size.width, yFor(16.67f)),
-            strokeWidth = 1f,
-            pathEffect = dash,
-        )
-        drawLine(
-            color = colors.hairline,
-            start = Offset(0f, yFor(33.33f)),
-            end = Offset(size.width, yFor(33.33f)),
-            strokeWidth = 1f,
-            pathEffect = dash,
-        )
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize().padding(end = 22.dp)) {
+            val padY = 4.dp.toPx()
+            val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+            val dash = PathEffect.dashPathEffect(floatArrayOf(3f, 4f))
+            fun yFor(fps: Float): Float = padY + usableH * (1f - (fps.coerceIn(0f, maxFps) / maxFps))
 
-        if (framesMs.size < 2) return@Canvas
-        val n = framesMs.size
-        val strokePx = 1.25.dp.toPx()
-        for (i in 1 until n) {
-            val prevMs = framesMs[i - 1]
-            val currMs = framesMs[i]
-            val x0 = (i - 1).toFloat() / (n - 1) * size.width
-            val x1 = i.toFloat() / (n - 1) * size.width
-            val y0 = yFor(prevMs)
-            val y1 = yFor(currMs)
-            val spike = currMs > 25f || prevMs > 25f
             drawLine(
-                color = if (spike) colors.accent else colors.text,
-                start = Offset(x0, y0),
-                end = Offset(x1, y1),
-                strokeWidth = strokePx,
-                cap = StrokeCap.Round,
+                color = colors.hairlineStrong.copy(alpha = 0.45f),
+                start = Offset(0f, yFor(maxFps)),
+                end = Offset(size.width, yFor(maxFps)),
+                strokeWidth = 1f,
+                pathEffect = dash,
             )
+            drawLine(
+                color = colors.hairline.copy(alpha = 0.55f),
+                start = Offset(0f, yFor(midFps)),
+                end = Offset(size.width, yFor(midFps)),
+                strokeWidth = 1f,
+                pathEffect = dash,
+            )
+
+            if (samples.isEmpty()) return@Canvas
+            val n = samples.size
+            val stepX = size.width / (FPS_HISTORY_POINTS - 1).toFloat()
+            val startX = size.width - (n - 1) * stepX
+            val strokePx = 1.6.dp.toPx()
+            val lineColor = androidx.compose.ui.graphics.lerp(colors.accent, Color.White, 0.28f)
+
+            if (n == 1) {
+                val y = yFor(samples[0])
+                drawCircle(
+                    color = colors.accent.copy(alpha = 0.35f),
+                    radius = 4.2.dp.toPx(),
+                    center = Offset(size.width, y),
+                )
+                drawCircle(color = Color.White, radius = 2.0.dp.toPx(), center = Offset(size.width, y))
+                return@Canvas
+            }
+
+            // Light 3-point weighted smoothing (0.2 / 0.6 / 0.2) + quadratic midpoint Bézier.
+            val pts = Array(n) { i ->
+                val v =
+                    when (i) {
+                        0, n - 1 -> samples[i]
+                        else -> samples[i - 1] * 0.2f + samples[i] * 0.6f + samples[i + 1] * 0.2f
+                    }
+                Offset(startX + i * stepX, yFor(v))
+            }
+
+            val linePath = Path().apply {
+                moveTo(pts[0].x, pts[0].y)
+                for (i in 1 until n - 1) {
+                    val midX = (pts[i].x + pts[i + 1].x) * 0.5f
+                    val midY = (pts[i].y + pts[i + 1].y) * 0.5f
+                    quadraticTo(pts[i].x, pts[i].y, midX, midY)
+                }
+                lineTo(pts[n - 1].x, pts[n - 1].y)
+            }
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(pts[n - 1].x, size.height)
+                lineTo(pts[0].x, size.height)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(colors.accent.copy(alpha = 0.36f), colors.accent.copy(alpha = 0.02f)),
+                    startY = 0f,
+                    endY = size.height,
+                ),
+            )
+            drawPath(
+                path = linePath,
+                color = lineColor,
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            val tip = pts[n - 1]
+            drawCircle(color = colors.accent.copy(alpha = 0.35f), radius = 4.2.dp.toPx(), center = tip)
+            drawCircle(color = Color.White, radius = 2.0.dp.toPx(), center = tip)
+        }
+
+        Column(
+            modifier = Modifier.fillMaxHeight().align(Alignment.CenterEnd).padding(vertical = 1.dp),
+            horizontalAlignment = Alignment.End,
+        ) {
+            Text(
+                text = "${maxFps.roundToInt()}",
+                style = Amphora.type.monoSmall.copy(fontSize = 8.sp, lineHeight = 9.sp, shadow = shadow),
+                color = colors.textFaint,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "${midFps.roundToInt()}",
+                style = Amphora.type.monoSmall.copy(fontSize = 8.sp, lineHeight = 9.sp, shadow = shadow),
+                color = colors.textFaint,
+                maxLines = 1,
+            )
+            Spacer(Modifier.weight(1f))
         }
     }
 }
@@ -740,7 +829,11 @@ internal fun readWineRssMiB(
     return (totalPages * pageSize) / (1024L * 1024L)
 }
 
-private const val HUD_POLL_MS = 500L
+private val DetailCardWidth = 204.dp
+private const val FPS_HISTORY_POINTS = 96
+private const val HUD_DETAIL_POLL_MS = 100L
+private const val HUD_BAR_POLL_MS = 250L
+private const val SLOW_TELEMETRY_MS = 1_000L
 private const val FPS_HOLD_MS = 3_000L
 private const val MENU_HINT_DURATION_MS = 3_000L
 private const val MAX_MENU_HINT_SESSIONS = 3

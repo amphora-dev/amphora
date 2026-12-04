@@ -222,6 +222,10 @@ internal class WindowTree(
         events.onGamepadRumble(id, lowFreq, highFreq, durationMs)
     }
 
+    override fun onFramePresented() {
+        events.onFramePresented()
+    }
+
     internal fun surfaceChanged(hwnd: Int, surface: Surface?, opengl: Boolean) {
         if (opengl && surface != null && activeClientSurfaces.add(hwnd)) {
             events.onPresentMetricsReset()

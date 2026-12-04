@@ -16,6 +16,7 @@ import app.amphora.sdk.internal.AmphoraLog
 import app.amphora.sdk.internal.LocaleWrap
 import app.amphora.sdk.internal.driver.WineDriver
 import app.amphora.sdk.internal.window.DriverPort
+import app.amphora.sdk.internal.window.PresentMetrics
 import app.amphora.sdk.internal.window.ScaleMode
 import app.amphora.sdk.internal.window.SurfaceHost
 import app.amphora.sdk.internal.window.TopView
@@ -26,6 +27,7 @@ import app.amphora.sdk.session.SessionPhase
 import app.amphora.sdk.settings.Resolution
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -38,6 +40,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Where a session is, as the session process sees it. */
 internal enum class Stage(@get:StringRes val labelRes: Int) {
@@ -56,21 +59,42 @@ internal enum class Stage(@get:StringRes val labelRes: Int) {
 /** In-session performance HUD level ("display.hud"). */
 internal enum class HudMode(val key: String) {
     Off("off"),
+    Mini("mini"),
     Fps("fps"),
     Detail("detail"),
     ;
+
+    /** Cycles through the visible HUD tiers when the user taps the HUD directly. */
+    fun nextActive(): HudMode = when (this) {
+        Off -> Mini
+        Mini -> Fps
+        Fps -> Detail
+        Detail -> Mini
+    }
 
     companion object {
         fun of(key: String): HudMode = entries.firstOrNull { it.key == key } ?: Off
     }
 }
 
-/** Corner where the non-interactive performance HUD docks inside the game surface. */
+/** Corner where the performance HUD snaps when chosen from the session menu. */
 internal enum class HudCorner {
     TopLeft,
     TopRight,
     BottomLeft,
     BottomRight,
+}
+
+/** Performance HUD background opacity preset. */
+internal enum class HudOpacity(val key: String, val bgAlpha: Float, val borderAlpha: Float, val label: String) {
+    Ghost("ghost", 0.30f, 0.35f, "30%"),
+    Balanced("balanced", 0.58f, 0.72f, "60%"),
+    Solid("solid", 0.84f, 1.0f, "85%"),
+    ;
+
+    companion object {
+        fun of(key: String?): HudOpacity = entries.firstOrNull { it.key == key } ?: Balanced
+    }
 }
 
 /** On-screen virtual gamepad sizing multiplier. */
@@ -95,10 +119,14 @@ internal data class SessionUi(
     val isGame: Boolean = true,
     val stage: Stage,
     val startedAt: Long,
+    /** When the user tapped launch, so the boot timer runs on from the tap; [startedAt] when unknown. */
+    val launchedAt: Long = startedAt,
     val desktop: Resolution,
     val scale: ScaleMode,
     val hud: HudMode = HudMode.Off,
     val hudCorner: HudCorner = HudCorner.TopRight,
+    val hudOpacity: HudOpacity = HudOpacity.Balanced,
+    val hudLocked: Boolean = false,
     val touchMode: TouchMode = TouchMode.Direct,
     val virtualGamepad: Boolean = false,
     val gamepadScale: GamepadScale = GamepadScale.Standard,
@@ -112,6 +140,7 @@ internal data class SessionUi(
     val runningSince: Long? = null,
     val failure: String? = null,
     val menuOpen: Boolean = false,
+    val menuHandleVisible: Boolean = true,
     val trackpadGuideVisible: Boolean = false,
 ) {
     val overlayVisible: Boolean get() = stage != Stage.Running || menuOpen || trackpadGuideVisible
@@ -174,9 +203,15 @@ internal object SessionHost : WindowTree.Events {
     private var phase = SessionPhase.Starting
     private var desktopSize: String? = null
     private var appContentReady = false
+    private var contentFrameSeen = false
     private var bootRevealJob: Job? = null
+    private var contentSettleJob: Job? = null
     private var startedAt = 0L
     private var heartbeat: Job? = null
+    private var endVeil: CompletableDeferred<Unit>? = null
+    private var exitStopped: CompletableDeferred<Unit>? = null
+    private var activityStarted = false
+    private val presentDrainBuf = LongArray(128)
 
     val active: Boolean get() = spec != null
 
@@ -202,8 +237,27 @@ internal object SessionHost : WindowTree.Events {
     }
 
     @MainThread
+    fun presentMetrics(): PresentMetrics {
+        val host = surface ?: return PresentMetrics.Idle
+        val drained = WineDriver.drainPresents(presentDrainBuf)
+        for (i in 0 until drained) host.recordPresent(presentDrainBuf[i])
+        return host.presentMetrics()
+    }
+
+    @MainThread
     fun onForeground() {
         audio?.onForeground()
+    }
+
+    @MainThread
+    fun onActivityStarted() {
+        activityStarted = true
+    }
+
+    @MainThread
+    fun onActivityStopped() {
+        activityStarted = false
+        exitStopped?.complete(Unit)
     }
 
     @MainThread
@@ -217,15 +271,18 @@ internal object SessionHost : WindowTree.Events {
 
     /** Starts the session described by [spec]. Once per process. */
     @MainThread
-    fun begin(context: Context, spec: SessionSpec, screenWidth: Int, screenHeight: Int) {
+    fun begin(context: Context, spec: SessionSpec, screenWidth: Int, screenHeight: Int, launchedAt: Long? = null) {
         check(this.spec == null) { "session already running in this process" }
         val app = context.applicationContext
         val strings = LocaleWrap.wrap(app)
         this.appContext = app
         this.spec = spec
         appContentReady = false
+        contentFrameSeen = false
         bootRevealJob?.cancel()
         bootRevealJob = null
+        contentSettleJob?.cancel()
+        contentSettleJob = null
         startedAt = System.currentTimeMillis()
         val log = SessionLog(File(spec.logFile)).also { this.log = it }
         SessionService.start(app)
@@ -245,6 +302,10 @@ internal object SessionHost : WindowTree.Events {
             }
         val syncStack = if (spec.env["WINEFSYNC"] == "0") "wineserver" else "Android fsync"
         val syncAudioStack = "$syncStack · AAudio"
+        val uxPrefs = app.getSharedPreferences(UX_PREFS, Context.MODE_PRIVATE)
+        val menuHandleVisible = uxPrefs.getBoolean(KEY_MENU_HANDLE_VISIBLE, true)
+        val hudOpacity = HudOpacity.of(uxPrefs.getString(KEY_HUD_OPACITY, null))
+        val hudLocked = uxPrefs.getBoolean(KEY_HUD_LOCKED, false)
         _ui.value =
             SessionUi(
                 title = spec.title,
@@ -254,15 +315,19 @@ internal object SessionHost : WindowTree.Events {
                 isGame = spec.gameId != null,
                 stage = Stage.Driver,
                 startedAt = startedAt,
+                launchedAt = launchedAt?.takeIf { it in (startedAt - MAX_LAUNCH_LEAD_MS)..startedAt } ?: startedAt,
                 desktop = desktop,
                 scale = scale,
                 hud = hud,
+                hudOpacity = hudOpacity,
+                hudLocked = hudLocked,
                 touchMode = touchMode,
                 dpi = spec.dpi,
                 runtime = spec.runtimeName,
                 graphicsStack = graphicsStack,
                 syncAudioStack = syncAudioStack,
                 logFile = File(spec.logFile),
+                menuHandleVisible = menuHandleVisible,
             )
         surface?.mode = scale
         log.line("session process pid ${Process.myPid()}, screen ${screenWidth}x$screenHeight, desktop $desktop")
@@ -418,7 +483,26 @@ internal object SessionHost : WindowTree.Events {
         bootRevealJob?.cancel()
         bootRevealJob = null
         log?.line("app window ready")
-        if (desktopSize != null) revealRunning()
+        if (desktopSize != null) {
+            // When wineandroid.so reports the first 3D frame directly, wait for it (with a safe
+            // fallback cap) so BootScreen opens onto a real rendered frame instead of a dark swapchain.
+            val settleMs =
+                when {
+                    contentFrameSeen -> CONTENT_SETTLE_GDI_MS
+                    WineDriver.supportsNativePresents() -> CONTENT_SETTLE_3D_NATIVE_MS
+                    else -> CONTENT_SETTLE_3D_MS
+                }
+            scheduleContentReveal(settleMs)
+        }
+    }
+
+    private fun scheduleContentReveal(delayMs: Long) {
+        contentSettleJob?.cancel()
+        contentSettleJob =
+            scope.launch {
+                delay(delayMs)
+                revealRunning()
+            }
     }
 
     private fun revealRunning() {
@@ -441,10 +525,17 @@ internal object SessionHost : WindowTree.Events {
     }
 
     override fun onFramePresented() {
-        surface?.recordPresent()
+        if (!WineDriver.supportsNativePresents()) surface?.recordPresent()
+        if (!contentFrameSeen) {
+            contentFrameSeen = true
+            if (appContentReady && desktopSize != null && _ui.value?.stage?.booting == true) {
+                scheduleContentReveal(CONTENT_SETTLE_GDI_MS)
+            }
+        }
     }
 
     override fun onPresentMetricsReset() {
+        WineDriver.drainPresents(presentDrainBuf)
         surface?.resetPresentMetrics()
     }
 
@@ -500,8 +591,37 @@ internal object SessionHost : WindowTree.Events {
     }
 
     @MainThread
+    fun cycleHudMode() {
+        _ui.update { ui -> ui?.copy(hud = ui.hud.nextActive()) }
+    }
+
+    @MainThread
     fun setHudCorner(corner: HudCorner) {
         _ui.update { it?.copy(hudCorner = corner) }
+    }
+
+    @MainThread
+    fun setHudOpacity(opacity: HudOpacity) {
+        appContext?.getSharedPreferences(UX_PREFS, Context.MODE_PRIVATE)?.edit {
+            putString(KEY_HUD_OPACITY, opacity.key)
+        }
+        _ui.update { it?.copy(hudOpacity = opacity) }
+    }
+
+    @MainThread
+    fun setHudLocked(locked: Boolean) {
+        appContext?.getSharedPreferences(UX_PREFS, Context.MODE_PRIVATE)?.edit {
+            putBoolean(KEY_HUD_LOCKED, locked)
+        }
+        _ui.update { it?.copy(hudLocked = locked) }
+    }
+
+    @MainThread
+    fun setMenuHandleVisible(visible: Boolean) {
+        appContext?.getSharedPreferences(UX_PREFS, Context.MODE_PRIVATE)?.edit {
+            putBoolean(KEY_MENU_HANDLE_VISIBLE, visible)
+        }
+        _ui.update { it?.copy(menuHandleVisible = visible) }
     }
 
     @MainThread
@@ -614,11 +734,26 @@ internal object SessionHost : WindowTree.Events {
             disconnectVirtualGamepad(OVERLAY_GAMEPAD_ID)
             _ui.update { it?.copy(virtualGamepad = false) }
         }
+        val veil = CompletableDeferred<Unit>().also { endVeil = it }
         stage(Stage.Ending)
         phase = SessionPhase.Ending
-        writeRecord()
+        val recordJob = writeRecord()
         log?.line("end requested in the session")
         scope.launch {
+            // Wine's driver `_exit`s the process as soon as the desktop goes. Cover the game
+            // first, then let SessionActivity finish cleanly while :wine is still alive so
+            // MainActivity takes the screen with zero black window-death gap; kill Wine right after.
+            withTimeoutOrNull(END_VEIL_TIMEOUT_MS) { veil.await() }
+            recordJob?.join()
+            val closeActivity = onExit
+            if (closeActivity != null) {
+                val stopped = if (activityStarted) CompletableDeferred<Unit>().also { exitStopped = it } else null
+                closeActivity()
+                if (stopped != null) {
+                    withTimeoutOrNull(EXIT_HANDOFF_TIMEOUT_MS) { stopped.await() }
+                    exitStopped = null
+                }
+            }
             withContext(Dispatchers.IO) { WineServer.kill(spec) }
             delay(EXIT_GRACE_MS)
             log?.line("still running ${EXIT_GRACE_MS}ms after wineserver -k; forcing cleanup")
@@ -635,6 +770,12 @@ internal object SessionHost : WindowTree.Events {
         }
     }
 
+    /** The ending screen has covered the game in the flood color. */
+    @MainThread
+    fun onEndVeilCovered() {
+        endVeil?.complete(Unit)
+    }
+
     private fun runtimeRootOf(spec: SessionSpec): File? = File(spec.unixLibDir).parentFile?.parentFile?.parentFile
 
     /** Appends a non-fatal warning to the session log (e.g. foreground promotion degraded). */
@@ -646,6 +787,8 @@ internal object SessionHost : WindowTree.Events {
     fun exit() {
         bootRevealJob?.cancel()
         bootRevealJob = null
+        contentSettleJob?.cancel()
+        contentSettleJob = null
         heartbeat?.cancel()
         heartbeat = null
         gamepad?.stop()
@@ -660,7 +803,11 @@ internal object SessionHost : WindowTree.Events {
         // AMS clears the service record and does not re-queue onTaskRemoved or restart :wine.
         appContext?.let(SessionService::stop)
         onExit?.invoke()
-        Process.killProcess(Process.myPid())
+        // One beat for the task's close transition to take the window before the process goes.
+        scope.launch {
+            delay(EXIT_KILL_DELAY_MS)
+            Process.killProcess(Process.myPid())
+        }
     }
 
     private fun fail(message: String, error: Throwable?) {
@@ -668,6 +815,8 @@ internal object SessionHost : WindowTree.Events {
         log?.line("failed: $message")
         bootRevealJob?.cancel()
         bootRevealJob = null
+        contentSettleJob?.cancel()
+        contentSettleJob = null
         heartbeat?.cancel()
         heartbeat = null
         gamepad?.stop()
@@ -686,20 +835,30 @@ internal object SessionHost : WindowTree.Events {
         _ui.update { it?.copy(stage = stage) }
     }
 
-    private fun writeRecord() {
-        if (sessionLock?.isHeld != true) return
-        val spec = spec ?: return
-        val records = records ?: return
+    private fun writeRecord(): Job? {
+        if (sessionLock?.isHeld != true) return null
+        val spec = spec ?: return null
+        val records = records ?: return null
         val record = SessionRecord(spec, Process.myPid(), startedAt, System.currentTimeMillis(), phase, desktopSize)
-        scope.launch(writer) { records.write(record) }
+        return scope.launch(writer) { records.write(record) }
     }
 
     private const val IPC_SOCKET_ENV = "WINE_ANDROID_SOCKET"
     private const val HEARTBEAT_MS = 5_000L
     private const val APP_CONTENT_TIMEOUT_MS = 8_000L
+    private const val CONTENT_SETTLE_GDI_MS = 120L
+    private const val CONTENT_SETTLE_3D_MS = 420L
+    private const val CONTENT_SETTLE_3D_NATIVE_MS = 3_500L
     private const val UX_PREFS = "amphora_session_ux"
     private const val KEY_TRACKPAD_GUIDE_SHOWN = "trackpad_guide_shown"
+    private const val KEY_MENU_HANDLE_VISIBLE = "menu_handle_visible"
+    private const val KEY_HUD_OPACITY = "hud_opacity"
+    private const val KEY_HUD_LOCKED = "hud_locked"
     private const val EXIT_GRACE_MS = 4_000L
+    private const val EXIT_HANDOFF_TIMEOUT_MS = 400L
+    private const val EXIT_KILL_DELAY_MS = 280L
+    private const val END_VEIL_TIMEOUT_MS = 1_600L
+    private const val MAX_LAUNCH_LEAD_MS = 10 * 60_000L
     private const val FORCE_KILL_SERVER_TIMEOUT_S = 2L
     private const val OVERLAY_GAMEPAD_ID = -100
     private const val OVERLAY_GAMEPAD_NAME = "Amphora Virtual Controller"

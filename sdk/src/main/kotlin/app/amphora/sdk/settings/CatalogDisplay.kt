@@ -167,7 +167,8 @@ internal fun MutableList<SettingSpec>.addDisplaySettings() {
             SettingType.Choice(
                 listOf(
                     ChoiceOption("off", "Off", R.string.amphora_opt_off),
-                    ChoiceOption("fps", "FPS", R.string.amphora_opt_hud_fps),
+                    ChoiceOption("mini", "Mini", R.string.amphora_opt_hud_mini),
+                    ChoiceOption("fps", "Bar", R.string.amphora_opt_hud_fps),
                     ChoiceOption("detail", "Detailed", R.string.amphora_opt_hud_detail),
                 ),
             ),
