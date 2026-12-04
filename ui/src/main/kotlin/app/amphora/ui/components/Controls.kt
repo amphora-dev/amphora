@@ -1,12 +1,16 @@
 package app.amphora.ui.components
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.StartOffset
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,19 +30,39 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.amphora.ui.theme.Amphora
 import app.amphora.ui.theme.MonoFamily
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 /** "amphora▍" with a terminal cursor that blinks at a terminal's pace. */
 @Composable
@@ -81,8 +106,8 @@ public fun Wordmark(modifier: Modifier = Modifier) {
 }
 
 /**
- * Two to four mutually exclusive options in one row. For longer lists use a
- * sheet; a segmented control that scrolls is a list pretending.
+ * Two to four mutually exclusive options in one row, with a spring-animated sliding
+ * indicator pill and crisp tactile detent on selection change.
  */
 @Composable
 public fun <T> Segmented(
@@ -94,45 +119,95 @@ public fun <T> Segmented(
     enabled: Boolean = true,
 ) {
     val colors = Amphora.colors
+    val view = LocalView.current
+    val density = LocalDensity.current
     val shape = MaterialTheme.shapes.small
-    Row(
+    val itemShape = MaterialTheme.shapes.extraSmall
+    val bounds = remember(options) { mutableStateMapOf<Int, SegmentBounds>() }
+    val selectedIdx = options.indexOf(selected)
+    val targetBounds = bounds[selectedIdx]
+
+    val indicatorX = remember(options) { Animatable(0f) }
+    val indicatorW = remember(options) { Animatable(0f) }
+    var positioned by remember(options) { mutableStateOf(false) }
+
+    LaunchedEffect(targetBounds) {
+        val target = targetBounds ?: return@LaunchedEffect
+        if (!positioned) {
+            // Snap cleanly on initial layout so indicators never zip across on screen open.
+            indicatorX.snapTo(target.x)
+            indicatorW.snapTo(target.width)
+            positioned = true
+        } else {
+            val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 620f)
+            launch { indicatorX.animateTo(target.x, spec) }
+            launch { indicatorW.animateTo(target.width, spec) }
+        }
+    }
+    val indicatorH = targetBounds?.height ?: 0f
+
+    Box(
         modifier =
         modifier
             .clip(shape)
             .background(colors.surfaceSunken)
             .border(1.dp, colors.hairline, shape)
             .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        options.forEach { option ->
-            val isSelected = option == selected
-            val bg by animateColorAsState(if (isSelected) colors.surfaceRaised else Color.Transparent, label = "seg")
-            val fg by animateColorAsState(
-                when {
-                    !enabled -> colors.textFaint
-                    isSelected -> colors.text
-                    else -> colors.textMuted
-                },
-                label = "segText",
-            )
-            val itemShape = MaterialTheme.shapes.extraSmall
-            Text(
-                label(option),
-                style = MaterialTheme.typography.labelMedium,
-                color = fg,
-                maxLines = 1,
-                modifier =
+        if (positioned && indicatorW.value > 0f && indicatorH > 0f) {
+            Box(
                 Modifier
-                    .weight(1f, fill = false)
+                    .offset { IntOffset(indicatorX.value.roundToInt(), 0) }
+                    .size(
+                        width = with(density) { indicatorW.value.toDp() },
+                        height = with(density) { indicatorH.toDp() },
+                    )
                     .clip(itemShape)
-                    .background(bg)
-                    .border(1.dp, if (isSelected) colors.hairlineStrong else Color.Transparent, itemShape)
-                    .clickable(enabled = enabled, role = Role.RadioButton) { onSelect(option) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .background(colors.surfaceRaised)
+                    .border(1.dp, colors.accent.copy(alpha = 0.45f), itemShape),
             )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            options.forEachIndexed { index, option ->
+                val isSelected = option == selected
+                val fg by animateColorAsState(
+                    when {
+                        !enabled -> colors.textFaint
+                        isSelected -> colors.text
+                        else -> colors.textMuted
+                    },
+                    label = "segText",
+                )
+                Text(
+                    label(option),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = fg,
+                    maxLines = 1,
+                    modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .onGloballyPositioned { coords ->
+                            bounds[index] = SegmentBounds(
+                                x = coords.positionInParent().x,
+                                width = coords.size.width.toFloat(),
+                                height = coords.size.height.toFloat(),
+                            )
+                        }
+                        .clip(itemShape)
+                        .clickable(enabled = enabled, role = Role.RadioButton) {
+                            if (option != selected) {
+                                AmphoraHaptics.tick(view)
+                                onSelect(option)
+                            }
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }
+
+private data class SegmentBounds(val x: Float, val width: Float, val height: Float)
 
 /**
  * A pill that toggles or picks: filters, roots, sources. [icon] is optional
@@ -174,7 +249,7 @@ public fun Chip(
     }
 }
 
-/** Material's switch in Amphora's colors. */
+/** Material's switch in Amphora's colors, with tactile detent feedback on user toggle. */
 @Composable
 public fun AmphoraSwitch(
     checked: Boolean,
@@ -183,9 +258,15 @@ public fun AmphoraSwitch(
     enabled: Boolean = true,
 ) {
     val colors = Amphora.colors
+    val view = LocalView.current
     Switch(
         checked = checked,
-        onCheckedChange = onCheckedChange,
+        onCheckedChange = onCheckedChange?.let { cb ->
+            { next ->
+                AmphoraHaptics.tick(view)
+                cb(next)
+            }
+        },
         modifier = modifier,
         enabled = enabled,
         colors =
@@ -203,6 +284,39 @@ public fun AmphoraSwitch(
         ),
     )
 }
+
+/** Soft alpha fade at scrollable top/bottom edges so clipped content never looks harshly chopped. */
+public fun Modifier.verticalScrollEdgeFade(scroll: ScrollState, fadeHeight: Dp = 18.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fadePx = fadeHeight.toPx().coerceAtMost(size.height / 3f)
+        if (fadePx <= 0f) return@drawWithContent
+        if (scroll.canScrollBackward) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black),
+                    startY = 0f,
+                    endY = fadePx,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (scroll.canScrollForward) {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    listOf(Color.Black, Color.Transparent),
+                    startY = size.height - fadePx,
+                    endY = size.height,
+                ),
+                topLeft = Offset(0f, size.height - fadePx),
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
 
 /** Overline-styled label for groups inside a panel. */
 @Composable

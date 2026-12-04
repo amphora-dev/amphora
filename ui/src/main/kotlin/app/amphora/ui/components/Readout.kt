@@ -123,6 +123,7 @@ public fun CodeWell(
     modifier: Modifier = Modifier,
     maxLines: Int = Int.MAX_VALUE,
     placeholder: String = "",
+    colorize: Boolean = true,
 ) {
     val colors = Amphora.colors
     val shape = MaterialTheme.shapes.small
@@ -145,13 +146,23 @@ public fun CodeWell(
                     Text(
                         line,
                         style = Amphora.type.monoSmall,
-                        color = lineColor(line),
+                        color = if (colorize) lineColor(line) else calmLineColor(line),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun calmLineColor(line: String): Color {
+    val colors = Amphora.colors
+    return when {
+        line.startsWith("$ ") || line.startsWith("> ") -> colors.accent
+        line.contains(":fixme:") -> colors.textFaint
+        else -> colors.textMuted
     }
 }
 

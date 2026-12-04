@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
@@ -34,10 +37,22 @@ import app.amphora.ui.theme.Amphora
 import app.amphora.ui.theme.MonoFamily
 import kotlin.random.Random
 
+/** Matte two-stop palette for a game cover and its atmospheric surfaces. */
+@Immutable
+public data class CoverPalette(val from: Color, val to: Color)
+
+/** Stable fallback palette derived from [seed] when an icon has no dominant hue. */
+public fun defaultCoverPalette(seed: String): CoverPalette {
+    val art = CoverArt.from(seed)
+    return CoverPalette(art.from, art.to)
+}
+
 /**
- * Cover art for a game: a procedural pattern and palette derived from [seed]
- * (stable per game), displaying the extracted PE [icon] inside a frosted dark
- * medallion when available, or falling back to the title's monogram.
+ * Collector-grade 3:4 game cover:
+ * - Displays a local [cover] image full-bleed when supplied.
+ * - Otherwise renders a matte gradient (harmonized from [palette] or [seed]) with a
+ *   quiet architectural pattern, an enlarged frosted PE [icon] medallion (or monogram),
+ *   a 1dp top specular edge, and a 40% bottom vignette.
  */
 @Composable
 public fun GameCover(
@@ -46,31 +61,58 @@ public fun GameCover(
     modifier: Modifier = Modifier,
     label: String? = null,
     icon: ImageBitmap? = null,
+    cover: ImageBitmap? = null,
+    palette: CoverPalette? = null,
+    shape: Shape = MaterialTheme.shapes.medium,
+    bordered: Boolean = true,
 ) {
     val colors = Amphora.colors
-    val art = remember(seed) { CoverArt.from(seed) }
-    val shape = MaterialTheme.shapes.medium
+    val baseArt = remember(seed) { CoverArt.from(seed) }
+    val art = remember(baseArt, palette) {
+        if (palette != null) baseArt.copy(from = palette.from, to = palette.to) else baseArt
+    }
     BoxWithConstraints(
         modifier =
         modifier
             .aspectRatio(3f / 4f)
             .clip(shape)
             .background(colors.surfaceRaised)
-            .border(1.dp, colors.hairline, shape),
+            .then(if (bordered) Modifier.border(1.dp, colors.hairline, shape) else Modifier),
     ) {
-        Canvas(Modifier.fillMaxSize()) { drawArt(art) }
-        if (icon != null) {
-            val medallionSize = (maxWidth * 0.54f).coerceIn(54.dp, 96.dp)
-            val medallionRadius = (medallionSize * 0.24f).coerceIn(12.dp, 20.dp)
+        if (cover != null) {
+            Image(
+                bitmap = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0.0f to Color.Transparent,
+                                0.60f to Color.Transparent,
+                                1.0f to Color.Black.copy(alpha = 0.40f),
+                            ),
+                        ),
+                    ),
+            )
+        } else {
+            Canvas(Modifier.fillMaxSize()) { drawArt(art) }
+            val medallionSize = (maxWidth * 0.62f).coerceIn(60.dp, 114.dp)
+            val medallionRadius = (medallionSize * 0.23f).coerceIn(12.dp, 22.dp)
             val medallionShape = RoundedCornerShape(medallionRadius)
-            val glowSize = medallionSize * 1.55f
+            val glowSize = medallionSize * 1.48f
             Box(
                 Modifier
                     .size(glowSize)
                     .align(Alignment.Center)
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(art.from.copy(alpha = 0.45f), Color.Transparent),
+                            colors = listOf(art.from.copy(alpha = 0.42f), Color.Transparent),
                         ),
                     ),
             )
@@ -82,28 +124,39 @@ public fun GameCover(
                     .clip(medallionShape)
                     .background(colors.surfaceRaised.copy(alpha = 0.88f))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), medallionShape)
-                    .padding(medallionSize * 0.16f),
+                    .padding(medallionSize * 0.15f),
                 contentAlignment = Alignment.Center,
             ) {
-                Image(
-                    bitmap = icon,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (icon != null) {
+                    val iconShape = RoundedCornerShape((medallionRadius * 0.55f).coerceIn(6.dp, 12.dp))
+                    Image(
+                        bitmap = icon,
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier.fillMaxSize().clip(iconShape),
+                    )
+                } else {
+                    Text(
+                        text = monogram(title),
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontFamily = MonoFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 26.sp,
+                        letterSpacing = (-0.8).sp,
+                        maxLines = 1,
+                    )
+                }
             }
-        } else {
-            Text(
-                text = monogram(title),
-                color = Color.White.copy(alpha = 0.92f),
-                fontFamily = MonoFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 30.sp,
-                letterSpacing = (-1).sp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-            )
         }
+        // Subtle 1dp top glass specular highlight for physical cartridge/sleeve craft.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .align(Alignment.TopCenter)
+                .background(Color.White.copy(alpha = 0.12f)),
+        )
         if (label != null) {
             Text(
                 label.uppercase(),
@@ -166,6 +219,39 @@ internal data class CoverArt(val from: Color, val to: Color, val line: Color, va
     }
 }
 
+/**
+ * Clean, stripe-free atmospheric wash derived from a game's cover palette,
+ * sitting quietly behind the Hero stage.
+ */
+@Composable
+public fun GameCoverBackdrop(seed: String, modifier: Modifier = Modifier, palette: CoverPalette? = null) {
+    val colors = Amphora.colors
+    val resolved = remember(seed, palette) { palette ?: defaultCoverPalette(seed) }
+    Canvas(modifier) {
+        drawRect(colors.surface)
+        drawRect(
+            Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.0f to resolved.from.copy(alpha = 0.14f),
+                    0.48f to resolved.to.copy(alpha = 0.08f),
+                    1.0f to Color.Transparent,
+                ),
+                center = Offset(size.width * 0.16f, size.height * 0.25f),
+                radius = size.maxDimension * 0.95f,
+            ),
+        )
+        drawRect(
+            Brush.horizontalGradient(
+                colorStops = arrayOf(
+                    0.0f to resolved.from.copy(alpha = 0.08f),
+                    0.55f to Color.Transparent,
+                    1.0f to Color.Transparent,
+                ),
+            ),
+        )
+    }
+}
+
 private fun DrawScope.drawArt(art: CoverArt) {
     drawRect(
         Brush.linearGradient(
@@ -174,9 +260,23 @@ private fun DrawScope.drawArt(art: CoverArt) {
             end = Offset(size.width * 0.6f, size.height),
         ),
     )
+    drawArtPattern(art, lineAlpha = 0.10f, litAlpha = 0.34f)
+    // 40% bottom vignette grounds the card and gives archival depth.
+    drawRect(
+        Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to Color.Transparent,
+                0.60f to Color.Transparent,
+                1.0f to Color.Black.copy(alpha = 0.44f),
+            ),
+        ),
+    )
+}
+
+private fun DrawScope.drawArtPattern(art: CoverArt, lineAlpha: Float, litAlpha: Float) {
     val random = Random(art.seed)
     val stroke = Stroke(width = 1.dp.toPx())
-    val line = art.line.copy(alpha = 0.16f)
+    val line = art.line.copy(alpha = lineAlpha)
     when (art.pattern) {
         // Contours around an off-canvas center.
         0 -> {
@@ -207,7 +307,7 @@ private fun DrawScope.drawArt(art: CoverArt) {
                 for (col in 0..cols) {
                     val lit = random.nextInt(11) == 0
                     drawCircle(
-                        if (lit) art.line.copy(alpha = 0.55f) else line,
+                        if (lit) art.line.copy(alpha = litAlpha) else line,
                         radius = if (lit) step * 0.14f else step * 0.06f,
                         center = Offset(col * step + step / 2, row * step + step / 2),
                     )
@@ -216,20 +316,12 @@ private fun DrawScope.drawArt(art: CoverArt) {
         }
         // Bands, like the painted rings on an amphora.
         else -> {
-            var y = size.height * 0.08f
-            while (y < size.height) {
-                val h = size.height * (0.004f + 0.03f * random.nextFloat())
-                drawRect(line, topLeft = Offset(0f, y), size = androidx.compose.ui.geometry.Size(size.width, h))
-                y += h + size.height * (0.02f + 0.08f * random.nextFloat())
+            val bands = 5 + random.nextInt(5)
+            val step = size.height / bands
+            for (i in 0..bands) {
+                val y = i * step + step * 0.3f
+                drawLine(line, Offset(0f, y), Offset(size.width, y), strokeWidth = stroke.width)
             }
         }
     }
-    // Shade toward the bottom so the monogram always reads.
-    drawRect(
-        Brush.verticalGradient(
-            listOf(Color.Transparent, Color.Black.copy(alpha = 0.45f)),
-            startY =
-            size.height * 0.45f,
-        ),
-    )
 }

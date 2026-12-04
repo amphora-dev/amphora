@@ -23,10 +23,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
@@ -44,7 +46,7 @@ public enum class ButtonKind {
     Danger,
 }
 
-public enum class ButtonSize { Regular, Compact }
+public enum class ButtonSize { Large, Regular, Compact }
 
 /**
  * Amphora's button. One component with a [kind] instead of four lookalikes,
@@ -61,6 +63,7 @@ public fun AmphoraButton(
     enabled: Boolean = true,
 ) {
     val colors = app.amphora.ui.theme.Amphora.colors
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed && enabled) 0.97f else 1f, label = "press")
@@ -81,8 +84,27 @@ public fun AmphoraButton(
     val shape = MaterialTheme.shapes.medium
     val padding =
         when (size) {
+            ButtonSize.Large -> PaddingValues(horizontal = 24.dp, vertical = 14.dp)
             ButtonSize.Regular -> PaddingValues(horizontal = 18.dp, vertical = 11.dp)
             ButtonSize.Compact -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        }
+    val minHeight =
+        when (size) {
+            ButtonSize.Large -> 54.dp
+            ButtonSize.Regular -> 44.dp
+            ButtonSize.Compact -> 32.dp
+        }
+    val iconSize =
+        when (size) {
+            ButtonSize.Large -> 22.dp
+            ButtonSize.Regular -> 18.dp
+            ButtonSize.Compact -> 16.dp
+        }
+    val textStyle =
+        when (size) {
+            ButtonSize.Large -> MaterialTheme.typography.titleMedium
+            ButtonSize.Regular -> MaterialTheme.typography.labelLarge
+            ButtonSize.Compact -> MaterialTheme.typography.labelMedium
         }
 
     Row(
@@ -91,7 +113,7 @@ public fun AmphoraButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-            }.defaultMinSize(minHeight = if (size == ButtonSize.Regular) 44.dp else 32.dp)
+            }.defaultMinSize(minHeight = minHeight)
             .clip(shape)
             .background(bg)
             .border(1.dp, if (enabled) outline else Color.Transparent, shape)
@@ -100,7 +122,10 @@ public fun AmphoraButton(
                 indication = ripple(color = content),
                 enabled = enabled,
                 role = Role.Button,
-                onClick = onClick,
+                onClick = {
+                    if (kind == ButtonKind.Primary) AmphoraHaptics.confirm(view) else AmphoraHaptics.tick(view)
+                    onClick()
+                },
             ).padding(padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -110,27 +135,13 @@ public fun AmphoraButton(
                 icon,
                 contentDescription = null,
                 tint = fg,
-                modifier = Modifier.size(
-                    if (size ==
-                        ButtonSize.Regular
-                    ) {
-                        18.dp
-                    } else {
-                        16.dp
-                    },
-                ),
+                modifier = Modifier.size(iconSize),
             )
         }
         Text(
             text,
             color = fg,
-            style = if (size ==
-                ButtonSize.Regular
-            ) {
-                MaterialTheme.typography.labelLarge
-            } else {
-                MaterialTheme.typography.labelMedium
-            },
+            style = textStyle,
             maxLines = 1,
         )
     }
@@ -166,6 +177,7 @@ public fun IconAction(
             modifier =
             Modifier
                 .size(40.dp)
+                .alpha(if (enabled) 1f else 0.45f)
                 .clip(shape)
                 .border(1.dp, colors.hairline, shape),
             contentAlignment = Alignment.Center,
