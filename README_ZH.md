@@ -18,9 +18,9 @@
 
 **Amphora** 是一个可嵌入的 Apache-2.0 Android 运行时 SDK（`:sdk` AAR，`1.1 MiB`），直接在 Android Bionic 上原生运行 Windows x86/x64 游戏——**零 glibc 容器、零 `proot`、零 X11/Wayland、零 PulseAudio**。它将 Valve **Proton 11**（`aarch64` + `arm64ec`）、**FEX-Emu**、**DXVK 3.1.1**、**vkd3d-proton** 与 **Mesa Turnip 26.3.1** 直连 Android `SurfaceControl` + UBWC、`AAudio`、`memfd` 手柄与净室 Android `fsync`。
 
-| 性能（`Heaven 4.0`，Y700） | 磁盘占用（不含游戏本体） | 同步（Android `fsync`） | 自动化验证（`2026.12-m3.21`） |
+| 性能（`Heaven 4.0`，Y700） | 磁盘占用（不含游戏本体） | 同步（Android `fsync`） | 自动化验证（`2026.12-m3.22`） |
 |---|---|---|---|
-| **`71.97 FPS`** 热机 / **`75.58 FPS`** 冷机峰值<br/>领先 X11 **`+54–62%`** · Wayland **`+25–28%`** | **`0.59 GiB`** 磁盘（**小 `6–12×`**）<br/>总下载 `85.8 MiB`（`3.49 MiB` APK + `82.3 MiB` `.tar.xz`） | **`296×`** 轮询加速（`0.10 µs`）<br/>DX11 分数 **`+104.5%`**（`wineserver` `42.8%→0–3.8%`） | Y700 **41** 项冒烟 · **9** 台真机 / **5** 家厂商<br/>云端 Arm **31/31** · **351+** 项 JVM/PBT |
+| **`71.97 FPS`** 热机 / **`75.58 FPS`** 冷机峰值<br/>领先 X11 **`+54–62%`** · Wayland **`+25–28%`** | **`0.59 GiB`** 磁盘（**小 `6–12×`**）<br/>总下载 `85.9 MiB`（`3.65 MiB` APK + `82.3 MiB` `.tar.xz`） | **`296×`** 轮询加速（`0.10 µs`）<br/>DX11 分数 **`+104.5%`**（`wineserver` `42.8%→0–3.8%`） | Y700 **41** 项冒烟 · **9** 台真机 / **5** 家厂商<br/>云端 Arm **31/31** · **351+** 项 JVM/PBT |
 
 > 已在 **5 家厂商 9 台物理真机** 上验证 **Adreno 730 / 735 / 740 / 750 / 830**（Android 12–16；主力机：**联想拯救者 Y700 `HA262AAH`**，涵盖三星 S25 Ultra / S24 / S23 / S23 Ultra / Tab S8 Ultra、小米 14 HyperOS 纯 64 位、摩托罗拉 razr+ 2024 折叠屏、Google Pixel 6 + Mali GDI 修复）。路线与完整记录见 [`docs/TRACKING.md`](docs/TRACKING.md) · [`docs/research/12-REWRITE-DESIGN.md`](docs/research/12-REWRITE-DESIGN.md)。
 
@@ -43,7 +43,7 @@
 
 ## 真机实测基准
 
-以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 以及 5 家厂商多台 Firebase Test Lab 物理真机上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.12-m3.21`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
+以下全部数据均在 **联想拯救者 Y700（`HA262AAH`，骁龙 8 Elite / Adreno 830，Android 16）** 以及 5 家厂商多台 Firebase Test Lab 物理真机上使用纯净 CI 发布的 runtime（`2026.11-m3.1`–`2026.12-m3.22`）实测复现，完整证据见 [`docs/TRACKING.md`](docs/TRACKING.md)。
 
 ### 0. 四家同平板同条件基准对照（`Unigine Heaven 4.0`，720p DX11 High）
 
@@ -77,6 +77,8 @@
 | **Unity 6** *（`YARG v0.15.0`，Unity `6000.3.5f2`）* | DX11（`DXVK`）+ BASS 音频 | 开箱 **115.9 FPS**（`DEVICE` + UBWC，0 欠载）。 |
 | **SuperTuxKart 1.5** *（开源 3D 竞速）* | 原生 Vulkan 1.4 · OpenGL（`Zink`） | **120.00 FPS 满帧锁死**（`1% Low 120.00`，`P99 8.33 ms`，H.264 硬件录屏 **0.00 FPS 损失**）· Zink **66.96 FPS**。 |
 | **OpenRA** *(`.NET 6`)* · **Thrive** *(Godot 4.7 `.NET 8`)* · **Cave Story** | 自动 `icu=` 护盾 · DXVK / Vulkan / Zink | **OpenRA：** `118.11 FPS`（HTTPS 正常）· **Thrive：** `72.34 FPS` · **Cave Story（32 位）：** `50.07 FPS` 满帧 · **Factorio Demo：** `60.0 FPS` 稳锁。 |
+| **街头霸王 6 Benchmark** *（3A DX12 RE 引擎）* | DX12（`vkd3d-proton`）· 720p Normal 无边框 | 热着色器全流程 **60/100**（**Fighting Ground `54.99 FPS`**、Battle Hub `40.76 FPS`、World Tour `34.63 FPS`；`DEVICE` + `RGBA_8888_UBWC`，已发布 `83.68 MiB` 云端 `.foz` 合并池）。 |
+| **最终幻想 XV Benchmark** *（3A DX11）* | DX11（`DXVK`）· 720p Lite | **`57.7–59.0 FPS`**；`m3.22` 移除 `wineandroid.drv` 无用 `ntoskrnl` 导入后，原版注册表零修改直接通过 `WinVerifyTrust` 签名校验。 |
 | **最终幻想 XIV：Dawntrail Benchmark v1.1** *（4.85 GB 商业 DX11）* | 720p 最高品质 + FSR，120 秒运行，`wineaaudio` + 日文 CJK | 零崩溃（`2.19 GiB` RSS，日文 UI 与 3D 场景清晰无花屏）。开启 Android fsync 后 `wineserver` CPU 从 **`42.8% → 0.0–3.8%`**，120 秒实时分数从 **`1,168 → 2,389`（+104.5%）**。 |
 | **Veloren** *（开源 Rust + `wgpu` 3D 开放世界 RPG）* | 720p Vulkan + WGI 手柄 | 完整 3D 体素风景、水面反射与 WGI `NonRoamableId` 手柄开箱可用（`934 MiB` RSS）。 |
 
@@ -97,12 +99,12 @@ Android App 沙箱的 seccomp 策略会直接以 `SIGSYS` 杀掉 `futex_waitv`�
 ### 4. 系统效率与自动化验证
 
 - **四家同平板实测空间占用（干净重装 + 1 个游戏前缀，均剔除游戏本体，Y700）**：
-  - **Amphora（`2026.12-m3.21`）**：磁盘仅 **`0.59 GiB`**（`/data/user/0/app.amphora` `597 MiB` + Release APK `3.49 MiB`；首次总下载 **`85.8 MiB`**，含 `82.3 MiB` `.tar.xz` runtime，单游戏 COW 前缀 **`5 MiB`**，`:sdk` AAR `1.1 MiB`）。
+  - **Amphora（`2026.12-m3.21` / `m3.22`）**：磁盘仅 **`0.59 GiB`**（`/data/user/0/app.amphora` `597 MiB` + Release APK `3.49–3.65 MiB`；`v0.1.3` 首次总下载 **`85.9 MiB`**，含 `82.3 MiB` `.tar.xz` runtime，单游戏 COW 前缀 **`5 MiB`**，`:sdk` AAR `1.1 MiB`）。
   - **WinNative `v0.8.0-beta`**：**`3.6 GiB`**（**6.1×**；仅 APK 就 `581 MiB`，单前缀 `1,141 MiB`）。
   - **GameNative `v1.4.2`**：**`4.1 GiB`**（**6.9×**；仅 APK 就 `548 MiB`，单前缀 `343 MiB`）。
   - **DroidDeck**：**`7.0 GiB`**（**11.9×**；`100 MiB` APK + SteamOS 容器/Proton/SteamRT + `1,132 MiB` compatdata，已剔除 `2.7 GiB` Steam 游戏）。
-- **无损体积工程（`m3.18`–`m3.21`）**：ARM64/ARM64EC 16 KB PE 对齐 + `--strip-all` + `--gc-sections` + 确定性 `.tar.xz`（纯 Java `org.tukaani:xz`）将 1,801 文件完整 Runtime（含 Fossilize）从 **212.1 → 82.3 MiB 下载（-61.2%）**、**1,010.0 → 575.7 MiB 解包（-43.0%）**；`:sdk` 剥离 `material-icons-extended`（**-34 MB / -11,123 类**），APK `resources.arsc` **-81%**。
-- **无 Loader 跨 GPU Fossilize 预热与 Adreno 740 `CP_REG_RMW` 根治（`m3.20`–`m3.21`）**：在 Turnip HAL 之上免 Khronos Loader 直接串联 `libVkLayer_fossilize.so`，配合 [`amphora-cache`](https://github.com/amphora-dev/amphora-cache) 云着色器池（Cloudflare Worker + R2 + `sync`/`download`/`off` 开关与静默熔断），将 Y700（`A830`）录制的 `1.1 MiB` `.foz` 在冷启动 Galaxy S24（`A750`，`1.0 s`）与 Tab S8 Ultra（`A730`，`1.5 s`）上实现 **`0 B` 新增运行时编译（100% 跨代命中）**；Turnip KGSL `CP_REG_RMW` 补丁原子保留 `TP_UBWC_FLAG_HINT`，零环境变量根治 Galaxy S23（`A740`，Android 15 / One UI 7）UBWC 黑块花屏，帧率升至 **41.9 FPS（较 `noubwc` 27.8 FPS 提升 +50.7%）**且 Android 13 机型零回归。
+- **无损体积工程（`m3.18`–`m3.22`）**：ARM64/ARM64EC 16 KB PE 对齐 + `--strip-all` + `--gc-sections` + 确定性 `.tar.xz`（纯 Java `org.tukaani:xz`）将 1,801 文件完整 Runtime（含 Fossilize）从 **212.1 → 82.3 MiB 下载（-61.2%）**、**1,010.0 → 575.7 MiB 解包（-43.0%）**；`:sdk` 剥离 `material-icons-extended`（**-34 MB / -11,123 类**），APK `resources.arsc` **-81%**。
+- **无 Loader 跨 GPU Fossilize、云着色器池与 `m3.21`–`m3.22` 引擎修复**：在 Turnip HAL 之上免 Khronos Loader 直接串联 `libVkLayer_fossilize.so`，配合 [`amphora-cache`](https://github.com/amphora-dev/amphora-cache) 云着色器池（Cloudflare Worker + R2，支持 **95 MiB** 流式上传与 **256 MiB** R2 分片合并池、`JobScheduler` 后台增量上传、`sync`/`download`/`off` 开关与静默熔断），将 Y700（`A830`）录制的 `1.1 MiB` `.foz` 在冷启动 Galaxy S24（`A750`，`1.0 s`）与 Tab S8 Ultra（`A730`，`1.5 s`）上实现 **`0 B` 新增运行时编译（100% 跨代命中）**，并支持 **`83.68 MiB` 街霸 6** 大池；Turnip KGSL `CP_REG_RMW` 补丁原子保留 `TP_UBWC_FLAG_HINT`，零环境变量根治 Galaxy S23（`A740`，Android 15 / One UI 7）UBWC 黑块花屏，帧率升至 **41.9 FPS（较 `noubwc` 27.8 FPS 提升 +50.7%）**且 Android 13 机型零回归；`m3.22` 同时移除 `wineandroid.drv` 无用 `ntoskrnl` 导入（修复 `WinVerifyTrust` 退出）并暴露原生 3D 交换链帧时间戳（`wine_drain_presents`）与首帧 `ALooper` 回调（`framePresented`）。
 - **写时复制（COW）薄前缀**：默认前缀从 **688 MiB 降至 2.9 MiB**（866 条指向只读 runtime 仓库的相对链接；含 WoW64 + DXVK/vkd3d-proton 约 4.3–6.7 MiB）。新建前缀直接从模板秒级克隆，无需重跑 `wineboot`，写入与 `MoveFileEx(REPLACE_EXISTING)` 自动触发写时复制。
 - **零拷贝硬件直扫**：720p 下 `dumpsys SurfaceFlinger` 实测 `usesClientComposition=false`、`composition: 2/2 (DEVICE)`、`RGBA_8888_UBWC`（UE5 支持 10-bit `RGBA_1010102_UBWC`）、`compressed: true`，直走高通 DPU 内联硬件旋转器（`SDE Rot-inl-1/2`）。
 - **自动化测试矩阵与 Kiro 7 件套**：真机 **41 项**完整冒烟套件（`tools/device/smoke.sh full`：**39/39** 172 秒 + `crash64/32` 崩溃探针）、**5 家厂商 9 台物理真机与 5 代骁龙 GPU 验证**（`A730`/`A735`/`A740`/`A750`/`A830` + Pixel 6 / Mali GDI 修复）、云端 OCI Arm `device-smoke` CI（**31/31**）、**351+** 项 JVM 单元测试与属性测试，以及 `.kiro/` Steering、Skills、Hooks、Specs、自定义 Agent（`recipe-auditor`、`device-diagnostician`）与纯 Python MCP 服务（`tools/mcp/amphora_mcp.py`，5/5 通过）。
@@ -194,8 +196,8 @@ sdk.sessions.launch(LaunchTarget.Play(game))
 ### 配套仓库
 
 - [`amphora-dev/amphora-engine`](https://github.com/amphora-dev/amphora-engine) — 可复现的 BuildStream 配方，由 CI 构建并发布设备端 runtime（Wine、FEX、DXVK、vkd3d-proton、Mesa Turnip 含 `CP_REG_RMW` UBWC 修复、Mesa WGL/Zink、Fossilize、GStreamer/FFmpeg、GnuTLS、Noto CJK）
-- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental（`amphora/exp-11.0-20261123b`）及 Bionic、`wineandroid.drv`（UBWC、`VK_KHR_present_wait{,2}` 与无 Loader Fossilize 层串联）、`wineaaudio.drv`、`winegstreamer`/`winedmo`、Android fsync 与 `winebus/bus_android.c` 补丁
-- [`amphora-dev/amphora-cache`](https://github.com/amphora-dev/amphora-cache) — 开源 Cloudflare Worker + R2 众包 Fossilize 云着色器池与自动化 `fossilize-merge-db` 去重服务
+- [`amphora-dev/proton-wine`](https://github.com/amphora-dev/proton-wine) — Valve Proton 11 Experimental（`amphora/exp-11.0-20261123b`）及 Bionic、`wineandroid.drv`（UBWC、`VK_KHR_present_wait{,2}`、无 Loader Fossilize 层串联、原生 3D 帧时间戳与首帧回调）、`wineaaudio.drv`、`winegstreamer`/`winedmo`、Android fsync 与 `winebus/bus_android.c` 补丁
+- [`amphora-dev/amphora-cache`](https://github.com/amphora-dev/amphora-cache) — 开源 Cloudflare Worker + R2 众包 Fossilize 云着色器池（95 MiB 流式上传 / 256 MiB 分片池）与自动化 `fossilize-merge-db` 去重服务
 - [`amphora-dev/buildstream-sdk`](https://github.com/amphora-dev/buildstream-sdk) — 宿主 SDK、Android NDK r29 与 `llvm-mingw` 交叉工具链
 - [`amphora-dev/content_manifest`](https://github.com/amphora-dev/content_manifest) — 上游组件提交版本与校验和清单
 
