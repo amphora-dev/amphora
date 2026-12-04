@@ -59,3 +59,6 @@ internal val DarkAmphoraColors =
 
 public val LocalAmphoraColors: androidx.compose.runtime.ProvidableCompositionLocal<AmphoraColors> =
     staticCompositionLocalOf { DarkAmphoraColors }
+
+/** ARGB int matching [DarkAmphoraColors.canvas], for native window backgrounds during handoff. */
+public const val DARK_CANVAS_ARGB: Int = 0xFF0B0C0E.toInt()

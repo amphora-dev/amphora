@@ -31,7 +31,7 @@ public fun Backdrop(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = Amphora.colors
-    val grain = remember { ShaderBrush(ImageShader(grainBitmap(), TileMode.Repeated, TileMode.Repeated)) }
+    val grain = rememberFilmGrain()
     Box(
         modifier =
         modifier
@@ -57,6 +57,11 @@ public fun Backdrop(
         content = content,
     )
 }
+
+/** The Backdrop's film grain as a tiling brush, for surfaces that must read as the same material. */
+@Composable
+public fun rememberFilmGrain(): ShaderBrush =
+    remember { ShaderBrush(ImageShader(grainBitmap(), TileMode.Repeated, TileMode.Repeated)) }
 
 private fun grainBitmap(size: Int = 144): ImageBitmap {
     val random = Random(0x414D50)
