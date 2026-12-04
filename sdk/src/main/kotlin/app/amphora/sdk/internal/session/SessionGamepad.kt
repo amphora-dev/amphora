@@ -2,7 +2,6 @@ package app.amphora.sdk.internal.session
 
 import android.content.Context
 import android.hardware.input.InputManager
-import android.os.Build
 import android.os.CombinedVibration
 import android.os.Handler
 import android.os.Looper
@@ -10,7 +9,6 @@ import android.os.VibrationEffect
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import androidx.annotation.RequiresApi
 import app.amphora.sdk.internal.driver.WineDriver
 import kotlin.math.abs
 import kotlin.math.max
@@ -335,12 +333,7 @@ internal class SessionGamepad(
         port.update(tracked.id, st.buttons, st.lx, st.ly, st.rx, st.ry, st.lt, st.rt, st.hatX, st.hatY)
     }
 
-    private fun deviceHasRumble(device: InputDevice): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        device.vibratorManager.vibratorIds.isNotEmpty()
-    } else {
-        @Suppress("DEPRECATION")
-        device.vibrator.hasVibrator()
-    }
+    private fun deviceHasRumble(device: InputDevice): Boolean = device.vibratorManager.vibratorIds.isNotEmpty()
 
     private fun applyHardwareRumble(id: Int, lowFreq: Int, highFreq: Int, durationMs: Int) {
         val device = inputManager.getInputDevice(id) ?: return
@@ -351,20 +344,6 @@ internal class SessionGamepad(
             cancelHardwareRumble(id)
             return
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            applyRumbleApi31(device, lowAmp, highAmp, dur)
-        } else {
-            @Suppress("DEPRECATION")
-            val v = device.vibrator
-            if (v.hasVibrator()) {
-                val amp = max(lowAmp, highAmp)
-                v.vibrate(VibrationEffect.createOneShot(dur, amp))
-            }
-        }
-    }
-
-    @RequiresApi(Build.VERSION_CODES.S)
-    private fun applyRumbleApi31(device: InputDevice, lowAmp: Int, highAmp: Int, dur: Long) {
         val mgr = device.vibratorManager
         val ids = mgr.vibratorIds
         if (ids.isEmpty()) return
@@ -382,12 +361,7 @@ internal class SessionGamepad(
 
     private fun cancelHardwareRumble(id: Int) {
         val device = inputManager.getInputDevice(id) ?: return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            device.vibratorManager.cancel()
-        } else {
-            @Suppress("DEPRECATION")
-            device.vibrator.cancel()
-        }
+        device.vibratorManager.cancel()
     }
 
     companion object {

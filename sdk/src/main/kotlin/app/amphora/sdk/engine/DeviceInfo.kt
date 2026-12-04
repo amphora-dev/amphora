@@ -104,13 +104,7 @@ internal object DeviceProbe {
         return DeviceInfo(
             manufacturer = Build.MANUFACTURER,
             model = Build.MODEL,
-            soc = if (Build.VERSION.SDK_INT >=
-                Build.VERSION_CODES.S
-            ) {
-                Build.SOC_MODEL.takeIf { it != Build.UNKNOWN }
-            } else {
-                null
-            },
+            soc = Build.SOC_MODEL.takeIf { it != Build.UNKNOWN },
             gpu = gpu,
             adreno = gpu?.let(::parseAdreno),
             android = Build.VERSION.RELEASE,

@@ -4,7 +4,7 @@
 #
 # Usage:
 #   tools/device/ftl-matrix.sh single                  # 1 physical phone: Galaxy S24 (API 34, Adreno 750)
-#   tools/device/ftl-matrix.sh matrix                  # 5 physical devices across API 30-36 & phone/tablet
+#   tools/device/ftl-matrix.sh matrix                  # 5 physical devices across API 32-36 & phone/tablet
 #   tools/device/ftl-matrix.sh --device model=pa3q,version=36
 #
 # Options:
@@ -52,10 +52,10 @@ if [ "${#DEVICES[@]}" -eq 0 ]; then
       ;;
     matrix)
       DEVICES=(
-        "model=redfin,version=30,locale=en,orientation=portrait"
         "model=oriole,version=32,locale=en,orientation=portrait"
         "model=gts8uwifi,version=33,locale=en,orientation=landscape"
         "model=e1q,version=34,locale=en,orientation=portrait"
+        "model=dm1q,version=35,locale=en,orientation=portrait"
         "model=pa3q,version=36,locale=en,orientation=portrait"
       )
       ;;

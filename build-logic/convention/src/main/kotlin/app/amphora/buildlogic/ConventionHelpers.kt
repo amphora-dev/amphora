@@ -31,9 +31,9 @@ internal const val SDK_COMPILE = 37
 // /system/bin/linker64, and Wine does the same for its own children.
 internal const val SDK_TARGET = 36
 
-// The runtime is built for API 30 (amphora-engine's target triple; the runtime
-// manifest says so too).
-internal const val SDK_MIN = 30
+// Android 12 (API 31): first OS with Adreno 7xx (D4), Build.SOC_MODEL,
+// VibratorManager, and ASurfaceControl_acquire / setEnableBackPressure.
+internal const val SDK_MIN = 31
 
 internal val Project.libs: VersionCatalog
     get() = extensions.getByType<VersionCatalogsExtension>().named("libs")
