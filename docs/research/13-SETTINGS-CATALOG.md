@@ -132,6 +132,7 @@ FEX 代码缓存见 §3.7。按游戏的 FEX 修正用 FEX 自己的按应用配
 | 设置 | 选项 | 默认 | 默认值理由 | 范围 | 落到 |
 |---|---|---|---|---|---|
 | 着色器缓存上限 | 256 MB / 512 MB / 1 GB / 2 GB | 1 GB（每游戏） | 每个游戏单独目录，互不挤占；引擎默认启用 `MESA_DISK_CACHE_DATABASE=1`（50 分片有界数据库，支持上限淘汰）并挂载 `fossilize/{record,pool}` 录制与驱动升级/跨机离线重放；Steam 允许每游戏约 5 GB，手机存储更紧 | 全 / 游 | `MESA_SHADER_CACHE_DIR`、`MESA_DISK_CACHE_DATABASE=1`、`MESA_SHADER_CACHE_MAX_SIZE`、`DXVK_SHADER_CACHE_PATH`、`VKD3D_SHADER_CACHE_PATH`、`FOSSILIZE_DUMP_PATH` |
+| 共享着色器缓存 | 下载并共享 / 仅下载 / 关 | 下载并共享（`sync`） | 启动前按 `(exeSha256, dxvk/vkd3d 大版本)` 拉取 GPU 无关的 Fossilize `.foz` 并本机预热，退出后 Wi-Fi 下后台上传新录制增量（仅含 SPIR-V 与管线状态，不含存档/账号）；设为 `关`（`off`）彻底关闭远程拉取与上报（零网络请求） | 全 / 游 | `cache.shaderCloud`（`ShaderCacheSync` + `Fossilize`） |
 | FEX 代码缓存 | 开 / 关 | 开 | Proton 在 aarch64 上默认开（`FEX_DISKCACHE=1`）；第二次启动少翻译、少卡顿。`m3.20` 起经 `FEX_DISKCACHEPATH` 归口至每游戏 `cache/amphora/games/<id>/fex-emu/`（清缓存可回收，自动迁移旧 `userdata` 缓存）；不做跨机云端 FEX 二进制共享（强绑定 SoC、50–321 MB/游戏） | 全 / 游 | `FEX_DISKCACHE`、`FEX_DISKCACHEPATH` |
 | 盘符映射（高级） | 自动 / 手动 | 自动：游戏所在目录一个盘符，下载目录、设备存储、SD 卡依次往后（旧仓库是 D: 下载、F: 设备存储、G: 起 SD 卡） | 游戏和存档放哪由用户决定，不复制进前缀 | 游 | 前缀 `dosdevices/` |
 | 前缀信息 | 只读：大小、模板版本、实体文件数 | — | 薄前缀（12 §3.3）应在十几 MiB；变大说明游戏装了东西 | 游 | — |

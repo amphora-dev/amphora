@@ -31,6 +31,8 @@ public data class EffectiveConfig(
     val touchMode: String = "direct",
     /** Windows version reported by the prefix registry: `win10`, `win7`, or `winxp`. */
     val windowsVersion: String = "win10",
+    /** Shared cloud Fossilize cache mode: `sync`, `download`, or `off`. */
+    val shaderCloud: String = "sync",
 ) {
     public fun envMap(): Map<String, String> = env.associate { it.name to it.value }
 
@@ -135,6 +137,7 @@ public data class EffectiveConfig(
                 hud = builder.hud,
                 touchMode = builder.touchMode,
                 windowsVersion = builder.windowsVersion,
+                shaderCloud = builder.shaderCloud,
             )
         }
     }

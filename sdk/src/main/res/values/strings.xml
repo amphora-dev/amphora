@@ -452,6 +452,14 @@
     <string name="amphora_set_shader_size_title">Shader Cache Limit</string>
     <string name="amphora_set_shader_size_summary">Maximum Mesa shader cache size per game.</string>
     <string name="amphora_set_shader_size_rationale">Each game gets an isolated shader cache directory (shared by Mesa, DXVK, and vkd3d-proton) so titles never evict each other. Steam allows ~5 GB per game; mobile storage is tighter.</string>
+    <string name="amphora_set_shader_cloud_title">Shared Shader Cache</string>
+    <string name="amphora_set_shader_cloud_summary">Pre-warm shaders from GPU-agnostic Fossilize pools before launch.</string>
+    <string name="amphora_set_shader_cloud_rationale">Downloads compact GPU-agnostic Fossilize databases and compiles them locally for your Adreno GPU before launch to eliminate in-game shader stutter. Uploads contain only SPIR-V shaders and Vulkan pipeline state (no saves or account data).</string>
+    <string name="amphora_opt_shader_cloud_sync">Download &amp; Share</string>
+    <string name="amphora_opt_shader_cloud_sync_detail">Download shared caches and upload new pipelines on Wi-Fi</string>
+    <string name="amphora_opt_shader_cloud_download">Download Only</string>
+    <string name="amphora_opt_shader_cloud_download_detail">Pre-warm from shared caches without uploading</string>
+    <string name="amphora_opt_shader_cloud_off_detail">Local recording and driver-upgrade replay only</string>
 
     <string name="amphora_set_fex_cache_title">FEX Code Cache</string>
     <string name="amphora_set_fex_cache_summary">Persist translated x86 JIT blocks to disk.</string>

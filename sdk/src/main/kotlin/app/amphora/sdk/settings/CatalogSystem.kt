@@ -122,6 +122,56 @@ internal fun MutableList<SettingSpec>.addStorageSettings() {
     )
     add(
         SettingSpec(
+            id = SettingsCatalog.SHADER_CLOUD,
+            group = g,
+            level = SettingLevel.Basic,
+            type =
+            SettingType.Choice(
+                listOf(
+                    ChoiceOption(
+                        key = "sync",
+                        label = "Download & Share",
+                        labelRes = R.string.amphora_opt_shader_cloud_sync,
+                        detail = "Download shared caches and upload new pipelines on Wi-Fi",
+                        detailRes = R.string.amphora_opt_shader_cloud_sync_detail,
+                    ),
+                    ChoiceOption(
+                        key = "download",
+                        label = "Download Only",
+                        labelRes = R.string.amphora_opt_shader_cloud_download,
+                        detail = "Pre-warm from shared caches without uploading",
+                        detailRes = R.string.amphora_opt_shader_cloud_download_detail,
+                    ),
+                    ChoiceOption(
+                        key = "off",
+                        label = "Off",
+                        labelRes = R.string.amphora_opt_off,
+                        detail = "Local recording and driver-upgrade replay only",
+                        detailRes = R.string.amphora_opt_shader_cloud_off_detail,
+                    ),
+                ),
+            ),
+            default = "sync",
+            scope = SettingScope.Both,
+            doc =
+            SettingDoc(
+                title = "Shared Shader Cache",
+                titleRes = R.string.amphora_set_shader_cloud_title,
+                summary = "Pre-warm shaders from GPU-agnostic Fossilize pools before launch.",
+                summaryRes = R.string.amphora_set_shader_cloud_summary,
+                rationale =
+                "Downloads compact GPU-agnostic Fossilize databases and compiles them locally for " +
+                    "your Adreno GPU before launch to eliminate in-game shader stutter. Uploads contain " +
+                    "only SPIR-V shaders and Vulkan pipeline state (no saves or account data).",
+                rationaleRes = R.string.amphora_set_shader_cloud_rationale,
+            ),
+            targets = listOf("Fossilize"),
+            requires = Component.Mesa,
+            effect = { shaderCloud = it },
+        ),
+    )
+    add(
+        SettingSpec(
             id = "cache.fex",
             group = g,
             level = SettingLevel.Basic,

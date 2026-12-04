@@ -22,6 +22,8 @@ public data class Recipe(
     val components: Set<Component>,
     /** Layer 3 of the settings resolution (13 §2). */
     val fixes: List<GameFix> = emptyList(),
+    /** Optional shared Fossilize shader cache base URL (e.g. Cloudflare Worker + R2). */
+    val shaderCacheUrl: String? = null,
 ) {
     public companion object {
         public const val FORMAT: Int = 1

@@ -22,6 +22,7 @@ import app.amphora.sdk.library.Game
 import app.amphora.sdk.library.GameLibrary
 import app.amphora.sdk.logs.LogStore
 import app.amphora.sdk.session.SessionController
+import app.amphora.sdk.settings.SettingsCatalog
 import app.amphora.sdk.settings.SettingsRepository
 import app.amphora.sdk.settings.SettingsStore
 import java.io.File
@@ -88,6 +89,12 @@ public class AmphoraSdk private constructor(context: Context) {
             logs = logs,
             scope = scope,
             io = io,
+            recipe = recipe,
+            shaderCloudMode = { game ->
+                settings.resolve(game).items
+                    .firstOrNull { it.spec.id == SettingsCatalog.SHADER_CLOUD }
+                    ?.value ?: "sync"
+            },
         )
 
     /** Where the SDK keeps its data. */

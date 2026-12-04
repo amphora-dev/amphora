@@ -27,6 +27,7 @@ public object SettingsCatalog {
     public const val DLL_OVERRIDES: String = "wine.dllOverrides"
     public const val AUDIO_BUFFER: String = "audio.buffer"
     public const val TOUCH_MODE: String = "input.touch"
+    public const val SHADER_CLOUD: String = "cache.shaderCloud"
     public const val WINE_LOG: String = "debug.wineLog"
     public const val WINE_LOG_CUSTOM: String = "debug.wineLog.custom"
 

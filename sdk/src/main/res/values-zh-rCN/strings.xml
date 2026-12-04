@@ -443,6 +443,14 @@
     <string name="amphora_set_shader_size_title">着色器缓存上限</string>
     <string name="amphora_set_shader_size_summary">每游戏着色器缓存目录中 Mesa 缓存的上限。</string>
     <string name="amphora_set_shader_size_rationale">每个游戏单独缓存目录（Mesa、DXVK、vkd3d-proton 共用，由引擎设置），互不挤占；Steam 允许每游戏约 5 GB，手机存储更紧。</string>
+    <string name="amphora_set_shader_cloud_title">共享着色器缓存</string>
+    <string name="amphora_set_shader_cloud_summary">启动前从云端拉取 GPU 无关的 Fossilize 管线并本机预热。</string>
+    <string name="amphora_set_shader_cloud_rationale">下载紧凑的 GPU 无关 Fossilize 数据库，并在启动前针对本机 Adreno GPU 离线编译，消除游玩期着色器编译卡顿。上传内容仅含 SPIR-V 与 Vulkan 管线状态（不含存档与账号数据）。</string>
+    <string name="amphora_opt_shader_cloud_sync">下载并共享</string>
+    <string name="amphora_opt_shader_cloud_sync_detail">拉取共享缓存，并在 Wi-Fi 下后台上传新录制的管线</string>
+    <string name="amphora_opt_shader_cloud_download">仅下载</string>
+    <string name="amphora_opt_shader_cloud_download_detail">仅从共享池下载预热，不上传本机录制</string>
+    <string name="amphora_opt_shader_cloud_off_detail">仅本地录制与驱动升级后自动重热</string>
 
     <string name="amphora_set_fex_cache_title">FEX 代码缓存</string>
     <string name="amphora_set_fex_cache_summary">把翻译好的 x86 代码存到磁盘。</string>
