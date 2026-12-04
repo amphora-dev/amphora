@@ -180,7 +180,118 @@ class ShaderCacheCloudTest {
         assertTrue("One or more phases failed", phases.all { it.ok })
     }
 
-    private fun runHeavenPhase(phase: String, game: Game, heavenDir: File, cacheDir: File): PhaseReport {
+    /**
+     * Live end-to-end cloud shader cache verification on a remote physical cloud device (NO `.foz` sideloaded):
+     * 1. `live_cloud_sync`: fresh cache + default `cache.shaderCloud=sync` -> downloads `cloud.foz` live
+     *    from `https://amphora-cache.512.pub`, replays locally on this device's Turnip GPU, verifies 0 B live delta.
+     * 2. `live_cloud_off`: fresh shader cache + `cache.shaderCloud=off` -> zero remote download/upload,
+     *    compiles locally and records this device's own `.foz` into `fossilize/record/`.
+     * 3. `live_cloud_upload`: keeps Phase 2's recorded `.foz` (distinct SHA-256) and switches back to `sync` ->
+     *    downloads `cloud.foz`, launches/ends session, and uploads Phase 2's `.foz` to `amphora-cache.512.pub`.
+     */
+    @Test
+    fun runLiveCloudCacheEndToEnd() {
+        val info = runBlocking { sdk.device() }
+        val ext = context.getExternalFilesDir(null) ?: error("External files dir unavailable")
+
+        val runtimeStartMs = SystemClock.elapsedRealtime()
+        val runtimeError =
+            runBlocking {
+                sdk.runtime.refresh()
+                val initial = sdk.runtime.state.first { it !is RuntimeState.Checking }
+                if (initial !is RuntimeState.Ready) {
+                    sdk.runtime.install()
+                    val finalState =
+                        withTimeout(300_000L) {
+                            sdk.runtime.state.first { it is RuntimeState.Ready || it is RuntimeState.Failed }
+                        }
+                    if (finalState is RuntimeState.Failed) return@runBlocking finalState.error
+                }
+                null
+            }
+        val runtimeMs = SystemClock.elapsedRealtime() - runtimeStartMs
+        assertTrue("Runtime install failed: $runtimeError", runtimeError == null)
+
+        val heavenZip = File(ext, "heaven.zip")
+        assertTrue("Missing ${heavenZip.path}", heavenZip.isFile && heavenZip.length() > 0L)
+        val heavenDir = File(context.filesDir, "bench/heaven")
+        val exe = File(heavenDir, "bin/Heaven.exe")
+        if (!exe.isFile) {
+            heavenDir.mkdirs()
+            unzipTo(heavenZip, heavenDir)
+        }
+        assertTrue("Missing ${exe.path}", exe.isFile)
+
+        val phases = mutableListOf<PhaseReport>()
+        ActivityScenario.launch(MainActivity::class.java).use {
+            Thread.sleep(1_200L)
+            val game =
+                runBlocking {
+                    sdk.sessions.end()
+                    sdk.library.games.filterNotNull().first()
+                    when (val added = sdk.library.add(exe)) {
+                        is AddResult.Added -> added.game
+                        is AddResult.AlreadyAdded -> added.game
+                        is AddResult.Rejected -> error("Add Heaven failed: ${added.reason}")
+                    }
+                }
+            val cacheDir = File(context.cacheDir, "amphora/games/${game.id}")
+
+            // Phase 1: live download from amphora-cache.512.pub + local Turnip replay
+            wipeDir(cacheDir)
+            phases += runHeavenPhase("live_cloud_sync", game, heavenDir, cacheDir, shaderCloudMode = "sync")
+
+            // Phase 2: cache.shaderCloud=off -> zero network calls, records device's own .foz
+            wipeShaderCachesOnly(cacheDir)
+            phases += runHeavenPhase("live_cloud_off", game, heavenDir, cacheDir, shaderCloudMode = "off")
+
+            // Phase 3: keep Phase 2's recorded .foz, switch to sync -> uploads real device .foz to amphora-cache.512.pub
+            File(cacheDir, "fossilize/pool").deleteRecursively()
+            File(cacheDir, "fossilize/pool.stamp").delete()
+            phases += runHeavenPhase("live_cloud_upload", game, heavenDir, cacheDir, shaderCloudMode = "sync")
+            // Give background upload coroutine time to finish posting ~1.1 MB .foz before test exits.
+            Thread.sleep(5_000L)
+        }
+
+        val report =
+            AbReport(
+                manufacturer = Build.MANUFACTURER,
+                model = Build.MODEL,
+                device = Build.DEVICE,
+                gpu = info.gpu,
+                adreno = info.adreno,
+                sdk = Build.VERSION.SDK_INT,
+                runtimeName = sdk.recipe.runtime.name,
+                runtimeInstallMs = runtimeMs,
+                y700FozBytes = 0L,
+                phases = phases,
+            )
+        val outFile = File(outDir, "live-cloud-cache-e2e.json")
+        outFile.writeText(JSON.encodeToString(AbReport.serializer(), report))
+        Log.i(TAG, "Wrote live cloud report to ${outFile.path}")
+        for (p in phases) {
+            Log.i(
+                TAG,
+                "[${p.phase}] ok=${p.ok} cloudFoz=${p.cloudFozBytes}B dbAfterReplay=${p.mesaDbBytesAfterReplay}B " +
+                    "dbAfterHeaven=${p.mesaDbBytesAfterHeaven}B delta=${p.mesaDbDeltaBytes}B " +
+                    "recordFoz=${p.recordedFozBytes}B sync='${p.syncLogLine}' replay='${p.replayLogLine}' " +
+                    "upload='${p.uploadLogLine}'",
+            )
+        }
+        assertTrue("One or more live cloud phases failed", phases.all { it.ok })
+        assertTrue("Phase 1 must download cloud.foz", phases[0].cloudFozBytes > 100_000L)
+        assertTrue("Phase 1 must hit 0B Mesa delta after cloud replay", phases[0].mesaDbDeltaBytes == 0L)
+        assertTrue("Phase 2 (off) must not download cloud.foz", phases[1].cloudFozBytes == 0L)
+        assertTrue("Phase 2 (off) must record local .foz", phases[1].recordedFozBytes > 100_000L)
+    }
+
+    private fun runHeavenPhase(
+        phase: String,
+        game: Game,
+        heavenDir: File,
+        cacheDir: File,
+        shaderCloudMode: String = "off",
+    ): PhaseReport {
         val logHtml = File(heavenDir, "bin/log.html").apply { delete() }
         val t0 = SystemClock.elapsedRealtime()
         val heavenArgs =
@@ -196,6 +307,9 @@ class ShaderCacheCloudTest {
                 sdk.sessions.end()
                 sdk.settings.resetGame(game)
                 sdk.settings.setGame(game, SettingsCatalog.ARGS, heavenArgs)?.let { error("args: $it") }
+                sdk.settings.setGame(game, SettingsCatalog.SHADER_CLOUD, shaderCloudMode)?.let {
+                    error("shaderCloud: $it")
+                }
                 sdk.settings.setGame(game, "debug.dxvkLog", "info")?.let { error("dxvkLog: $it") }
                 sdk.settings.setGame(game, "display.frameRate", "game")?.let { error("frameRate: $it") }
 
@@ -238,16 +352,27 @@ class ShaderCacheCloudTest {
                 }
 
                 sdk.sessions.end()
-                delay(1_000L)
+                delay(2_500L)
 
                 val dbAfterHeaven = mesaDbStats(cacheDir)
                 val html = if (logHtml.isFile) logHtml.readText() else ""
                 if (html.isNotEmpty()) File(logsDir, "$phase-heaven.html").writeText(html)
 
-                sessionId?.let { id ->
-                    val f = sdk.logs.file(id)
-                    if (f.isFile) f.copyTo(File(logsDir, "$phase-session.log"), overwrite = true)
-                }
+                val sessionLogText =
+                    sessionId?.let { id ->
+                        val f = sdk.logs.file(id)
+                        if (f.isFile) {
+                            f.copyTo(File(logsDir, "$phase-session.log"), overwrite = true)
+                            f.readText()
+                        } else {
+                            ""
+                        }
+                    }.orEmpty()
+                val syncLogLine =
+                    sessionLogText.lineSequence().firstOrNull { it.contains("shader-cache sync:") }?.trim().orEmpty()
+                val uploadLogLine =
+                    sessionLogText.lineSequence().lastOrNull { it.contains("shader-cache upload:") }?.trim().orEmpty()
+                val cloudFozBytes = File(cacheDir, "fossilize/pool/cloud.foz").takeIf { it.isFile }?.length() ?: 0L
 
                 val worldLoadMs =
                     Regex("""Loading "heaven/heaven\.world"\s+(\d+)ms""")
@@ -287,8 +412,11 @@ class ShaderCacheCloudTest {
                     recordedFozBytes = recordedFozBytes,
                     fexCacheBytes = fexCacheBytes,
                     dxvkBinBytes = dxvkBin?.length() ?: -1L,
+                    cloudFozBytes = cloudFozBytes,
                     hasPoolStamp = hasPoolStamp,
+                    syncLogLine = syncLogLine,
                     replayLogLine = replayLogLine,
+                    uploadLogLine = uploadLogLine,
                 )
             } catch (e: Exception) {
                 PhaseReport(phase = phase, ok = false, error = "${e.javaClass.simpleName}: ${e.message}")
@@ -400,8 +528,11 @@ class ShaderCacheCloudTest {
         val recordedFozBytes: Long = 0L,
         val fexCacheBytes: Long = 0L,
         val dxvkBinBytes: Long = -1L,
+        val cloudFozBytes: Long = 0L,
         val hasPoolStamp: Boolean = false,
+        val syncLogLine: String = "",
         val replayLogLine: String = "",
+        val uploadLogLine: String = "",
         val error: String = "",
     )
 

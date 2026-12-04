@@ -31,12 +31,21 @@ internal object ShaderCacheSync {
     private const val CLOUD_SHA = "cloud.sha256"
     private const val CLOUD_CHECKED = "cloud.checked"
     private const val UPLOADED_LOG = "record.uploaded"
+    private const val CIRCUIT_FILE = "shader_cloud_circuit.txt"
 
     private const val MIN_FOZ_BYTES = 64L
     private const val MAX_UPLOAD_BYTES = 20L * 1024L * 1024L
     private const val MAX_DOWNLOAD_BYTES = 100L * 1024L * 1024L
     private const val HIT_CHECK_TTL_MS = 6L * 60L * 60L * 1000L // 6 hours
     private const val MISS_CHECK_TTL_MS = 10L * 60L * 1000L // 10 minutes
+    private const val DISABLED_503_BACKOFF_MS = 6L * 60L * 60L * 1000L // 6 hours on explicit 503 shutdown
+    private val ERROR_BACKOFF_MS =
+        longArrayOf(
+            5L * 60L * 1000L, // 1st failure: 5 min
+            30L * 60L * 1000L, // 2nd failure: 30 min
+            2L * 60L * 60L * 1000L, // 3rd failure: 2 hours
+            6L * 60L * 60L * 1000L, // 4th+ failure: 6 hours cap
+        )
     private const val CONNECT_TIMEOUT_MS = 4_000
     private const val META_READ_TIMEOUT_MS = 8_000
     private const val TRANSFER_READ_TIMEOUT_MS = 30_000
@@ -132,6 +141,12 @@ internal object ShaderCacheSync {
         val gameKey = game.exeSha256.lowercase()
         if (!SHA256_REGEX.matches(gameKey)) return SyncOutcome("invalid_game_hash")
 
+        val circuitFile = circuitStateFile(cacheDir)
+        if (isCircuitOpen(circuitFile, nowMs)) {
+            AmphoraLog.i("shader-cache-sync: skipped (circuit_open)")
+            return SyncOutcome("circuit_open")
+        }
+
         val poolDir = FossilizeReplayer.poolDir(cacheDir).apply { mkdirs() }
         val cloudFile = File(poolDir, CLOUD_FOZ)
         val shaFile = File(poolDir, CLOUD_SHA)
@@ -154,14 +169,22 @@ internal object ShaderCacheSync {
             val (code, body) = httpGetText(metaUrl, META_READ_TIMEOUT_MS)
             val elapsed = { System.currentTimeMillis() - t0 }
             if (code == 404) {
+                resetCircuit(circuitFile)
                 writeTextQuietly(checkedFile, nowMs.toString())
                 AmphoraLog.i("shader-cache-sync: $bucket/${gameKey.take(12)} status=miss ${elapsed()}ms")
                 return@runCatching SyncOutcome("miss", bucket = bucket, durationMs = elapsed())
             }
+            if (code == 503) {
+                tripCircuit(circuitFile, nowMs, explicitShutdown = true)
+                AmphoraLog.i("shader-cache-sync: remote disabled (HTTP 503), circuit open 6h ${elapsed()}ms")
+                return@runCatching SyncOutcome("remote_disabled", bucket = bucket, durationMs = elapsed())
+            }
             if (code != 200 || body.isNullOrBlank()) {
+                if (code >= 500 || code <= 0) tripCircuit(circuitFile, nowMs, explicitShutdown = false)
                 AmphoraLog.w("shader-cache-sync: $bucket/${gameKey.take(12)} meta HTTP $code ${elapsed()}ms")
                 return@runCatching SyncOutcome("http_$code", bucket = bucket, durationMs = elapsed())
             }
+            resetCircuit(circuitFile)
 
             val meta = AmphoraJson.decodeFromString(RemotePoolMeta.serializer(), body)
             val expectedSha = meta.sha256.lowercase()
@@ -217,6 +240,7 @@ internal object ShaderCacheSync {
                 durationMs = ms,
             )
         }.getOrElse { e ->
+            tripCircuit(circuitFile, nowMs, explicitShutdown = false)
             val ms = System.currentTimeMillis() - t0
             AmphoraLog.w("shader-cache-sync: pre-launch sync skipped (${e.message}) ${ms}ms")
             SyncOutcome("error", bucket = bucket, durationMs = ms)
@@ -232,6 +256,7 @@ internal object ShaderCacheSync {
         cacheDir: File,
         context: Context? = null,
         requireUnmetered: Boolean = true,
+        nowMs: Long = System.currentTimeMillis(),
     ): UploadOutcome {
         val t0 = System.currentTimeMillis()
         val cleanBase = baseUrl?.trim()?.trimEnd('/').orEmpty()
@@ -243,6 +268,11 @@ internal object ShaderCacheSync {
         if (runtime.manifest.fossilize == null) return UploadOutcome(status = "no_fossilize", skipped = 1)
         val gameKey = game.exeSha256.lowercase()
         if (!SHA256_REGEX.matches(gameKey)) return UploadOutcome(status = "invalid_game_hash", skipped = 1)
+        val circuitFile = circuitStateFile(cacheDir)
+        if (isCircuitOpen(circuitFile, nowMs)) {
+            AmphoraLog.i("shader-cache-upload: skipped (circuit_open)")
+            return UploadOutcome(status = "circuit_open", skipped = 1)
+        }
         if (requireUnmetered && context != null && !isUnmeteredNetwork(context)) {
             AmphoraLog.i("shader-cache-upload: skipped (metered network)")
             return UploadOutcome(status = "metered", skipped = 1)
@@ -308,17 +338,31 @@ internal object ShaderCacheSync {
 
             when (code) {
                 202 -> {
+                    resetCircuit(circuitFile)
                     uploaded++
                     alreadyUploaded += sha
                     appendLineQuietly(uploadedFile, sha)
                     AmphoraLog.i("shader-cache-sync: uploaded delta $bucket/${gameKey.take(12)} (${file.length()}B)")
                 }
                 200 -> {
+                    resetCircuit(circuitFile)
                     duplicates++
                     alreadyUploaded += sha
                     appendLineQuietly(uploadedFile, sha)
                 }
-                else -> skipped++
+                503 -> {
+                    tripCircuit(circuitFile, nowMs, explicitShutdown = true)
+                    skipped++
+                    break
+                }
+                else -> {
+                    if (code >= 500 || code < 0) {
+                        tripCircuit(circuitFile, nowMs, explicitShutdown = false)
+                        skipped++
+                        break
+                    }
+                    skipped++
+                }
             }
         }
         val ms = System.currentTimeMillis() - t0
@@ -336,6 +380,41 @@ internal object ShaderCacheSync {
     }
 
     private fun majorVersion(version: String): String? = MAJOR_VERSION_REGEX.find(version)?.groupValues?.get(1)
+
+    /** Shared across all games (`<cacheRoot>/shader_cloud_circuit.txt`) so one outage silences all launches. */
+    private fun circuitStateFile(cacheDir: File): File {
+        val parent = cacheDir.parentFile
+        val root = if (parent != null && parent.name == "games" &&
+            parent.parentFile != null
+        ) {
+            parent.parentFile!!
+        } else {
+            cacheDir
+        }
+        return File(root, CIRCUIT_FILE)
+    }
+
+    private fun isCircuitOpen(file: File, nowMs: Long): Boolean {
+        val parts = readTrimmed(file)?.split(':') ?: return false
+        val openUntil = parts.getOrNull(1)?.toLongOrNull() ?: return false
+        return nowMs < openUntil
+    }
+
+    private fun tripCircuit(file: File, nowMs: Long, explicitShutdown: Boolean) {
+        val prevFailures = readTrimmed(file)?.substringBefore(':')?.toIntOrNull() ?: 0
+        val failures = prevFailures + 1
+        val backoff =
+            if (explicitShutdown) {
+                DISABLED_503_BACKOFF_MS
+            } else {
+                ERROR_BACKOFF_MS[(failures - 1).coerceIn(0, ERROR_BACKOFF_MS.lastIndex)]
+            }
+        writeTextQuietly(file, "$failures:${nowMs + backoff}")
+    }
+
+    private fun resetCircuit(file: File) {
+        if (file.isFile) runCatching { file.delete() }
+    }
 
     private fun isUnmeteredNetwork(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false

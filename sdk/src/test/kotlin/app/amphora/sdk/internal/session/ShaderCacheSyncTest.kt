@@ -257,4 +257,71 @@ class ShaderCacheSyncTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun `circuit breaker silently skips sync and upload after 503 or server failure`() {
+        var hits = 0
+        var respond503 = true
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { ex ->
+            hits++
+            ex.sendResponseHeaders(if (respond503) 503 else 404, -1)
+        }
+        server.start()
+        try {
+            val baseUrl = "http://127.0.0.1:${server.address.port}"
+            val rt = makeRuntime()
+            val game = makeGame()
+            val cacheRoot = tmp.newFolder("cache-circuit")
+            val gameCache = File(cacheRoot, "games/g1").apply { mkdirs() }
+            val recordDir = FossilizeReplayer.recordDir(gameCache).apply { mkdirs() }
+            File(recordDir, "app_cache.1.foz").writeBytes(fakeFoz(5, 192))
+
+            // 1. Server returns 503 -> trips 6h silent circuit breaker
+            val r1 = ShaderCacheSync.syncBeforeLaunch(baseUrl, "sync", rt, game, gameCache, emptyMap(), nowMs = 1_000L)
+            assertEquals("remote_disabled", r1.status)
+            assertEquals(1, hits)
+
+            // 2. Subsequent sync (even on another game!) and upload skip in 0ms with zero HTTP hits
+            val otherGameCache = File(cacheRoot, "games/g2").apply { mkdirs() }
+            val r2 = ShaderCacheSync.syncBeforeLaunch(
+                baseUrl,
+                "sync",
+                rt,
+                game,
+                otherGameCache,
+                emptyMap(),
+                nowMs = 60_000L,
+            )
+            assertEquals("circuit_open", r2.status)
+            val u1 = ShaderCacheSync.uploadDelta(
+                baseUrl,
+                "sync",
+                rt,
+                game,
+                gameCache,
+                requireUnmetered = false,
+                nowMs = 60_000L,
+            )
+            assertEquals("circuit_open", u1.status)
+            assertEquals(1, hits)
+
+            // 3. After 6h cooldown expires and server recovers (404), circuit closes cleanly
+            respond503 = false
+            val r3 =
+                ShaderCacheSync.syncBeforeLaunch(
+                    baseUrl,
+                    "sync",
+                    rt,
+                    game,
+                    gameCache,
+                    emptyMap(),
+                    nowMs = 1_000L + 6L * 60L * 60L * 1000L + 1L,
+                )
+            assertEquals("miss", r3.status)
+            assertEquals(2, hits)
+        } finally {
+            server.stop(0)
+        }
+    }
 }
