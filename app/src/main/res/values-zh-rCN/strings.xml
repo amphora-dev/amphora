@@ -90,6 +90,8 @@
     <string name="library_readiness_optional">可选</string>
     <string name="library_readiness_allow">允许</string>
     <string name="library_readiness_dismiss">忽略</string>
+    <string name="library_unsupported_title">当前设备暂不支持 3D 游戏</string>
+    <string name="library_unsupported_detail">Amphora 目前仅内置高通 Adreno（Turnip）图形驱动，此 GPU 无法初始化 3D 游戏渲染。</string>
     <string name="library_tools_ready">不用添加，直接运行</string>
     <string name="library_tools_need_runtime">装好运行时后可用</string>
     <string name="library_never_played">还没玩过</string>

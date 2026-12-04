@@ -83,6 +83,7 @@ import app.amphora.R
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.RuntimeState
+import app.amphora.sdk.engine.Support
 import app.amphora.sdk.library.BuiltinTool
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
@@ -206,6 +207,11 @@ fun LibraryScreen(onOpenGame: (String) -> Unit, onAddGame: () -> Unit, onOpenLog
                 )
             },
         ) { layout ->
+            ui.unsupported?.let { support ->
+                item(key = "unsupported", contentType = "unsupported") {
+                    UnsupportedDeviceBanner(support, Modifier.animateItem())
+                }
+            }
             if (ui.runtime !is RuntimeState.Ready) {
                 item(key = "runtime", contentType = "runtime") {
                     app.amphora.runtime.RuntimePanel(
@@ -854,6 +860,47 @@ private fun HeroSpecRow(label: String, value: String) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+@Composable
+private fun UnsupportedDeviceBanner(support: Support.Unsupported, modifier: Modifier = Modifier) {
+    val colors = Amphora.colors
+    val context = LocalContext.current
+    Panel(
+        modifier = modifier.fillMaxWidth(),
+        border = colors.danger.copy(alpha = 0.3f),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.padding(top = 6.dp)) {
+                StatusDot(Tone.Danger)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.library_unsupported_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.text,
+                    )
+                    StatusPill(stringResource(R.string.pill_unsupported), Tone.Danger)
+                }
+                Text(
+                    support.reason(context),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.danger,
+                )
+                Text(
+                    stringResource(R.string.library_unsupported_detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
+            }
+        }
     }
 }
 

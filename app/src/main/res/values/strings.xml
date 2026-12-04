@@ -96,6 +96,8 @@
     <string name="library_readiness_optional">Optional</string>
     <string name="library_readiness_allow">Allow</string>
     <string name="library_readiness_dismiss">Dismiss</string>
+    <string name="library_unsupported_title">Device not supported for 3D games</string>
+    <string name="library_unsupported_detail">Amphora currently only ships Qualcomm Adreno (Turnip) graphics drivers. 3D games will fail to initialize on this GPU.</string>
     <string name="library_tools_ready">Ready to launch directly</string>
     <string name="library_tools_need_runtime">Available after runtime install</string>
     <string name="library_never_played">Never played</string>

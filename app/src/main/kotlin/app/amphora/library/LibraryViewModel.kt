@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.RuntimeState
+import app.amphora.sdk.engine.Support
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.EndedSession
 import app.amphora.sdk.session.SessionState
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
 enum class LibrarySort { Recent, Name, Playtime }
 
@@ -36,6 +38,8 @@ data class LibraryUi(
     val heroSettings: ResolvedSettings? = null,
     /** Inspected Wine prefix info for the spotlighted Hero game. */
     val heroPrefix: PrefixInfo? = null,
+    /** Non-null when this device's GPU/ABI is unsupported (e.g. Mali, non-Adreno). */
+    val unsupported: Support.Unsupported? = null,
 ) {
     val ready: Boolean get() = runtime is RuntimeState.Ready
 
@@ -76,6 +80,19 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
     private val sdk = graph.sdk
     private val dismissed = MutableStateFlow<String?>(null)
     private val sort = MutableStateFlow(LibrarySort.Recent)
+    private val unsupported = MutableStateFlow<Support.Unsupported?>(null)
+
+    init {
+        viewModelScope.launch {
+            try {
+                unsupported.value = sdk.device().support as? Support.Unsupported
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Device probe is informational; never block Library loading.
+            }
+        }
+    }
 
     private val orderedGames: StateFlow<List<Game>?> =
         sdk.library.games
@@ -130,8 +147,9 @@ class LibraryViewModel(private val graph: AppGraph) : ViewModel() {
             },
             heroSettings,
             heroPrefix,
-        ) { base, settings, prefix ->
-            base.copy(heroSettings = settings, heroPrefix = prefix)
+            unsupported,
+        ) { base, settings, prefix, unsupportedDevice ->
+            base.copy(heroSettings = settings, heroPrefix = prefix, unsupported = unsupportedDevice)
         }.stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
