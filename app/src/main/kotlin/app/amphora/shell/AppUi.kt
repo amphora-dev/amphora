@@ -399,6 +399,7 @@ private fun RailItem(
 @Composable
 private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
     val colors = Amphora.colors
+    val view = LocalView.current
     Column(Modifier.fillMaxWidth().background(colors.surface)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.hairline))
         Row(
@@ -407,11 +408,63 @@ private fun BottomBar(selected: Tab, onSelect: (Tab) -> Unit) {
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal),
                 )
-                .padding(vertical = 6.dp),
+                .padding(vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            Tab.entries.forEach { tab -> RailItem(tab, tab == selected) { onSelect(tab) } }
+            Tab.entries.forEach { tab ->
+                BottomBarItem(tab = tab, selected = tab == selected) {
+                    if (tab != selected) AmphoraHaptics.tick(view)
+                    onSelect(tab)
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun BottomBarItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+    val colors = Amphora.colors
+    val pillBg by animateColorAsState(
+        targetValue = if (selected) colors.accentSoft else colors.canvas.copy(alpha = 0f),
+        label = "bottomPillBg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) colors.accent else colors.textMuted,
+        label = "bottomIconTint",
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) colors.text else colors.textMuted,
+        label = "bottomLabelColor",
+    )
+    Column(
+        Modifier
+            .width(72.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(width = 48.dp, height = 26.dp)
+                .clip(RoundedCornerShape(50))
+                .background(pillBg),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                tab.icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            stringResource(tab.labelRes),
+            style = MaterialTheme.typography.labelSmall,
+            color = labelColor,
+            maxLines = 1,
+        )
     }
 }
 

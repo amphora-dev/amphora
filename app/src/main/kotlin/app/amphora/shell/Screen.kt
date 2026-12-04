@@ -1,6 +1,8 @@
 package app.amphora.shell
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -28,6 +30,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -77,7 +81,8 @@ fun Screen(
 ) {
     val insets = LocalScreenInsets.current
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val gutter = if (this.maxWidth < 600.dp) 16.dp else 28.dp
+        val compact = this.maxWidth < 600.dp
+        val gutter = if (compact) 12.dp else 28.dp
         val contentWidth = minOf(this.maxWidth, maxWidth)
         val layout = ScreenLayout(contentWidth - gutter * 2)
         LazyColumn(
@@ -87,15 +92,32 @@ fun Screen(
             PaddingValues(
                 start = gutter,
                 end = gutter,
-                top = insets.calculateTopPadding() + 20.dp,
-                bottom = insets.calculateBottomPadding() + 48.dp,
+                top = insets.calculateTopPadding() + if (compact) 10.dp else 20.dp,
+                bottom = insets.calculateBottomPadding() + if (compact) 28.dp else 48.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
         ) {
             item(key = "header", contentType = "header") {
                 ScreenHeader(title, overline, subtitle, onBack, actions)
             }
             content(layout)
+        }
+        val topInset = insets.calculateTopPadding()
+        if (topInset > 0.dp) {
+            val canvas = Amphora.colors.canvas
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(topInset + 14.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to canvas,
+                            0.55f to canvas.copy(alpha = 0.85f),
+                            1.0f to Color.Transparent,
+                        ),
+                    ),
+            )
         }
     }
 }
@@ -119,7 +141,8 @@ fun FixedScreen(
 ) {
     val insets = LocalScreenInsets.current
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val gutter = if (this.maxWidth < 600.dp) 16.dp else 28.dp
+        val compact = this.maxWidth < 600.dp
+        val gutter = if (compact) 12.dp else 28.dp
         val contentWidth = minOf(this.maxWidth, maxWidth)
         val layout = ScreenLayout(contentWidth - gutter * 2)
         Column(
@@ -129,10 +152,15 @@ fun FixedScreen(
                 .padding(
                     start = gutter,
                     end = gutter,
-                    top = insets.calculateTopPadding() + 20.dp,
-                    bottom = if (edgeToEdgeBottom) 0.dp else insets.calculateBottomPadding() + 20.dp,
+                    top = insets.calculateTopPadding() + if (compact) 10.dp else 20.dp,
+                    bottom = if (edgeToEdgeBottom) {
+                        0.dp
+                    } else {
+                        insets.calculateBottomPadding() +
+                            if (compact) 14.dp else 20.dp
+                    },
                 ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp),
         ) {
             ScreenHeader(title, overline, subtitle, onBack, actions)
             content(layout)
@@ -149,40 +177,45 @@ fun ScreenHeader(
     actions: @Composable RowScope.() -> Unit,
 ) {
     val colors = Amphora.colors
-    Row(
-        Modifier.fillMaxWidth().padding(bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (onBack != null) {
-            IconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.nav_back), onBack)
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            if (overline != null && !overline.equals(title, ignoreCase = true)) {
-                Text(overline.uppercase(), style = Amphora.type.overline, color = colors.textFaint, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
+    val compact = Amphora.compact
+    Column(Modifier.fillMaxWidth().padding(bottom = if (compact) 2.dp else 6.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (onBack != null) {
+                IconAction(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.nav_back), onBack)
+                Spacer(Modifier.width(14.dp))
             }
-            Text(
-                title,
-                style = MaterialTheme.typography.headlineSmall,
-                color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (subtitle != null) {
+            Column(Modifier.weight(1f)) {
+                if (overline != null && !overline.equals(title, ignoreCase = true)) {
+                    Text(overline.uppercase(), style = Amphora.type.overline, color = colors.textFaint, maxLines = 1)
+                    Spacer(Modifier.height(2.dp))
+                }
                 Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.textMuted,
-                    maxLines = 2,
+                    title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = colors.text,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(Modifier.width(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                content = actions,
+            )
         }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            content = actions,
-        )
+        if (subtitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

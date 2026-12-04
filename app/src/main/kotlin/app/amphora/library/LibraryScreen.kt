@@ -416,28 +416,31 @@ private fun ReadinessStrip(
     modifier: Modifier = Modifier,
 ) {
     val colors = Amphora.colors
+    val compact = Amphora.compact
     Panel(
         modifier = modifier.fillMaxWidth(),
         border = if (needsStorage) colors.warn.copy(alpha = 0.28f) else colors.hairline,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = if (compact) PaddingValues(horizontal = 12.dp, vertical = 10.dp) else PaddingValues(16.dp),
     ) {
-        Text(
-            stringResource(R.string.library_readiness_overline).uppercase(),
-            style = Amphora.type.overline,
-            color = colors.textFaint,
-        )
-        Spacer(Modifier.height(2.dp))
-        Text(
-            stringResource(R.string.library_readiness_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = colors.text,
-        )
+        if (!compact) {
+            Text(
+                stringResource(R.string.library_readiness_overline).uppercase(),
+                style = Amphora.type.overline,
+                color = colors.textFaint,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                stringResource(R.string.library_readiness_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.text,
+            )
+        }
         if (needsStorage) {
-            Spacer(Modifier.height(12.dp))
+            if (!compact) Spacer(Modifier.height(12.dp))
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 IconTile(Icons.Outlined.Key, tint = colors.warn)
                 Column(Modifier.weight(1f)) {
@@ -445,11 +448,15 @@ private fun ReadinessStrip(
                         stringResource(R.string.library_readiness_storage_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         stringResource(R.string.library_readiness_storage_detail),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.textMuted,
+                        maxLines = if (compact) 1 else 3,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 AmphoraButton(
@@ -622,8 +629,8 @@ private fun HeroGameCard(
             Modifier
                 .fillMaxWidth()
                 .then(if (wide) Modifier.fillMaxHeight() else Modifier)
-                .padding(if (wide) 22.dp else 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (wide) 26.dp else 16.dp),
+                .padding(if (wide) 22.dp else 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 26.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             GameCover(
@@ -632,7 +639,7 @@ private fun HeroGameCard(
                 icon = artwork.icon,
                 cover = artwork.cover,
                 palette = artwork.palette,
-                modifier = if (wide) Modifier.fillMaxHeight() else Modifier.width(104.dp),
+                modifier = if (wide) Modifier.fillMaxHeight() else Modifier.width(88.dp),
             )
             Column(Modifier.weight(1f).then(if (wide) Modifier.fillMaxHeight() else Modifier)) {
                 Row(
@@ -677,10 +684,10 @@ private fun HeroGameCard(
                 if (wide) {
                     Spacer(Modifier.weight(1f))
                 } else {
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
                 }
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (wide) 12.dp else 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (running) {
@@ -688,7 +695,7 @@ private fun HeroGameCard(
                             stringResource(R.string.game_btn_resume),
                             onClick = onResume,
                             kind = ButtonKind.Primary,
-                            size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                            size = if (wide) ButtonSize.Large else ButtonSize.Compact,
                             icon = Icons.Outlined.PlayArrow,
                         )
                     } else {
@@ -696,7 +703,7 @@ private fun HeroGameCard(
                             stringResource(R.string.game_btn_play),
                             onClick = onPlay,
                             kind = ButtonKind.Primary,
-                            size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                            size = if (wide) ButtonSize.Large else ButtonSize.Compact,
                             icon = Icons.Outlined.PlayArrow,
                             enabled = canLaunch,
                         )
@@ -705,7 +712,7 @@ private fun HeroGameCard(
                         stringResource(R.string.library_hero_details),
                         onClick = onOpen,
                         kind = ButtonKind.Secondary,
-                        size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                        size = if (wide) ButtonSize.Large else ButtonSize.Compact,
                         icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                     )
                 }

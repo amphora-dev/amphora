@@ -6,8 +6,14 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+
+/** True on compact phone widths (`< 600dp`), where density and spacing tighten while tablets stay unchanged. */
+public val LocalAmphoraCompact: ProvidableCompositionLocal<Boolean> = staticCompositionLocalOf { false }
 
 /** Access to Amphora's tokens inside [AmphoraTheme]. */
 public object Amphora {
@@ -18,6 +24,10 @@ public object Amphora {
     public val type: AmphoraType
         @Composable @ReadOnlyComposable
         get() = LocalAmphoraType.current
+
+    public val compact: Boolean
+        @Composable @ReadOnlyComposable
+        get() = LocalAmphoraCompact.current
 }
 
 private val AmphoraShapes =
@@ -29,8 +39,20 @@ private val AmphoraShapes =
         extraLarge = RoundedCornerShape(24.dp),
     )
 
+private val CompactAmphoraShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(5.dp),
+        small = RoundedCornerShape(8.dp),
+        medium = RoundedCornerShape(10.dp),
+        large = RoundedCornerShape(14.dp),
+        extraLarge = RoundedCornerShape(20.dp),
+    )
+
 @Composable
-public fun AmphoraTheme(content: @Composable () -> Unit) {
+public fun AmphoraTheme(
+    compact: Boolean = LocalConfiguration.current.screenWidthDp < 600,
+    content: @Composable () -> Unit,
+) {
     val colors = DarkAmphoraColors
     val scheme =
         darkColorScheme(
@@ -60,8 +82,14 @@ public fun AmphoraTheme(content: @Composable () -> Unit) {
         )
     CompositionLocalProvider(
         LocalAmphoraColors provides colors,
-        LocalAmphoraType provides DefaultAmphoraType,
+        LocalAmphoraType provides if (compact) CompactAmphoraType else DefaultAmphoraType,
+        LocalAmphoraCompact provides compact,
     ) {
-        MaterialTheme(colorScheme = scheme, typography = AmphoraTypography, shapes = AmphoraShapes, content = content)
+        MaterialTheme(
+            colorScheme = scheme,
+            typography = if (compact) CompactAmphoraTypography else AmphoraTypography,
+            shapes = if (compact) CompactAmphoraShapes else AmphoraShapes,
+            content = content,
+        )
     }
 }

@@ -184,6 +184,21 @@ private fun formatComponentVersion(version: String, commit: String): String {
     }
 }
 
+private fun formatDeviceTitle(manufacturer: String, model: String): String {
+    val cleanMaker = manufacturer.trim()
+    val cleanModel = model.trim()
+    if (cleanMaker.isEmpty() || cleanModel.startsWith(cleanMaker, ignoreCase = true)) {
+        return cleanModel
+    }
+    val displayMaker =
+        if (cleanMaker.all { it.isLowerCase() || !it.isLetter() }) {
+            cleanMaker.replaceFirstChar { it.uppercaseChar() }
+        } else {
+            cleanMaker
+        }
+    return "$displayMaker $cleanModel"
+}
+
 private enum class Danger { Uninstall, ResetPrefix, ClearLogs }
 
 @Composable
@@ -203,7 +218,7 @@ private fun RuntimeReady(
             StatusPill(stringResource(R.string.pill_ready), Tone.Ok)
         }
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Readout("Wine", manifest.wine.version)
@@ -295,7 +310,7 @@ private fun DevicePanel(device: Load<DeviceInfo>) {
             is Load.Done -> {
                 val info = device.value
                 val support = info.support
-                SectionHeader("${info.manufacturer} ${info.model}", tag = "Device") {
+                SectionHeader(formatDeviceTitle(info.manufacturer, info.model), tag = "Device") {
                     when (support) {
                         Support.Supported -> StatusPill(stringResource(R.string.pill_supported), Tone.Ok)
                         is Support.Untested -> StatusPill(stringResource(R.string.pill_untested), Tone.Warn)
@@ -316,13 +331,21 @@ private fun DevicePanel(device: Load<DeviceInfo>) {
                     )
                     Spacer(Modifier.height(10.dp))
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Readout("GPU", info.adreno?.let { "Adreno $it" } ?: "?")
-                    Readout(stringResource(R.string.readout_ram), Formats.bytes(info.totalRam))
-                    Readout(stringResource(R.string.readout_free_storage), Formats.bytes(info.storageFree))
+                    Readout(
+                        "GPU",
+                        info.adreno?.let { "Adreno $it" } ?: info.gpu?.takeIf { it.isNotBlank() } ?: "?",
+                        Modifier.weight(1.3f),
+                    )
+                    Readout(stringResource(R.string.readout_ram), Formats.bytes(info.totalRam), Modifier.weight(1f))
+                    Readout(
+                        stringResource(R.string.readout_free_storage),
+                        Formats.bytes(info.storageFree),
+                        Modifier.weight(1f),
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 info.soc?.let { KeyValueRow("SoC", it) }
@@ -370,7 +393,7 @@ private fun PrefixPanel(prefixes: Load<PrefixOverview>, games: List<Game>, idle:
                 )
                 Spacer(Modifier.height(12.dp))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Readout(

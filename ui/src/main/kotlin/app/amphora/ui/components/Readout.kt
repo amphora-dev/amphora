@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ public fun Readout(
                 style = Amphora.type.monoLarge,
                 color = if (tone != null) colors.of(tone) else colors.text,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             if (unit != null) {
                 Spacer(Modifier.width(4.dp))
@@ -74,13 +76,13 @@ public fun KeyValueRow(
     Row(
         modifier = modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(
             key,
             style = MaterialTheme.typography.bodyMedium,
             color = colors.textMuted,
-            modifier = Modifier.width(112.dp),
+            modifier = Modifier.widthIn(max = 112.dp),
         )
         SelectionContainer(Modifier.weight(1f)) {
             Text(

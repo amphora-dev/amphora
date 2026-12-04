@@ -46,7 +46,7 @@ public fun Panel(
     color: Color = Amphora.colors.surface,
     border: Color = Amphora.colors.hairline,
     shape: Shape = MaterialTheme.shapes.large,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = if (Amphora.compact) PaddingValues(14.dp) else PaddingValues(18.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -74,8 +74,12 @@ public fun SectionHeader(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val colors = Amphora.colors
+    val compact = Amphora.compact
     Row(
-        modifier = modifier.fillMaxWidth().padding(bottom = 6.dp).heightIn(min = 48.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = if (compact) 4.dp else 6.dp)
+            .heightIn(min = if (compact) 34.dp else 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -109,13 +113,14 @@ public fun ListRow(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = Amphora.colors
+    val compact = Amphora.compact
     Row(
         modifier =
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
+            .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 9.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {

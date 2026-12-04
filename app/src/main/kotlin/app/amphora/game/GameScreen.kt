@@ -462,7 +462,17 @@ private fun Hero(
                     if (layout.wide) {
                         Spacer(Modifier.weight(1f))
                         Spacer(Modifier.height(16.dp))
-                        Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
+                        Actions(
+                            game,
+                            session,
+                            ready,
+                            overrideCount,
+                            wide = true,
+                            gate::request,
+                            model,
+                            onOpenSettings,
+                            onOpenLog,
+                        )
                     }
                 }
                 if (layout.wide) {
@@ -477,7 +487,17 @@ private fun Hero(
             }
             if (!layout.wide) {
                 Spacer(Modifier.height(16.dp))
-                Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
+                Actions(
+                    game,
+                    session,
+                    ready,
+                    overrideCount,
+                    wide = false,
+                    gate::request,
+                    model,
+                    onOpenSettings,
+                    onOpenLog,
+                )
             }
         }
     }
@@ -501,6 +521,7 @@ private fun Actions(
     session: SessionState,
     ready: Boolean,
     overrideCount: Int,
+    wide: Boolean,
     launch: (LaunchTarget) -> Unit,
     model: GameViewModel,
     onOpenSettings: () -> Unit,
@@ -544,26 +565,48 @@ private fun Actions(
         }
         return
     }
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        itemVerticalAlignment = Alignment.CenterVertically,
-    ) {
-        AmphoraButton(
-            stringResource(R.string.game_btn_play),
-            { launch(LaunchTarget.Play(game)) },
-            kind = ButtonKind.Primary,
-            size = ButtonSize.Large,
-            icon = Icons.Outlined.PlayArrow,
-            enabled = ready && session is SessionState.Idle,
-        )
-        AmphoraButton(
-            settingsLabel,
-            onOpenSettings,
-            kind = ButtonKind.Secondary,
-            size = ButtonSize.Large,
-            icon = Icons.Outlined.Tune,
-        )
+    if (wide) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            AmphoraButton(
+                stringResource(R.string.game_btn_play),
+                { launch(LaunchTarget.Play(game)) },
+                kind = ButtonKind.Primary,
+                size = ButtonSize.Large,
+                icon = Icons.Outlined.PlayArrow,
+                enabled = ready && session is SessionState.Idle,
+            )
+            AmphoraButton(
+                settingsLabel,
+                onOpenSettings,
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Large,
+                icon = Icons.Outlined.Tune,
+            )
+        }
+    } else {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AmphoraButton(
+                stringResource(R.string.game_btn_play),
+                { launch(LaunchTarget.Play(game)) },
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.Primary,
+                size = ButtonSize.Large,
+                icon = Icons.Outlined.PlayArrow,
+                enabled = ready && session is SessionState.Idle,
+            )
+            AmphoraButton(
+                settingsLabel,
+                onOpenSettings,
+                modifier = Modifier.fillMaxWidth(),
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Large,
+                icon = Icons.Outlined.Tune,
+            )
+        }
     }
     val reason =
         when {

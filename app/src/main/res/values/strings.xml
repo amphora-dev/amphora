@@ -78,7 +78,7 @@
     <string name="play_total_hours">%1$s hr</string>
     <string name="library_section_games">Games</string>
     <string name="library_empty_title">No games yet</string>
-    <string name="library_empty_detail">Pick a .exe to add it. Files stay where they are — Amphora stores the path and mounts the game folder as drive D:.</string>
+    <string name="library_empty_detail">Pick a .exe to add it. Files stay where they are — Amphora stores the path and mounts the game folder as drive D:</string>
     <string name="library_add_game">Add Game</string>
     <string name="library_section_tools">Wine Utilities</string>
     <string name="library_section_try_engine">Try the Engine</string>
@@ -450,7 +450,7 @@
     <string name="system_section_storage">Storage Access</string>
     <string name="pill_granted">Granted</string>
     <string name="pill_denied">Denied</string>
-    <string name="system_storage_granted">Can read games from any directory and map game folders as drive D:.</string>
+    <string name="system_storage_granted">Can read games from any directory and map game folders as drive D:</string>
     <string name="system_storage_denied">Adding games from arbitrary directories requires All Files Access — Wine reads and writes game folders directly, which Android\'s document picker cannot provide.</string>
     <string name="system_section_logs">Logs</string>
     <string name="system_logs_empty">No session logs yet. One log per session, last 20 kept.</string>

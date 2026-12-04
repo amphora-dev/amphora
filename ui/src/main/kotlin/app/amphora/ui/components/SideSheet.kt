@@ -19,9 +19,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
@@ -110,10 +112,25 @@ public fun AmphoraSideSheet(
                 scope.launch { dragOffset.snapTo(next) }
             }
 
+            val sheetInsets =
+                if (width != null) {
+                    WindowInsets.safeDrawing
+                } else {
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                }
             Panel(
                 modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(16.dp)
+                    .windowInsetsPadding(sheetInsets)
+                    .padding(
+                        horizontal = if (width !=
+                            null
+                        ) {
+                            16.dp
+                        } else {
+                            12.dp
+                        },
+                        vertical = if (width != null) 16.dp else 10.dp,
+                    )
                     .then(if (width != null) Modifier.width(width) else Modifier.fillMaxWidth())
                     .fillMaxHeight()
                     .graphicsLayer { translationX = dragOffset.value }

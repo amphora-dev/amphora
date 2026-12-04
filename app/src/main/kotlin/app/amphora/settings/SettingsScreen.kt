@@ -746,7 +746,7 @@ private fun SettingRow(
                 spec.doc.summary(androidContext),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.textMuted,
-                maxLines = 2,
+                maxLines = if (wide) 2 else Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
             )
             val hasMetaTags = showId || item.availability != Availability.Available || item.invalid.isNotEmpty()
@@ -785,7 +785,7 @@ private fun SettingRow(
                 )
             }
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(if (wide) 14.dp else 10.dp))
         Box(contentAlignment = Alignment.CenterEnd) {
             when (val type = spec.type) {
                 SettingType.Toggle ->

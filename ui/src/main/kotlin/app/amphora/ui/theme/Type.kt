@@ -63,6 +63,15 @@ internal val DefaultAmphoraType =
         ),
     )
 
+internal val CompactAmphoraType =
+    DefaultAmphoraType.copy(
+        overline = DefaultAmphoraType.overline.copy(fontSize = 10.sp, lineHeight = 13.sp),
+        monoSmall = DefaultAmphoraType.monoSmall.copy(fontSize = 10.5.sp, lineHeight = 15.sp),
+        mono = DefaultAmphoraType.mono.copy(fontSize = 12.sp, lineHeight = 17.sp),
+        monoLarge = DefaultAmphoraType.monoLarge.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+        monoDisplay = DefaultAmphoraType.monoDisplay.copy(fontSize = 23.sp, lineHeight = 27.sp),
+    )
+
 public val LocalAmphoraType: androidx.compose.runtime.ProvidableCompositionLocal<AmphoraType> =
     staticCompositionLocalOf { DefaultAmphoraType }
 
@@ -79,5 +88,19 @@ internal val AmphoraTypography: Typography =
             bodyMedium = bodyMedium.copy(fontSize = 13.5.sp, lineHeight = 20.sp),
             bodySmall = bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
             labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = 0.01.em),
+        )
+    }
+
+internal val CompactAmphoraTypography: Typography =
+    AmphoraTypography.run {
+        copy(
+            headlineMedium = headlineMedium.copy(fontSize = 24.sp, lineHeight = 30.sp),
+            headlineSmall = headlineSmall.copy(fontSize = 20.sp, lineHeight = 26.sp),
+            titleLarge = titleLarge.copy(fontSize = 17.5.sp, lineHeight = 22.sp),
+            titleMedium = titleMedium.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            titleSmall = titleSmall.copy(fontSize = 13.5.sp, lineHeight = 18.sp),
+            bodyLarge = bodyLarge.copy(fontSize = 14.sp, lineHeight = 20.sp),
+            bodyMedium = bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            bodySmall = bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
         )
     }
