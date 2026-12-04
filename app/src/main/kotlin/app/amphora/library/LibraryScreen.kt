@@ -6,16 +6,14 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,13 +21,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.EditNote
@@ -47,8 +49,8 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,24 +61,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
+import app.amphora.Message
 import app.amphora.R
+import app.amphora.sdk.container.PrefixInfo
+import app.amphora.sdk.engine.Component
 import app.amphora.sdk.engine.RuntimeState
 import app.amphora.sdk.library.BuiltinTool
 import app.amphora.sdk.library.Game
 import app.amphora.sdk.session.LaunchTarget
 import app.amphora.sdk.session.SessionState
+import app.amphora.sdk.settings.ResolvedSettings
+import app.amphora.sdk.settings.SettingsCatalog
 import app.amphora.shell.LaunchGate
 import app.amphora.shell.Screen
 import app.amphora.shell.gridItems
@@ -86,15 +98,20 @@ import app.amphora.system.StorageAccess
 import app.amphora.ui.components.AmphoraButton
 import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.ButtonSize
+import app.amphora.ui.components.CoverPalette
 import app.amphora.ui.components.EmptyState
 import app.amphora.ui.components.GameCover
+import app.amphora.ui.components.GameCoverBackdrop
 import app.amphora.ui.components.Hairline
 import app.amphora.ui.components.IconTile
 import app.amphora.ui.components.Panel
 import app.amphora.ui.components.SectionHeader
+import app.amphora.ui.components.Segmented
+import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.StatusPill
 import app.amphora.ui.components.Tag
 import app.amphora.ui.components.Tone
+import app.amphora.ui.components.defaultCoverPalette
 import app.amphora.ui.format.Formats
 import app.amphora.ui.format.formatAgo
 import app.amphora.ui.theme.Amphora
@@ -126,158 +143,259 @@ fun LibraryScreen(onOpenGame: (String) -> Unit, onAddGame: () -> Unit, onOpenLog
     val games = ui.games
     val showNotifPrompt = !hasNotifications && !notifDismissed
 
-    Screen(
-        title = stringResource(R.string.library_title),
-        overline = "Library",
-        subtitle =
-        when {
-            games == null -> " "
-            games.isEmpty() -> stringResource(R.string.library_subtitle_empty)
-            else -> pluralStringResource(R.plurals.library_subtitle_count, games.size, games.size, playTotal(games))
-        },
-        actions = {
-            AmphoraButton(
-                stringResource(R.string.btn_add),
-                onAddGame,
-                kind = ButtonKind.Secondary,
-                icon = Icons.Outlined.Add,
-            )
-        },
-    ) { layout ->
-        if (ui.runtime !is RuntimeState.Ready) {
-            item(key = "runtime", contentType = "runtime") {
-                app.amphora.runtime.RuntimePanel(
-                    ui.runtime,
-                    model.sideloadDir,
-                    model::install,
-                    model::cancelInstall,
-                    Modifier.animateItem(),
-                )
-            }
-        }
-        if (!hasStorageAccess || showNotifPrompt) {
-            item(key = "readiness", contentType = "readiness") {
-                ReadinessStrip(
-                    needsStorage = !hasStorageAccess,
-                    needsNotifications = showNotifPrompt,
-                    onGrantStorage = { StorageAccess.request(context) },
-                    onRequestNotifications = {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                    onDismissNotifications = { notifDismissed = true },
-                    modifier = Modifier.animateItem(),
-                )
-            }
-        }
-        when (val session = ui.session) {
-            is SessionState.Live ->
-                item(key = "session", contentType = "session") {
-                    LiveSessionBanner(session.session, model::resume, model::end, Modifier.animateItem())
-                }
-            is SessionState.Launching ->
-                item(key = "session", contentType = "session") {
-                    LaunchingBanner(session.title, session.step, Modifier.animateItem())
-                }
-            is SessionState.Idle ->
-                ui.ended?.let { ended ->
-                    item(key = "ended:${ended.id}", contentType = "ended") {
-                        EndedSessionBanner(ended, {
-                            onOpenLog(ended.id)
-                        }, { model.dismissEnded(ended.id) }, Modifier.animateItem())
-                    }
-                }
-        }
+    // Downgrade normal (exit-0) session exits from a sticky banner to a dismissible toast with Log action.
+    val normalEnded =
+        (ui.session as? SessionState.Idle)?.let { ui.ended }
+            ?.takeIf { it.reachedDesktop && it.problem == null }
+    LaunchedEffect(normalEnded?.id) {
+        val ended = normalEnded ?: return@LaunchedEffect
+        model.dismissEnded(ended.id)
+        graph.messages.show(
+            text = graph.string(R.string.session_ended_ok_snackbar, ended.title, Formats.clock(ended.seconds)),
+            tone = Message.Tone.Ok,
+            actionLabel = graph.string(R.string.session_btn_log),
+            onAction = { onOpenLog(ended.id) },
+        )
+    }
 
-        item(key = "games-header", contentType = "section") {
-            SectionHeader(
-                stringResource(R.string.library_section_games),
-                tag = "Games",
-                modifier = Modifier.padding(top = 8.dp),
-            ) {
-                if (!games.isNullOrEmpty()) {
-                    Text(
-                        "${games.size}",
-                        style = Amphora.type.mono,
-                        color = Amphora.colors.textFaint,
+    val hero = ui.hero
+    val heroArtwork = hero?.let { rememberGameArtwork(it) }
+    val ambientColor = remember(hero?.id, heroArtwork?.palette) {
+        if (hero == null) {
+            null
+        } else {
+            (heroArtwork?.palette ?: defaultCoverPalette(hero.id)).from
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Static 6% top ambient light tinted from the Hero game's harmonized palette.
+        if (ambientColor != null) {
+            Canvas(Modifier.fillMaxWidth().height(340.dp)) {
+                drawRect(
+                    Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.0f to ambientColor.copy(alpha = 0.07f),
+                            0.55f to ambientColor.copy(alpha = 0.03f),
+                            1.0f to Color.Transparent,
+                        ),
+                        center = Offset(size.width * 0.28f, 0f),
+                        radius = size.maxDimension * 0.85f,
+                    ),
+                )
+            }
+        }
+        Screen(
+            title = stringResource(R.string.library_title),
+            overline = "Library",
+            subtitle =
+            when {
+                games == null -> " "
+                games.isEmpty() -> stringResource(R.string.library_subtitle_empty)
+                games.sumOf { it.playSeconds } < 60L ->
+                    pluralStringResource(R.plurals.library_subtitle_games_only, games.size, games.size)
+                else ->
+                    pluralStringResource(R.plurals.library_subtitle_count, games.size, games.size, playTotal(games))
+            },
+            actions = {
+                AmphoraButton(
+                    stringResource(R.string.btn_add),
+                    onAddGame,
+                    kind = ButtonKind.Secondary,
+                    icon = Icons.Outlined.Add,
+                )
+            },
+        ) { layout ->
+            if (ui.runtime !is RuntimeState.Ready) {
+                item(key = "runtime", contentType = "runtime") {
+                    app.amphora.runtime.RuntimePanel(
+                        ui.runtime,
+                        model.sideloadDir,
+                        model::install,
+                        model::cancelInstall,
+                        Modifier.animateItem(),
                     )
                 }
             }
-        }
-        when {
-            games == null -> Unit
-            games.isEmpty() ->
-                item(key = "games-empty", contentType = "empty") {
-                    Panel(Modifier.fillMaxWidth()) {
-                        EmptyState(
-                            icon = Icons.Outlined.SportsEsports,
-                            title = stringResource(R.string.library_empty_title),
-                            detail = stringResource(R.string.library_empty_detail),
-                            action = {
-                                AmphoraButton(
-                                    stringResource(R.string.library_add_game),
-                                    onAddGame,
-                                    kind = ButtonKind.Primary,
-                                    icon = Icons.Outlined.Add,
-                                )
-                            },
+            if (!hasStorageAccess) {
+                item(key = "readiness", contentType = "readiness") {
+                    ReadinessStrip(
+                        needsStorage = true,
+                        needsNotifications = showNotifPrompt,
+                        onGrantStorage = { StorageAccess.request(context) },
+                        onRequestNotifications = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onDismissNotifications = { notifDismissed = true },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            when (val session = ui.session) {
+                is SessionState.Live ->
+                    item(key = "session", contentType = "session") {
+                        LiveSessionBanner(session.session, model::resume, model::end, Modifier.animateItem())
+                    }
+                is SessionState.Launching ->
+                    if (session.step.slow) {
+                        item(key = "session", contentType = "session") {
+                            LaunchingBanner(session.title, session.step, Modifier.animateItem())
+                        }
+                    }
+                is SessionState.Idle ->
+                    ui.ended?.takeIf { !it.reachedDesktop || it.problem != null }?.let { ended ->
+                        item(key = "ended:${ended.id}", contentType = "ended") {
+                            EndedSessionBanner(ended, {
+                                onOpenLog(ended.id)
+                            }, { model.dismissEnded(ended.id) }, Modifier.animateItem())
+                        }
+                    }
+            }
+
+            when {
+                games == null -> Unit
+                games.isEmpty() -> {
+                    item(key = "games-header", contentType = "section") {
+                        SectionHeader(
+                            stringResource(R.string.library_section_games),
+                            tag = "Games",
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    item(key = "games-empty", contentType = "empty") {
+                        Panel(Modifier.fillMaxWidth()) {
+                            EmptyState(
+                                icon = Icons.Outlined.SportsEsports,
+                                title = stringResource(R.string.library_empty_title),
+                                detail = stringResource(R.string.library_empty_detail),
+                                action = {
+                                    AmphoraButton(
+                                        stringResource(R.string.library_add_game),
+                                        onAddGame,
+                                        kind = ButtonKind.Primary,
+                                        icon = Icons.Outlined.Add,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    val spotlight = hero!!
+                    val rest = ui.rest
+                    item(key = "hero:${spotlight.id}", contentType = "hero") {
+                        HeroGameCard(
+                            game = spotlight,
+                            artwork = heroArtwork ?: GameArtwork(),
+                            resolved = ui.heroSettings,
+                            prefix = ui.heroPrefix,
+                            running = ui.liveGameId == spotlight.id,
+                            canLaunch = ui.canLaunch,
+                            wide = layout.wide,
+                            onOpen = { onOpenGame(spotlight.id) },
+                            onPlay = { gate.request(LaunchTarget.Play(spotlight)) },
+                            onResume = model::resume,
+                        )
+                    }
+                    if (rest.isNotEmpty()) {
+                        item(key = "more-games-header", contentType = "section") {
+                            val sortLabels = mapOf(
+                                LibrarySort.Recent to stringResource(R.string.library_sort_recent),
+                                LibrarySort.Name to stringResource(R.string.library_sort_name),
+                                LibrarySort.Playtime to stringResource(R.string.library_sort_playtime),
+                            )
+                            SectionHeader(
+                                stringResource(R.string.library_section_more_games),
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                if (games.size >= 4) {
+                                    Segmented(
+                                        options = LibrarySort.entries,
+                                        selected = ui.sort,
+                                        onSelect = model::setSort,
+                                        label = { sortLabels.getValue(it) },
+                                    )
+                                } else {
+                                    Text(
+                                        "${rest.size}",
+                                        style = Amphora.type.mono,
+                                        color = Amphora.colors.textFaint,
+                                    )
+                                }
+                            }
+                        }
+                        gridItems(rest, layout.columns(if (layout.wide) 208.dp else 144.dp, 16.dp), key = {
+                            it.id
+                        }, contentType = "games", spacing = 16.dp) { game ->
+                            GameCard(
+                                game = game,
+                                running = ui.liveGameId == game.id,
+                                onOpen = { onOpenGame(game.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (games != null && games.isEmpty()) {
+                item(key = "try-engine-header", contentType = "section") {
+                    SectionHeader(
+                        stringResource(R.string.library_section_try_engine),
+                        tag = "Wine",
+                        modifier = Modifier.padding(top = 12.dp),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (ui.ready) R.string.library_tools_ready else R.string.library_tools_need_runtime,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Amphora.colors.textFaint,
                         )
                     }
                 }
-            else ->
-                gridItems(games, layout.columns(if (layout.wide) 168.dp else 140.dp, 14.dp), key = {
-                    it.id
-                }, contentType = "games", spacing = 14.dp) { game ->
-                    GameCard(
-                        game = game,
-                        running = ui.liveGameId == game.id,
-                        canLaunch = ui.canLaunch,
-                        onOpen = { onOpenGame(game.id) },
-                        onPlay = { gate.request(LaunchTarget.Play(game)) },
-                    )
-                }
-        }
-
-        if (games != null && games.isEmpty()) {
-            item(key = "try-engine-header", contentType = "section") {
-                SectionHeader(
-                    stringResource(R.string.library_section_try_engine),
-                    tag = "Wine",
-                    modifier = Modifier.padding(top = 12.dp),
-                ) {
-                    Text(
-                        stringResource(
-                            if (ui.ready) R.string.library_tools_ready else R.string.library_tools_need_runtime,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Amphora.colors.textFaint,
-                    )
+                gridItems(
+                    QUICK_START_TOOLS,
+                    layout.columns(232.dp).coerceAtMost(2),
+                    key = { "quick:${it.name}" },
+                    contentType = "tools",
+                ) { tool ->
+                    ToolTile(tool, enabled = ui.canLaunch, gate = gate)
                 }
             }
-            gridItems(
-                QUICK_START_TOOLS,
-                layout.columns(232.dp).coerceAtMost(2),
-                key = { "quick:${it.name}" },
-                contentType = "tools",
-            ) { tool ->
-                ToolTile(tool, enabled = ui.canLaunch, gate = gate)
-            }
-        }
 
-        item(key = "tools-disclosure", contentType = "section") {
-            UtilitiesDisclosure(
-                expanded = toolsExpanded,
-                count = BuiltinTool.entries.size,
-                ready = ui.ready,
-                emptyLibrary = games.isNullOrEmpty(),
-                onToggle = { toolsExpanded = !toolsExpanded },
-                modifier = Modifier.padding(top = if (games.isNullOrEmpty()) 4.dp else 12.dp),
-            )
-        }
-        if (toolsExpanded) {
-            gridItems(BuiltinTool.entries, layout.columns(232.dp), key = { it.name }, contentType = "tools") { tool ->
-                ToolTile(tool, enabled = ui.canLaunch, gate = gate)
+            item(key = "tools-disclosure", contentType = "section") {
+                UtilitiesDisclosure(
+                    expanded = toolsExpanded,
+                    count = BuiltinTool.entries.size,
+                    ready = ui.ready,
+                    emptyLibrary = games.isNullOrEmpty(),
+                    onToggle = { toolsExpanded = !toolsExpanded },
+                    modifier = Modifier.padding(top = if (games.isNullOrEmpty()) 4.dp else 12.dp),
+                )
+            }
+            if (toolsExpanded) {
+                gridItems(
+                    BuiltinTool.entries,
+                    layout.columns(232.dp),
+                    key = { it.name },
+                    contentType = "tools",
+                ) { tool ->
+                    ToolTile(tool, enabled = ui.canLaunch, gate = gate)
+                }
+            }
+            if (hasStorageAccess && showNotifPrompt) {
+                item(key = "notif-strip", contentType = "readiness") {
+                    OptionalNotificationBar(
+                        onAllow = {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        onDismiss = { notifDismissed = true },
+                    )
+                }
             }
         }
     }
@@ -469,23 +587,372 @@ private fun playTotal(games: List<Game>): String {
 }
 
 @Composable
-private fun GameCard(game: Game, running: Boolean, canLaunch: Boolean, onOpen: () -> Unit, onPlay: () -> Unit) {
+private fun HeroGameCard(
+    game: Game,
+    artwork: GameArtwork,
+    resolved: ResolvedSettings?,
+    prefix: PrefixInfo?,
+    running: Boolean,
+    canLaunch: Boolean,
+    wide: Boolean,
+    onOpen: () -> Unit,
+    onPlay: () -> Unit,
+    onResume: () -> Unit,
+) {
+    val colors = Amphora.colors
+    val now by rememberNow(periodMillis = 60_000)
+    val shape = MaterialTheme.shapes.large
+    val openLabel = stringResource(R.string.library_open_game, game.title)
+    val meta = buildList {
+        game.lastPlayedAt?.let { add(formatAgo(it, now)) }
+        if (game.playSeconds > 0L) add(formatHeroPlaytime(game.playSeconds))
+    }.joinToString(" · ")
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (wide) Modifier.height(296.dp) else Modifier)
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.hairlineStrong, shape)
+            .clickable(onClickLabel = openLabel, onClick = onOpen),
+    ) {
+        GameCoverBackdrop(seed = game.id, palette = artwork.palette, modifier = Modifier.matchParentSize())
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (wide) Modifier.fillMaxHeight() else Modifier)
+                .padding(if (wide) 22.dp else 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (wide) 26.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GameCover(
+                seed = game.id,
+                title = game.title,
+                icon = artwork.icon,
+                cover = artwork.cover,
+                palette = artwork.palette,
+                modifier = if (wide) Modifier.fillMaxHeight() else Modifier.width(104.dp),
+            )
+            Column(Modifier.weight(1f).then(if (wide) Modifier.fillMaxHeight() else Modifier)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (running) {
+                        StatusDot(Tone.Ok, pulse = true, size = 6.dp)
+                    }
+                    Text(
+                        stringResource(
+                            when {
+                                running -> R.string.pill_running
+                                game.lastPlayedAt != null -> R.string.library_hero_recent
+                                else -> R.string.library_hero_ready
+                            },
+                        ).uppercase(),
+                        style = Amphora.type.overline,
+                        color = if (running) colors.ok else colors.textMuted,
+                    )
+                }
+                Spacer(Modifier.height(if (wide) 10.dp else 6.dp))
+                Text(
+                    game.title,
+                    style =
+                    if (wide) {
+                        MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, lineHeight = 36.sp)
+                    } else {
+                        MaterialTheme.typography.titleLarge
+                    },
+                    color = colors.text,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    meta.ifEmpty { game.arch.label },
+                    style = Amphora.type.mono,
+                    color = colors.textMuted,
+                    maxLines = 1,
+                )
+                if (wide) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Spacer(Modifier.height(14.dp))
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (running) {
+                        AmphoraButton(
+                            stringResource(R.string.game_btn_resume),
+                            onClick = onResume,
+                            kind = ButtonKind.Primary,
+                            size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                            icon = Icons.Outlined.PlayArrow,
+                        )
+                    } else {
+                        AmphoraButton(
+                            stringResource(R.string.game_btn_play),
+                            onClick = onPlay,
+                            kind = ButtonKind.Primary,
+                            size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                            icon = Icons.Outlined.PlayArrow,
+                            enabled = canLaunch,
+                        )
+                    }
+                    AmphoraButton(
+                        stringResource(R.string.library_hero_details),
+                        onClick = onOpen,
+                        kind = ButtonKind.Secondary,
+                        size = if (wide) ButtonSize.Large else ButtonSize.Regular,
+                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    )
+                }
+            }
+            if (wide) {
+                HeroSpecColumn(
+                    game = game,
+                    resolved = resolved,
+                    prefix = prefix,
+                    modifier = Modifier.width(256.dp).fillMaxHeight(),
+                )
+            }
+        }
+    }
+}
+
+/** Analogue-OS style archival spec readout filling the right column of the wide Hero. */
+@Composable
+internal fun HeroSpecColumn(
+    game: Game,
+    resolved: ResolvedSettings?,
+    prefix: PrefixInfo?,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = Amphora.colors
+    val graph = LocalAppGraph.current
+    val canTranslate = remember(graph) { Component.Fex in graph.sdk.recipe.components }
+
+    val displayValue =
+        if (resolved == null) {
+            "—"
+        } else {
+            val resRaw = resolved.value(SettingsCatalog.RESOLUTION)
+            val res = when (resRaw) {
+                "screen" -> stringResource(R.string.game_profile_res_screen)
+                "custom" -> resolved.value(SettingsCatalog.RESOLUTION_CUSTOM).ifEmpty { "1280x720" }.replace('x', '×')
+                else -> resRaw.replace('x', '×')
+            }
+            val scale = when (resolved.value(SettingsCatalog.SCALE)) {
+                "stretch" -> stringResource(R.string.game_profile_scale_stretch)
+                "integer" -> stringResource(R.string.game_profile_scale_integer)
+                else -> stringResource(R.string.game_profile_scale_fit)
+            }
+            "$res · $scale"
+        }
+    val graphicsValue =
+        when {
+            resolved == null -> "—"
+            resolved.value("d3d.d3d11") == "wined3d" -> "WineD3D"
+            else -> "DXVK · Turnip"
+        }
+    val syncValue =
+        when {
+            resolved == null -> "—"
+            resolved.value("wine.sync") == "wineserver" -> "wineserver"
+            else -> "fsync"
+        }
+    val prefixValue =
+        when {
+            prefix == null ->
+                when {
+                    game.arch.native -> game.arch.label
+                    canTranslate -> "${game.arch.label} · FEX"
+                    else -> game.arch.label
+                }
+            prefix.stale -> stringResource(R.string.pill_rebuild)
+            prefix.initialized -> Formats.bytes(prefix.bytes)
+            else -> stringResource(R.string.pill_not_created)
+        }
+
+    Row(
+        modifier =
+        modifier.then(
+            if (onClick != null) {
+                Modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick)
+            } else {
+                Modifier
+            },
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .padding(vertical = 4.dp)
+                .width(1.dp)
+                .background(colors.hairline),
+        )
+        Spacer(Modifier.width(22.dp))
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            Text(
+                stringResource(R.string.library_hero_spec_title).uppercase(),
+                style = Amphora.type.overline,
+                color = colors.textMuted,
+            )
+            Spacer(Modifier.height(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                HeroSpecRow(stringResource(R.string.library_spec_display), displayValue)
+                HeroSpecRow(stringResource(R.string.library_spec_graphics), graphicsValue)
+                HeroSpecRow(stringResource(R.string.library_spec_sync), syncValue)
+                HeroSpecRow(stringResource(R.string.library_spec_prefix), prefixValue)
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                when {
+                    game.arch.native -> stringResource(R.string.game_arch_native, game.arch.label)
+                    canTranslate -> stringResource(R.string.game_arch_fex, game.arch.label)
+                    else -> stringResource(R.string.game_arch_no_fex, game.arch.label)
+                },
+                style = Amphora.type.monoSmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroSpecRow(label: String, value: String) {
+    val colors = Amphora.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            label,
+            style = Amphora.type.monoSmall,
+            color = colors.textMuted,
+            maxLines = 1,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            value,
+            style = Amphora.type.monoSmall,
+            color = colors.text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun OptionalNotificationBar(onAllow: () -> Unit, onDismiss: () -> Unit) {
+    val colors = Amphora.colors
+    Panel(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.surface,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Outlined.NotificationsNone,
+                contentDescription = null,
+                tint = colors.textFaint,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                stringResource(R.string.library_readiness_notif_detail),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            AmphoraButton(
+                stringResource(R.string.library_readiness_allow),
+                onAllow,
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Compact,
+            )
+            AmphoraButton(
+                stringResource(R.string.library_readiness_dismiss),
+                onDismiss,
+                kind = ButtonKind.Ghost,
+                size = ButtonSize.Compact,
+            )
+        }
+    }
+}
+
+@Composable
+private fun formatHeroPlaytime(seconds: Long): String {
+    val mins = seconds / 60L
+    return when {
+        mins < 1L -> stringResource(R.string.playtime_less_than_min)
+        mins < 60L -> stringResource(R.string.playtime_minutes, mins)
+        else -> stringResource(R.string.playtime_hours_minutes, mins / 60L, mins % 60L)
+    }
+}
+
+@Composable
+private fun GameCard(game: Game, running: Boolean, onOpen: () -> Unit) {
     val colors = Amphora.colors
     val now by rememberNow(periodMillis = 60_000)
     val openLabel = stringResource(R.string.library_open_game, game.title)
-    val icon = rememberGameIcon(game)
+    val artwork = rememberGameArtwork(game)
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(90),
+        label = "cardPress",
+    )
+    val cardShape = MaterialTheme.shapes.large
+    val metaText =
+        if (game.lastPlayedAt != null) {
+            buildList {
+                add(formatAgo(game.lastPlayedAt!!, now))
+                if (game.playSeconds > 0L) add(formatHeroPlaytime(game.playSeconds))
+            }.joinToString(" · ")
+        } else {
+            stringResource(R.string.library_never_played)
+        }
+
     Column(
         Modifier
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClickLabel = openLabel, onClick = onOpen)
-            .padding(4.dp),
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(cardShape)
+            .background(colors.surface)
+            .border(1.dp, if (running) colors.ok.copy(alpha = 0.45f) else colors.hairline, cardShape)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClickLabel = openLabel,
+                onClick = onOpen,
+            ),
     ) {
         Box {
             GameCover(
                 seed = game.id,
                 title = game.title,
-                label = game.arch.label,
-                icon = icon,
+                icon = artwork.icon,
+                cover = artwork.cover,
+                palette = artwork.palette,
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                bordered = false,
                 modifier = Modifier.fillMaxWidth(),
             )
             if (running) {
@@ -493,75 +960,45 @@ private fun GameCard(game: Game, running: Boolean, canLaunch: Boolean, onOpen: (
                     stringResource(R.string.pill_running),
                     Tone.Ok,
                     pulse = true,
-                    modifier = Modifier.align(
-                        Alignment.TopStart,
-                    ).padding(8.dp).background(colors.canvas.copy(alpha = 0.6f), CircleShape),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                        .background(colors.canvas.copy(alpha = 0.65f), CircleShape),
                 )
             }
-            PlayButton(
-                visible = canLaunch,
-                title = game.title,
-                onPlay = onPlay,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp),
-            )
         }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            game.title,
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-        Text(
-            game.lastPlayedAt?.let { "${formatAgo(it, now)} · ${Formats.clock(game.playSeconds)}" }
-                ?: stringResource(R.string.library_never_played),
-            style = Amphora.type.monoSmall,
-            color = colors.textFaint,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-    }
-}
-
-/** The play button on a cover; 44dp visual circle inside a 48dp accessible hit target. */
-@Composable
-private fun PlayButton(visible: Boolean, title: String, onPlay: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = Amphora.colors
-    val launchLabel = stringResource(R.string.library_launch_game, title)
-    val interaction = remember { MutableInteractionSource() }
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + scaleIn(initialScale = 0.8f),
-        exit = fadeOut() + scaleOut(targetScale = 0.8f),
-        modifier = modifier,
-    ) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = ripple(bounded = false, radius = 24.dp),
-                    role = Role.Button,
-                    onClickLabel = launchLabel,
-                    onClick = onPlay,
-                ),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            Box(
-                Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(colors.accent)
-                    .border(1.dp, colors.onAccent.copy(alpha = 0.15f), CircleShape),
-                contentAlignment = Alignment.Center,
+            Text(
+                game.title,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Icon(
-                    Icons.Outlined.PlayArrow,
-                    contentDescription = stringResource(R.string.library_launch_desc),
-                    tint = colors.onAccent,
-                    modifier = Modifier.size(24.dp),
+                Text(
+                    metaText,
+                    style = Amphora.type.monoSmall.copy(fontSize = 11.sp),
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    game.arch.label,
+                    style = Amphora.type.monoSmall.copy(fontSize = 11.sp),
+                    color = colors.textFaint,
+                    maxLines = 1,
                 )
             }
         }

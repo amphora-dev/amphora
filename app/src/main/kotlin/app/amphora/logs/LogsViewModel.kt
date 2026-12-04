@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
 import app.amphora.R
+import app.amphora.sdk.library.Game
 import app.amphora.sdk.logs.DiagnosticReport
 import app.amphora.sdk.logs.LogFile
 import app.amphora.sdk.session.SessionState
@@ -31,6 +32,11 @@ import kotlinx.coroutines.withContext
 class LogsViewModel(private val graph: AppGraph) : ViewModel() {
     private val _logs = MutableStateFlow<List<LogFile>?>(null)
     val logs: StateFlow<List<LogFile>?> = _logs.asStateFlow()
+
+    val games: StateFlow<List<Game>> =
+        graph.sdk.library.games
+            .map { it.orEmpty() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), graph.sdk.library.games.value.orEmpty())
 
     /** The live session's id: its log is still being written. */
     val liveId: StateFlow<String?> =
@@ -73,6 +79,11 @@ data class LogText(
 class LogViewModel(private val graph: AppGraph, val id: String) : ViewModel() {
     val follow = MutableStateFlow(true)
     private val reloads = MutableStateFlow(0)
+
+    val games: StateFlow<List<Game>> =
+        graph.sdk.library.games
+            .map { it.orEmpty() }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), graph.sdk.library.games.value.orEmpty())
 
     val live: StateFlow<Boolean> =
         graph.sdk.sessions.state

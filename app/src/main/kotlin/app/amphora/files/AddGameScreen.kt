@@ -38,8 +38,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,7 @@ import app.amphora.R
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.library.PeArch
 import app.amphora.shell.FixedScreen
+import app.amphora.shell.TextPromptDialog
 import app.amphora.shell.adbPath
 import app.amphora.shell.rememberCopier
 import app.amphora.system.StorageAccess
@@ -95,6 +98,7 @@ fun AddGameScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
     val adding by model.adding.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val canRunX86 = remember(graph) { Component.Fex in graph.sdk.recipe.components }
+    var pendingExe by remember { mutableStateOf<File?>(null) }
 
     val root = StorageRoot.of(roots, dir)
     val canGoUp = root != null && dir.path != root.dir.path
@@ -165,12 +169,55 @@ fun AddGameScreen(onBack: () -> Unit, onAdded: (String) -> Unit) {
                         adding = adding,
                         canRunX86 = canRunX86,
                         onOpen = model::open,
-                        onAdd = model::add,
+                        onAdd = { exe -> pendingExe = exe },
                         onShow = onAdded,
                     )
             }
         }
     }
+
+    pendingExe?.let { exe ->
+        val blankError = stringResource(R.string.game_rename_blank)
+        TextPromptDialog(
+            title = stringResource(R.string.add_game_confirm_title),
+            initial = suggestGameTitle(exe),
+            confirmLabel = stringResource(R.string.btn_add),
+            placeholder = stringResource(R.string.add_game_name_placeholder),
+            validate = { if (it.isBlank()) blankError else null },
+            onConfirm = { title -> model.add(exe, title) },
+            onDismiss = { pendingExe = null },
+        )
+    }
+}
+
+/** Suggests a human-readable title when importing an exe (stripping arch/build noise or using a clean parent folder). */
+internal fun suggestGameTitle(exe: File): String {
+    val rawStem = exe.nameWithoutExtension
+    val cleanedStem =
+        rawStem
+            .replace(
+                Regex("(?i)(?:[-_\\s]+(win64|win32|x64|x86|shipping|client|launcher|voxygen|dx11|dx12|vk|cn))+$"),
+                "",
+            )
+            .trim()
+    val genericStems = setOf("game", "main", "start", "launcher", "client", "app", "bin", "run")
+    val parent = exe.parentFile?.name.orEmpty()
+    val genericDirs =
+        setOf("", "bin", "bin64", "win64", "win32", "x64", "x86", "download", "downloads", "games", "sideload", "0")
+    val candidate =
+        if (cleanedStem.lowercase() in genericStems && parent.lowercase() !in genericDirs) {
+            parent
+        } else {
+            cleanedStem.ifEmpty { rawStem }
+        }
+    // Keep CJK or already-spaced titles as-is; clean snake_case / kebab-case ASCII names.
+    if (candidate.any { Character.isIdeographic(it.code) } || candidate.contains(' ')) return candidate
+    return candidate
+        .split('_', '-')
+        .filter { it.isNotEmpty() }
+        .joinToString(" ") { word ->
+            if (word.any { it.isUpperCase() }) word else word.replaceFirstChar { it.uppercaseChar() }
+        }.ifEmpty { rawStem }
 }
 
 /** "$ Internal Storage / Games / Foo": every segment but the last is a shortcut back up. */

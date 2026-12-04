@@ -99,14 +99,22 @@ class AddGameViewModel(private val graph: AppGraph) : ViewModel() {
         reloads.value++
     }
 
-    fun add(exe: File) {
+    fun add(exe: File, customTitle: String? = null) {
         if (_adding.value != null) return
         _adding.value = exe
         viewModelScope.launch {
             try {
                 when (val result = graph.sdk.library.add(exe)) {
                     is AddResult.Added -> {
-                        graph.messages.show(graph.string(R.string.msg_game_added, result.game.title), Message.Tone.Ok)
+                        val desired = customTitle?.trim().orEmpty()
+                        val finalTitle =
+                            if (desired.isNotEmpty() && desired != result.game.title) {
+                                val renameErr = graph.sdk.library.rename(result.game.id, desired)
+                                if (renameErr == null) desired else result.game.title
+                            } else {
+                                result.game.title
+                            }
+                        graph.messages.show(graph.string(R.string.msg_game_added, finalTitle), Message.Tone.Ok)
                         _added.send(result.game.id)
                     }
                     is AddResult.AlreadyAdded -> {

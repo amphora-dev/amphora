@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import app.amphora.AppGraph
 import app.amphora.Message
 import app.amphora.R
+import app.amphora.sdk.AmphoraLocale
 import app.amphora.sdk.library.Game
+import app.amphora.sdk.session.SessionState
 import app.amphora.sdk.settings.ResolvedSetting
 import app.amphora.sdk.settings.ResolvedSettings
 import app.amphora.sdk.settings.SettingGroup
@@ -131,18 +133,41 @@ class SettingsViewModel(private val graph: AppGraph, private val gameId: String?
             .distinctUntilChanged()
     }
 
+    val liveSessionTitle: StateFlow<String?> =
+        sdk.sessions.state
+            .map { state -> (state as? SessionState.Live)?.session?.title }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun setLevel(level: SettingLevel) = graph.prefs.setSettingsLevel(level)
 
     /** Sets the value here; null clears it (back to default, or to following global). */
-    fun set(id: String, value: String?) {
-        val context = (state.value as? SettingsUi.Ready)?.context ?: return
+    fun set(id: String, value: String?, showUndo: Boolean = false) {
+        val ready = state.value as? SettingsUi.Ready ?: return
+        val context = ready.context
+        val item = ready.item(id)
+        val previous = when (context) {
+            SettingsContext.Global -> item?.globalValue
+            is SettingsContext.ForGame -> item?.gameValue
+        }
         viewModelScope.launch {
             val error =
                 when (context) {
                     SettingsContext.Global -> sdk.settings.setGlobal(id, value)
                     is SettingsContext.ForGame -> sdk.settings.setGame(context.game, id, value)
                 }
-            if (error != null) graph.messages.show(error, Message.Tone.Error)
+            if (error != null) {
+                graph.messages.show(error, Message.Tone.Error)
+            } else if (showUndo && item != null && previous != value) {
+                val localized = AmphoraLocale.wrap(graph.app)
+                val title = item.spec.doc.title(localized)
+                graph.messages.show(
+                    text = graph.string(R.string.settings_changed_msg, title),
+                    tone = Message.Tone.Ok,
+                    actionLabel = graph.string(R.string.btn_undo),
+                    onAction = { set(id, previous, showUndo = false) },
+                )
+            }
         }
     }
 

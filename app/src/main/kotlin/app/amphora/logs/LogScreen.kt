@@ -49,6 +49,9 @@ import app.amphora.Message
 import app.amphora.R
 import app.amphora.shell.FixedScreen
 import app.amphora.shell.rememberCopier
+import app.amphora.ui.components.AmphoraButton
+import app.amphora.ui.components.ButtonKind
+import app.amphora.ui.components.ButtonSize
 import app.amphora.ui.components.Chip
 import app.amphora.ui.components.IconAction
 import app.amphora.ui.components.ProgressTrack
@@ -71,14 +74,19 @@ fun LogScreen(id: String, onBack: () -> Unit) {
     val graph = LocalAppGraph.current
     val model = viewModel { LogViewModel(graph, id) }
     val text by model.text.collectAsStateWithLifecycle()
+    val games by model.games.collectAsStateWithLifecycle()
     val live by model.live.collectAsStateWithLifecycle()
     val follow by model.follow.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
     val copy = rememberCopier()
     val context = LocalContext.current
     val name = remember(id) { SessionName.parse(id) }
+    val displayTitle = remember(name, games) { name.displayTitle(games) }
 
     val lines = text?.lines.orEmpty()
+    val counts = remember(lines) {
+        Filter.entries.associateWith { f -> lines.count { f.accepts(LineKind.of(it)) } }
+    }
     val shown = remember(lines, filter) { lines.withIndex().filter { filter.accepts(LineKind.of(it.value)) } }
     val list = rememberLazyListState()
     LaunchedEffect(shown.size, follow) {
@@ -94,7 +102,7 @@ fun LogScreen(id: String, onBack: () -> Unit) {
         }
 
     FixedScreen(
-        title = name.name,
+        title = displayTitle,
         overline = stringResource(R.string.log_overline),
         subtitle =
         listOfNotNull(
@@ -113,20 +121,43 @@ fun LogScreen(id: String, onBack: () -> Unit) {
                 )
             }
             IconAction(Icons.Outlined.Refresh, stringResource(R.string.btn_reload), model::reload)
-            IconAction(Icons.Outlined.ContentCopy, stringResource(R.string.btn_copy), {
-                copy(copyLabel, shown.joinToString("\n") { it.value })
-            })
-            IconAction(Icons.AutoMirrored.Outlined.Assignment, stringResource(R.string.log_copy_report), {
-                model.buildDiagnosticReport { copy(reportLabel, it) }
-            })
-            IconAction(Icons.Outlined.Share, stringResource(R.string.btn_share), {
-                share(context, graph.sdk.logs.shareUri(id), name.name) { graph.messages.show(it, Message.Tone.Error) }
-            })
+            AmphoraButton(
+                stringResource(R.string.btn_copy),
+                { copy(copyLabel, shown.joinToString("\n") { it.value }) },
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Compact,
+                icon = Icons.Outlined.ContentCopy,
+            )
+            AmphoraButton(
+                stringResource(R.string.log_btn_report),
+                { model.buildDiagnosticReport { copy(reportLabel, it) } },
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Compact,
+                icon = Icons.AutoMirrored.Outlined.Assignment,
+            )
+            AmphoraButton(
+                stringResource(R.string.btn_share),
+                {
+                    share(context, graph.sdk.logs.shareUri(id), displayTitle) {
+                        graph.messages.show(it, Message.Tone.Error)
+                    }
+                },
+                kind = ButtonKind.Secondary,
+                size = ButtonSize.Compact,
+                icon = Icons.Outlined.Share,
+            )
         },
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Filter.entries.forEach { option ->
-                Chip(stringResource(option.labelRes), selected = option == filter, onClick = { filter = option })
+                val count = counts[option] ?: 0
+                val label =
+                    if (text != null) {
+                        "${stringResource(option.labelRes)} $count"
+                    } else {
+                        stringResource(option.labelRes)
+                    }
+                Chip(label, selected = option == filter, onClick = { filter = option })
             }
             Spacer(Modifier.weight(1f))
             if (live) {

@@ -55,6 +55,25 @@
         <item quantity="one">%1$d game · %2$s played</item>
         <item quantity="other">%1$d games · %2$s played</item>
     </plurals>
+    <plurals name="library_subtitle_games_only">
+        <item quantity="one">%1$d game</item>
+        <item quantity="other">%1$d games</item>
+    </plurals>
+    <string name="library_hero_recent">Recently Played</string>
+    <string name="library_hero_ready">Ready to Play</string>
+    <string name="library_hero_details">Details</string>
+    <string name="library_hero_spec_title">Run Profile</string>
+    <string name="library_spec_display">Display</string>
+    <string name="library_spec_graphics">Graphics</string>
+    <string name="library_spec_sync">Sync</string>
+    <string name="library_spec_prefix">Prefix</string>
+    <string name="library_sort_recent">Recent</string>
+    <string name="library_sort_name">Name</string>
+    <string name="library_sort_playtime">Playtime</string>
+    <string name="library_section_more_games">More Games</string>
+    <string name="playtime_less_than_min">&lt; 1m</string>
+    <string name="playtime_minutes">%1$dm</string>
+    <string name="playtime_hours_minutes">%1$dh %2$dm</string>
     <string name="play_total_minutes">%1$d min</string>
     <string name="play_total_hours">%1$s hr</string>
     <string name="library_section_games">Games</string>
@@ -81,8 +100,6 @@
     <string name="library_tools_need_runtime">Available after runtime install</string>
     <string name="library_never_played">Never played</string>
     <string name="library_open_game">Open %1$s</string>
-    <string name="library_launch_game">Launch %1$s</string>
-    <string name="library_launch_desc">Launch</string>
     <string name="pill_running">Running</string>
     <string name="pill_live">Live</string>
     <string name="pill_following">Following</string>
@@ -148,10 +165,13 @@
     <string name="game_title_fallback">Game</string>
     <string name="game_missing_title">This game is no longer in the library</string>
     <string name="game_missing_detail">It may have been removed elsewhere.</string>
-    <string name="game_overline">Game · %1$s</string>
+    <string name="game_overline">Game</string>
     <string name="game_action_rename">Rename</string>
     <string name="game_btn_settings">Settings</string>
-    <string name="game_btn_settings_count">Settings · %1$d</string>
+    <plurals name="game_btn_settings_count">
+        <item quantity="one">Settings · %1$d override</item>
+        <item quantity="other">Settings · %1$d overrides</item>
+    </plurals>
     <string name="game_profile_label">Active Profile</string>
     <string name="game_profile_res_screen">Screen</string>
     <string name="game_profile_scale_fit">Fit</string>
@@ -164,7 +184,6 @@
     <string name="game_panel_expand">Expand %1$s</string>
     <string name="game_panel_collapse">Collapse %1$s</string>
     <string name="prefix_summary_measuring">Measuring…</string>
-    <string name="prefix_summary_state">%1$s · %2$s</string>
     <string name="game_arch_native">%1$s Native</string>
     <string name="game_arch_fex">%1$s · FEX</string>
     <string name="game_arch_no_fex">%1$s · No FEX</string>
@@ -339,7 +358,6 @@
     <!-- Logs -->
     <string name="logs_title">Logs</string>
     <string name="logs_subtitle">One log per session: Wine output and amphora: SDK records. Last 20 kept.</string>
-    <string name="logs_clear_desc">Clear logs</string>
     <string name="logs_empty_title">No logs yet</string>
     <string name="logs_empty_detail">Session logs appear here after launching a program.</string>
     <string name="logs_privacy_note">Logs live in private app storage; sharing grants read access only to that file.</string>
@@ -364,7 +382,7 @@
     <string name="log_share_chooser">Share log</string>
     <string name="log_share_no_app">No app available to receive files</string>
     <string name="log_read_error">E Cannot read log: %1$s</string>
-    <string name="log_copy_report">Copy diagnostic report</string>
+    <string name="log_btn_report">Report</string>
     <string name="log_report_label">Diagnostic report</string>
 
     <!-- System -->
@@ -376,7 +394,6 @@
     <string name="system_reset_default_prefix_title">Rebuild Built-in Tools Prefix?</string>
     <string name="system_reset_default_prefix_body">Resets the registry and modified files on drive C:; files in C:\\users are preserved. Rebuilding from the template takes a couple of seconds on next launch.</string>
     <string name="system_section_runtime">Runtime</string>
-    <string name="kv_name">Name</string>
     <string name="kv_commit">Commit</string>
     <string name="kv_upstream">Upstream</string>
     <string name="kv_gpu_driver">GPU Driver</string>
@@ -399,6 +416,22 @@
     <string name="system_prefixes_desc">Each game gets its own thin prefix: isolated registry and drive C:. System files symlink into the runtime — only modified files consume storage.</string>
     <string name="readout_prefixes">Prefixes</string>
     <string name="btn_rebuild_default_prefix">Rebuild Built-in Prefix</string>
+    <plurals name="system_prefixes_show_all">
+        <item quantity="one">Show %1$d prefix</item>
+        <item quantity="other">Show all %1$d prefixes</item>
+    </plurals>
+    <string name="system_prefixes_collapse">Show fewer</string>
+    <string name="settings_search_placeholder">Search settings…</string>
+    <string name="settings_search_empty">No settings match \"%1$s\"</string>
+    <string name="settings_inspector_close">Close details</string>
+    <string name="settings_group_all">All</string>
+    <string name="settings_group_modified">Modified</string>
+    <string name="settings_live_session_notice">\"%1$s\" is running — changes apply on next launch</string>
+    <string name="settings_changed_msg">Updated %1$s</string>
+    <string name="btn_undo">Undo</string>
+    <string name="add_game_confirm_title">Add to Library</string>
+    <string name="add_game_name_placeholder">Game title</string>
+    <string name="session_ended_ok_snackbar">\"%1$s\" ended (%2$s)</string>
     <string name="kv_template">Template</string>
     <string name="system_template_pending">Generated by Wine on first launch (~30 seconds)</string>
     <plurals name="count_files">

@@ -40,17 +40,33 @@ class AppGraph(val app: Application) {
 
 val LocalAppGraph = staticCompositionLocalOf<AppGraph> { error("no AppGraph") }
 
-/** One-line notices for the snackbar. */
+/** One-line notices for the snackbar, with an optional action (Undo, Log). */
 class Messages {
     private val flow = MutableSharedFlow<Message>(extraBufferCapacity = 8)
     val events: SharedFlow<Message> = flow.asSharedFlow()
+    private val dismissFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 4)
+    val dismissals: SharedFlow<Unit> = dismissFlow.asSharedFlow()
 
-    fun show(text: String, tone: Message.Tone = Message.Tone.Info) {
-        flow.tryEmit(Message(text, tone))
+    fun show(
+        text: String,
+        tone: Message.Tone = Message.Tone.Info,
+        actionLabel: String? = null,
+        onAction: (() -> Unit)? = null,
+    ) {
+        flow.tryEmit(Message(text, tone, actionLabel, onAction))
+    }
+
+    fun dismiss() {
+        dismissFlow.tryEmit(Unit)
     }
 }
 
-data class Message(val text: String, val tone: Tone) {
+data class Message(
+    val text: String,
+    val tone: Tone,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+) {
     enum class Tone { Info, Ok, Warn, Error }
 }
 

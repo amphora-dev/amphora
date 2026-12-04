@@ -25,9 +25,11 @@ import app.amphora.LocalAppGraph
 import app.amphora.R
 import app.amphora.shell.ConfirmDialog
 import app.amphora.shell.Screen
+import app.amphora.ui.components.AmphoraButton
+import app.amphora.ui.components.ButtonKind
+import app.amphora.ui.components.ButtonSize
 import app.amphora.ui.components.EmptyState
 import app.amphora.ui.components.Hairline
-import app.amphora.ui.components.IconAction
 import app.amphora.ui.components.IconTile
 import app.amphora.ui.components.ListRow
 import app.amphora.ui.components.Panel
@@ -44,6 +46,7 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
     val graph = LocalAppGraph.current
     val model = viewModel { LogsViewModel(graph) }
     val logs by model.logs.collectAsStateWithLifecycle()
+    val games by model.games.collectAsStateWithLifecycle()
     val liveId by model.liveId.collectAsStateWithLifecycle()
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     LifecycleResumeEffect(model) {
@@ -57,11 +60,14 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
         subtitle = stringResource(R.string.logs_subtitle),
         onBack = onBack,
         actions = {
-            if (!logs.isNullOrEmpty()) {
-                IconAction(Icons.Outlined.DeleteSweep, stringResource(R.string.logs_clear_desc), {
-                    confirmClear = true
-                })
-            }
+            AmphoraButton(
+                stringResource(R.string.btn_clear),
+                { confirmClear = true },
+                kind = ButtonKind.Danger,
+                size = ButtonSize.Compact,
+                icon = Icons.Outlined.DeleteSweep,
+                enabled = !logs.isNullOrEmpty(),
+            )
         },
     ) {
         val list = logs ?: return@Screen
@@ -78,7 +84,7 @@ fun LogsScreen(onBack: () -> Unit, onOpen: (String) -> Unit) {
                     if (index > 0) Hairline()
                     val name = SessionName.parse(log.id)
                     ListRow(
-                        title = name.name,
+                        title = name.displayTitle(games),
                         detail = listOfNotNull(
                             name.startedAt?.format(stamp),
                             Formats.bytes(log.bytes),

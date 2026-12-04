@@ -6,11 +6,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -50,6 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,7 +67,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.amphora.LocalAppGraph
 import app.amphora.R
-import app.amphora.library.rememberGameIcon
+import app.amphora.library.GameArtwork
+import app.amphora.library.HeroSpecColumn
+import app.amphora.library.rememberGameArtwork
 import app.amphora.sdk.container.PrefixInfo
 import app.amphora.sdk.engine.Component
 import app.amphora.sdk.library.Game
@@ -79,15 +89,17 @@ import app.amphora.ui.components.ButtonKind
 import app.amphora.ui.components.ButtonSize
 import app.amphora.ui.components.EmptyState
 import app.amphora.ui.components.GameCover
+import app.amphora.ui.components.GameCoverBackdrop
 import app.amphora.ui.components.Hairline
-import app.amphora.ui.components.IconAction
 import app.amphora.ui.components.KeyValueRow
 import app.amphora.ui.components.Panel
 import app.amphora.ui.components.ProgressTrack
 import app.amphora.ui.components.Readout
 import app.amphora.ui.components.SectionHeader
+import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.StatusPill
 import app.amphora.ui.components.Tone
+import app.amphora.ui.components.defaultCoverPalette
 import app.amphora.ui.format.Formats
 import app.amphora.ui.format.formatAgo
 import app.amphora.ui.theme.Amphora
@@ -157,126 +169,155 @@ private fun GameContent(
     var prefixDanger by rememberSaveable { mutableStateOf<PrefixDanger?>(null) }
 
     val configLabel = stringResource(R.string.config_title)
-    Screen(
-        title = game.title,
-        overline = stringResource(R.string.game_overline, game.arch.label),
-        onBack = onBack,
-        actions = {
-            IconAction(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.game_action_rename), {
-                renaming = true
-            })
-        },
-    ) { layout ->
-        item(key = "hero") {
-            Hero(
-                game = game,
-                session = session,
-                ready = ready,
-                overrideCount = overrideCount,
-                layout = layout,
-                model = model,
-                onOpenSettings = onOpenSettings,
-                onOpenLog = onOpenLog,
+    val artwork = rememberGameArtwork(game)
+    val ambientColor = remember(game.id, artwork.palette) {
+        (artwork.palette ?: defaultCoverPalette(game.id)).from
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // Same static 6% top ambient wash as Library for visual continuity.
+        Canvas(Modifier.fillMaxWidth().height(340.dp)) {
+            drawRect(
+                Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0.0f to ambientColor.copy(alpha = 0.07f),
+                        0.55f to ambientColor.copy(alpha = 0.03f),
+                        1.0f to Color.Transparent,
+                    ),
+                    center = Offset(size.width * 0.28f, 0f),
+                    radius = size.maxDimension * 0.85f,
+                ),
             )
         }
-
-        if (resolvedSettings != null) {
-            item(key = "profile") {
-                ActiveProfileStrip(
-                    resolved = resolvedSettings!!,
-                    onClick = onOpenSettings,
+        Screen(
+            title = game.title,
+            overline = stringResource(R.string.game_overline),
+            onBack = onBack,
+            actions = {
+                AmphoraButton(
+                    stringResource(R.string.game_action_rename),
+                    { renaming = true },
+                    kind = ButtonKind.Secondary,
+                    size = ButtonSize.Compact,
+                    icon = Icons.Outlined.DriveFileRenameOutline,
+                )
+            },
+        ) { layout ->
+            item(key = "hero") {
+                Hero(
+                    game = game,
+                    artwork = artwork,
+                    resolved = resolvedSettings,
+                    prefix = prefix,
+                    session = session,
+                    ready = ready,
+                    overrideCount = overrideCount,
+                    layout = layout,
+                    model = model,
+                    onOpenSettings = onOpenSettings,
+                    onOpenLog = onOpenLog,
                 )
             }
-        }
 
-        val warnings = (preview as? PreviewState.Ready)?.preview?.warnings.orEmpty()
-        if (warnings.isNotEmpty()) {
-            item(key = "warnings") { Warnings(warnings) }
-        }
+            if (!layout.wide && resolvedSettings != null) {
+                item(key = "profile") {
+                    ActiveProfileStrip(
+                        resolved = resolvedSettings!!,
+                        onClick = onOpenSettings,
+                    )
+                }
+            }
 
-        if (layout.wide) {
-            item(key = "file-prefix-row") {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    FilePanel(game, onRefresh = model::refresh, modifier = Modifier.weight(1f))
+            val warnings = (preview as? PreviewState.Ready)?.preview?.warnings.orEmpty()
+            if (warnings.isNotEmpty()) {
+                item(key = "warnings") { Warnings(warnings) }
+            }
+
+            if (layout.wide) {
+                item(key = "file-prefix-row") {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        FilePanel(game, onRefresh = model::refresh, modifier = Modifier.weight(1f))
+                        PrefixPanel(
+                            game = game,
+                            info = prefix,
+                            idle = session is SessionState.Idle,
+                            onReset = { prefixDanger = PrefixDanger.Reset },
+                            onDelete = { prefixDanger = PrefixDanger.Delete },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else {
+                item(key = "file") { FilePanel(game, onRefresh = model::refresh) }
+                item(key = "prefix") {
                     PrefixPanel(
                         game = game,
                         info = prefix,
                         idle = session is SessionState.Idle,
                         onReset = { prefixDanger = PrefixDanger.Reset },
                         onDelete = { prefixDanger = PrefixDanger.Delete },
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }
-        } else {
-            item(key = "file") { FilePanel(game, onRefresh = model::refresh) }
-            item(key = "prefix") {
-                PrefixPanel(
-                    game = game,
-                    info = prefix,
-                    idle = session is SessionState.Idle,
-                    onReset = { prefixDanger = PrefixDanger.Reset },
-                    onDelete = { prefixDanger = PrefixDanger.Delete },
-                )
-            }
-        }
 
-        item(key = "config") {
-            when (val p = preview) {
-                is PreviewState.Ready -> EffectiveConfigPanel(game.title, p.preview, onCopy = { copy(configLabel, it) })
-                PreviewState.Computing ->
-                    Panel(Modifier.fillMaxWidth()) {
-                        SectionHeader(configLabel, tag = "Effective config")
-                        ProgressTrack(null, ticks = false, height = 4.dp)
-                    }
-                PreviewState.NoRuntime ->
-                    Panel(Modifier.fillMaxWidth()) {
-                        SectionHeader(configLabel, tag = "Effective config")
-                        Text(
-                            stringResource(R.string.config_no_runtime),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Amphora.colors.textMuted,
-                        )
-                    }
-                is PreviewState.Failed ->
-                    Panel(Modifier.fillMaxWidth(), border = Amphora.colors.danger.copy(alpha = 0.3f)) {
-                        SectionHeader(configLabel, tag = "Effective config")
-                        Text(
-                            stringResource(R.string.config_failed, p.message),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Amphora.colors.danger,
-                        )
-                    }
+            item(key = "config") {
+                when (val p = preview) {
+                    is PreviewState.Ready ->
+                        EffectiveConfigPanel(game.title, p.preview, onCopy = { copy(configLabel, it) })
+                    PreviewState.Computing ->
+                        Panel(Modifier.fillMaxWidth()) {
+                            SectionHeader(configLabel, tag = "Effective config")
+                            ProgressTrack(null, ticks = false, height = 4.dp)
+                        }
+                    PreviewState.NoRuntime ->
+                        Panel(Modifier.fillMaxWidth()) {
+                            SectionHeader(configLabel, tag = "Effective config")
+                            Text(
+                                stringResource(R.string.config_no_runtime),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Amphora.colors.textMuted,
+                            )
+                        }
+                    is PreviewState.Failed ->
+                        Panel(Modifier.fillMaxWidth(), border = Amphora.colors.danger.copy(alpha = 0.3f)) {
+                            SectionHeader(configLabel, tag = "Effective config")
+                            Text(
+                                stringResource(R.string.config_failed, p.message),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Amphora.colors.danger,
+                            )
+                        }
+                }
             }
-        }
 
-        item(key = "danger") {
-            Panel(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.game_remove_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Amphora.colors.text,
-                        )
-                        Text(
-                            stringResource(R.string.game_remove_detail),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Amphora.colors.textMuted,
+            item(key = "danger") {
+                Panel(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.game_remove_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Amphora.colors.text,
+                            )
+                            Text(
+                                stringResource(R.string.game_remove_detail),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Amphora.colors.textMuted,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        AmphoraButton(
+                            stringResource(R.string.btn_remove),
+                            { confirmRemove = true },
+                            kind = ButtonKind.Danger,
+                            icon = Icons.Outlined.DeleteOutline,
+                            enabled = session is SessionState.Idle,
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
-                    AmphoraButton(
-                        stringResource(R.string.btn_remove),
-                        { confirmRemove = true },
-                        kind = ButtonKind.Danger,
-                        icon = Icons.Outlined.DeleteOutline,
-                        enabled = session is SessionState.Idle,
-                    )
                 }
             }
         }
@@ -332,6 +373,9 @@ private enum class PrefixDanger { Reset, Delete }
 @Composable
 private fun Hero(
     game: Game,
+    artwork: GameArtwork,
+    resolved: ResolvedSettings?,
+    prefix: PrefixInfo?,
     session: SessionState,
     ready: Boolean,
     overrideCount: Int,
@@ -340,68 +384,113 @@ private fun Hero(
     onOpenSettings: () -> Unit,
     onOpenLog: (String) -> Unit,
 ) {
+    val colors = Amphora.colors
     val gate = rememberLaunchGate()
     val now by rememberNow(periodMillis = 1_000)
     val live = (session as? SessionState.Live)?.session
     val mine = live?.takeIf { it.gameId == game.id }
-    val graph = LocalAppGraph.current
-    val canTranslate = remember(graph) { Component.Fex in graph.sdk.recipe.components }
-    val icon = rememberGameIcon(game)
+    val shape = MaterialTheme.shapes.large
 
-    Column {
-        Row {
-            GameCover(
-                seed = game.id,
-                title = game.title,
-                label = game.arch.label,
-                icon = icon,
-                modifier = Modifier.width(if (layout.wide) 200.dp else 116.dp),
-            )
-            Spacer(Modifier.width(if (layout.wide) 28.dp else 16.dp))
-            Column(Modifier.weight(1f)) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    when {
-                        mine != null -> StatusPill(stringResource(R.string.pill_running), Tone.Ok, pulse = true)
-                        game.arch.native -> StatusPill(
-                            stringResource(R.string.game_arch_native, game.arch.label),
-                            Tone.Ok,
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .then(if (layout.wide) Modifier.height(296.dp) else Modifier)
+            .clip(shape)
+            .background(colors.surface)
+            .border(1.dp, colors.hairlineStrong, shape),
+    ) {
+        GameCoverBackdrop(seed = game.id, palette = artwork.palette, modifier = Modifier.matchParentSize())
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (layout.wide) Modifier.fillMaxHeight() else Modifier)
+                .padding(if (layout.wide) 22.dp else 16.dp),
+        ) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (layout.wide) Modifier.fillMaxHeight() else Modifier),
+                horizontalArrangement = Arrangement.spacedBy(if (layout.wide) 26.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                GameCover(
+                    seed = game.id,
+                    title = game.title,
+                    icon = artwork.icon,
+                    cover = artwork.cover,
+                    palette = artwork.palette,
+                    modifier = if (layout.wide) Modifier.fillMaxHeight() else Modifier.width(104.dp),
+                )
+                Column(Modifier.weight(1f).then(if (layout.wide) Modifier.fillMaxHeight() else Modifier)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (mine != null) {
+                            StatusDot(Tone.Ok, pulse = true, size = 6.dp)
+                        }
+                        Text(
+                            stringResource(
+                                when {
+                                    mine != null -> R.string.pill_running
+                                    game.lastPlayedAt != null -> R.string.library_hero_recent
+                                    else -> R.string.library_hero_ready
+                                },
+                            ).uppercase(),
+                            style = Amphora.type.overline,
+                            color = if (mine != null) colors.ok else colors.textMuted,
                         )
-                        canTranslate -> StatusPill(stringResource(R.string.game_arch_fex, game.arch.label), Tone.Info)
-                        else -> StatusPill(stringResource(R.string.game_arch_no_fex, game.arch.label), Tone.Warn)
                     }
-                }
-                Spacer(Modifier.height(14.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(28.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Readout(stringResource(R.string.game_readout_playtime), Formats.clock(game.playSeconds))
-                    Readout(
-                        stringResource(R.string.game_readout_last),
-                        game.lastPlayedAt?.let { formatAgo(it, now) } ?: "—",
-                    )
-                    if (mine != null) {
+                    Spacer(Modifier.height(14.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Readout(stringResource(R.string.game_readout_playtime), formatPlaytime(game.playSeconds))
                         Readout(
-                            stringResource(R.string.game_readout_current),
-                            Formats.clock((now - mine.startedAt) / 1000),
-                            tone = Tone.Ok,
+                            stringResource(R.string.game_readout_last),
+                            game.lastPlayedAt?.let { formatAgo(it, now) } ?: "—",
                         )
+                        if (mine != null) {
+                            Readout(
+                                stringResource(R.string.game_readout_current),
+                                Formats.clock((now - mine.startedAt) / 1000),
+                                tone = Tone.Ok,
+                            )
+                        }
                     }
-                    if (layout.wide) Readout(stringResource(R.string.game_readout_size), Formats.bytes(game.exeSize))
+                    if (layout.wide) {
+                        Spacer(Modifier.weight(1f))
+                        Spacer(Modifier.height(16.dp))
+                        Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
+                    }
                 }
                 if (layout.wide) {
-                    Spacer(Modifier.height(22.dp))
-                    Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
+                    HeroSpecColumn(
+                        game = game,
+                        resolved = resolved,
+                        prefix = prefix,
+                        onClick = onOpenSettings,
+                        modifier = Modifier.width(256.dp).fillMaxHeight(),
+                    )
                 }
             }
+            if (!layout.wide) {
+                Spacer(Modifier.height(16.dp))
+                Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
+            }
         }
-        if (!layout.wide) {
-            Spacer(Modifier.height(16.dp))
-            Actions(game, session, ready, overrideCount, gate::request, model, onOpenSettings, onOpenLog)
-        }
+    }
+}
+
+@Composable
+private fun formatPlaytime(seconds: Long): String {
+    if (seconds <= 0L) return "—"
+    val mins = seconds / 60L
+    return when {
+        mins < 1L -> stringResource(R.string.playtime_less_than_min)
+        mins < 60L -> stringResource(R.string.playtime_minutes, mins)
+        else -> stringResource(R.string.playtime_hours_minutes, mins / 60L, mins % 60L)
     }
 }
 
@@ -421,22 +510,28 @@ private fun Actions(
     val live = (session as? SessionState.Live)?.session
     val settingsLabel =
         if (overrideCount > 0) {
-            stringResource(R.string.game_btn_settings_count, overrideCount)
+            pluralStringResource(R.plurals.game_btn_settings_count, overrideCount, overrideCount)
         } else {
             stringResource(R.string.game_btn_settings)
         }
     if (live != null && live.gameId == game.id) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             AmphoraButton(
                 stringResource(R.string.game_btn_resume),
                 model::resume,
                 kind = ButtonKind.Primary,
+                size = ButtonSize.Large,
                 icon = Icons.Outlined.PlayArrow,
             )
             AmphoraButton(
                 settingsLabel,
                 onOpenSettings,
                 kind = ButtonKind.Secondary,
+                size = ButtonSize.Large,
                 icon = Icons.Outlined.Tune,
             )
             AmphoraButton(
@@ -449,11 +544,16 @@ private fun Actions(
         }
         return
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         AmphoraButton(
             stringResource(R.string.game_btn_play),
             { launch(LaunchTarget.Play(game)) },
             kind = ButtonKind.Primary,
+            size = ButtonSize.Large,
             icon = Icons.Outlined.PlayArrow,
             enabled = ready && session is SessionState.Idle,
         )
@@ -461,6 +561,7 @@ private fun Actions(
             settingsLabel,
             onOpenSettings,
             kind = ButtonKind.Secondary,
+            size = ButtonSize.Large,
             icon = Icons.Outlined.Tune,
         )
     }
@@ -683,17 +784,8 @@ private fun PrefixPanel(
     val shared = game.prefixId != game.id
     val summary = when {
         info == null -> stringResource(R.string.prefix_summary_measuring)
-        info.stale -> stringResource(
-            R.string.prefix_summary_state,
-            stringResource(R.string.pill_rebuild),
-            Formats.bytes(info.bytes),
-        )
-        info.initialized -> stringResource(
-            R.string.prefix_summary_state,
-            stringResource(R.string.pill_ready),
-            Formats.bytes(info.bytes),
-        )
-        else -> stringResource(R.string.pill_not_created)
+        info.stale || info.initialized -> Formats.bytes(info.bytes)
+        else -> ""
     }
     CollapsibleDetailPanel(
         title = stringResource(R.string.game_section_prefix),

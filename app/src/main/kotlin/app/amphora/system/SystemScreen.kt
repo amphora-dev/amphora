@@ -120,14 +120,14 @@ fun SystemScreen(onOpenLogs: () -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         runtimePanel()
-                        prefixPanel()
                         logsPanel()
+                        languagePanel()
+                        aboutPanel()
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         devicePanel()
                         storagePanel()
-                        languagePanel()
-                        aboutPanel()
+                        prefixPanel()
                     }
                 }
             }
@@ -174,6 +174,16 @@ fun SystemScreen(onOpenLogs: () -> Unit) {
     }
 }
 
+private fun formatComponentVersion(version: String, commit: String): String {
+    val short = Formats.shortHash(commit)
+    val prefix = short.take(7)
+    return if (prefix.isNotEmpty() && version.contains(prefix, ignoreCase = true)) {
+        version
+    } else {
+        "$version · $short"
+    }
+}
+
 private enum class Danger { Uninstall, ResetPrefix, ClearLogs }
 
 @Composable
@@ -201,13 +211,12 @@ private fun RuntimeReady(
             Readout(stringResource(R.string.game_readout_size), Formats.bytes(manifest.bytes))
         }
         Spacer(Modifier.height(12.dp))
-        KeyValueRow(stringResource(R.string.kv_name), manifest.name)
         KeyValueRow(stringResource(R.string.kv_commit), Formats.shortHash(manifest.wine.commit))
         KeyValueRow(stringResource(R.string.kv_upstream), manifest.wine.upstreamTag)
-        KeyValueRow(stringResource(R.string.game_kv_arch), manifest.wine.archs.joinToString(" "))
-        manifest.fex?.let { KeyValueRow("FEX", "${it.version} · ${Formats.shortHash(it.commit)}") }
-        manifest.dxvk?.let { KeyValueRow("DXVK", "${it.version} · ${Formats.shortHash(it.commit)}") }
-        manifest.vkd3d?.let { KeyValueRow("vkd3d-proton", "${it.version} · ${Formats.shortHash(it.commit)}") }
+        KeyValueRow(stringResource(R.string.game_kv_arch), manifest.wine.archs.joinToString(" · "))
+        manifest.fex?.let { KeyValueRow("FEX", formatComponentVersion(it.version, it.commit)) }
+        manifest.dxvk?.let { KeyValueRow("DXVK", formatComponentVersion(it.version, it.commit)) }
+        manifest.vkd3d?.let { KeyValueRow("vkd3d-proton", formatComponentVersion(it.version, it.commit)) }
         manifest.mesa?.let { KeyValueRow(stringResource(R.string.kv_gpu_driver), "Turnip · Mesa ${it.version}") }
         manifest.media?.let {
             KeyValueRow(
@@ -319,7 +328,7 @@ private fun DevicePanel(device: Load<DeviceInfo>) {
                 info.soc?.let { KeyValueRow("SoC", it) }
                 KeyValueRow(stringResource(R.string.kv_renderer), info.gpu ?: stringResource(R.string.value_unknown))
                 KeyValueRow("Android", "${info.android} · API ${info.sdk}")
-                KeyValueRow(stringResource(R.string.kv_kernel), info.kernel)
+                KeyValueRow(stringResource(R.string.kv_kernel), info.kernel.substringBefore('-').substringBefore(' '))
                 KeyValueRow(stringResource(R.string.kv_page_size), Formats.bytes(info.pageSize))
                 KeyValueRow(
                     stringResource(R.string.kv_storage),
@@ -376,9 +385,35 @@ private fun PrefixPanel(prefixes: Load<PrefixOverview>, games: List<Game>, idle:
                 Spacer(Modifier.height(12.dp))
                 TemplateRows(template)
                 if (overview.prefixes.isNotEmpty()) {
+                    var showAllPrefixes by rememberSaveable { mutableStateOf(false) }
+                    val maxPreview = 5
+                    val shownPrefixes =
+                        if (showAllPrefixes || overview.prefixes.size <= maxPreview) {
+                            overview.prefixes
+                        } else {
+                            overview.prefixes.take(maxPreview)
+                        }
                     Spacer(Modifier.height(6.dp))
                     Hairline()
-                    overview.prefixes.forEach { info -> PrefixRow(info, games) }
+                    shownPrefixes.forEach { info -> PrefixRow(info, games) }
+                    if (overview.prefixes.size > maxPreview) {
+                        Spacer(Modifier.height(6.dp))
+                        AmphoraButton(
+                            text =
+                            if (showAllPrefixes) {
+                                stringResource(R.string.system_prefixes_collapse)
+                            } else {
+                                pluralStringResource(
+                                    R.plurals.system_prefixes_show_all,
+                                    overview.prefixes.size,
+                                    overview.prefixes.size,
+                                )
+                            },
+                            onClick = { showAllPrefixes = !showAllPrefixes },
+                            kind = ButtonKind.Ghost,
+                            size = ButtonSize.Compact,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
                 AmphoraButton(
@@ -436,8 +471,8 @@ private fun PrefixRow(info: PrefixInfo, games: List<Game>) {
     val stats =
         if (info.initialized) {
             val filesText = pluralStringResource(R.plurals.count_files, info.files, info.files)
-            val linksText = pluralStringResource(R.plurals.count_links, info.links, info.links)
-            " · ${Formats.bytes(info.bytes)} · $filesText · $linksText"
+            val bytesText = Formats.bytes(info.bytes).replace(' ', '\u00A0')
+            " · $bytesText · $filesText"
         } else {
             ""
         }
@@ -445,7 +480,10 @@ private fun PrefixRow(info: PrefixInfo, games: List<Game>) {
         buildString {
             append(info.id)
             append(stats)
-            if (info.userdataFiles > 0) append(" · users ${Formats.bytes(info.userdataBytes)}")
+            if (info.userdataFiles > 0) {
+                val usersText = Formats.bytes(info.userdataBytes).replace(' ', '\u00A0')
+                append(" · users\u00A0$usersText")
+            }
         }
     ListRow(
         title,
@@ -520,7 +558,7 @@ private fun LogsPanel(logs: Load<List<LogFile>>, onOpen: () -> Unit, onClear: ()
             AmphoraButton(
                 stringResource(R.string.btn_clear),
                 onClear,
-                kind = ButtonKind.Ghost,
+                kind = ButtonKind.Danger,
                 size = ButtonSize.Regular,
                 enabled = list.isNotEmpty(),
             )

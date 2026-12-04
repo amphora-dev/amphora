@@ -3,6 +3,7 @@ package app.amphora.library
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,39 +13,61 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import app.amphora.LocalAppGraph
 import app.amphora.sdk.library.Game
+import app.amphora.ui.components.CoverPalette
+import app.amphora.ui.components.extractCoverPalette
+import app.amphora.ui.components.loadLocalCoverBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** In-memory cache of decoded game icons, keyed by game id + exe fingerprint. */
-private object GameIconCache {
-    private val bitmaps = LruCache<String, ImageBitmap>(64)
+/** Decoded artwork & matte palette cached per game. */
+@Immutable
+data class GameArtwork(
+    val icon: ImageBitmap? = null,
+    val cover: ImageBitmap? = null,
+    val palette: CoverPalette? = null,
+)
+
+/** In-memory cache of decoded game artwork + extracted palettes, keyed by game id + exe fingerprint. */
+private object GameArtworkCache {
+    private val entries = LruCache<String, GameArtwork>(64)
 
     fun key(game: Game): String = "${game.id}:${game.exeSha256}"
 
-    fun get(game: Game): ImageBitmap? = bitmaps.get(key(game))
+    fun get(game: Game): GameArtwork? = entries.get(key(game))
 
-    fun put(game: Game, bitmap: ImageBitmap) {
-        bitmaps.put(key(game), bitmap)
+    fun put(game: Game, artwork: GameArtwork) {
+        entries.put(key(game), artwork)
     }
 }
 
-/** Loads [game]'s cached or extracted PE icon off the main thread and remembers it in memory. */
+/**
+ * Loads [game]'s cached/extracted PE icon, optional local `cover`/`poster` image,
+ * and icon-harmonized matte [CoverPalette] off the main thread.
+ */
 @Composable
-fun rememberGameIcon(game: Game): ImageBitmap? {
+fun rememberGameArtwork(game: Game): GameArtwork {
     val graph = LocalAppGraph.current
-    val cacheKey = remember(game.id, game.exeSha256) { GameIconCache.key(game) }
-    var icon by remember(cacheKey) { mutableStateOf(GameIconCache.get(game)) }
+    val cacheKey = remember(game.id, game.exeSha256) { GameArtworkCache.key(game) }
+    var artwork by remember(cacheKey) { mutableStateOf(GameArtworkCache.get(game)) }
 
     LaunchedEffect(cacheKey) {
-        if (icon != null) return@LaunchedEffect
-        val decoded = withContext(Dispatchers.IO) {
-            val file = graph.sdk.library.ensureIcon(game) ?: return@withContext null
-            BitmapFactory.decodeFile(file.path)?.asImageBitmap()
+        if (artwork != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            val iconBitmap = graph.sdk.library.ensureIcon(game)?.let { BitmapFactory.decodeFile(it.path) }
+            val coverBitmap = loadLocalCoverBitmap(game.exePath)
+            val palette = (coverBitmap ?: iconBitmap)?.let(::extractCoverPalette)
+            GameArtwork(
+                icon = iconBitmap?.asImageBitmap(),
+                cover = coverBitmap?.asImageBitmap(),
+                palette = palette,
+            )
         }
-        if (decoded != null) {
-            GameIconCache.put(game, decoded)
-            icon = decoded
-        }
+        GameArtworkCache.put(game, loaded)
+        artwork = loaded
     }
-    return icon
+    return artwork ?: GameArtwork()
 }
+
+/** Convenience accessor when only the PE icon is needed. */
+@Composable
+fun rememberGameIcon(game: Game): ImageBitmap? = rememberGameArtwork(game).icon

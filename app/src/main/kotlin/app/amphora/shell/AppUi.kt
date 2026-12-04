@@ -2,6 +2,9 @@ package app.amphora.shell
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -41,11 +45,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -54,8 +60,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
@@ -92,11 +103,14 @@ import app.amphora.sdk.engine.RuntimeState
 import app.amphora.sdk.session.SessionState
 import app.amphora.settings.SettingsScreen
 import app.amphora.system.SystemScreen
+import app.amphora.ui.components.AmphoraHaptics
 import app.amphora.ui.components.AmphoraMark
 import app.amphora.ui.components.Backdrop
 import app.amphora.ui.components.StatusDot
 import app.amphora.ui.components.Tone
 import app.amphora.ui.theme.Amphora
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 private enum class Tab(@get:StringRes val labelRes: Int, val icon: ImageVector, val graph: Any) {
     Library(R.string.tab_library, Icons.Outlined.SportsEsports, LibraryGraph),
@@ -120,8 +134,19 @@ fun AmphoraAppUi() {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(graph) {
+        launch {
+            graph.messages.dismissals.collect {
+                snackbar.currentSnackbarData?.dismiss()
+            }
+        }
         graph.messages.events.collect { message ->
-            snackbar.showSnackbar(ToneVisuals(message))
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                val result = snackbar.showSnackbar(ToneVisuals(message))
+                if (result == SnackbarResult.ActionPerformed) {
+                    message.onAction?.invoke()
+                }
+            }
         }
     }
 
@@ -135,7 +160,13 @@ fun AmphoraAppUi() {
 
     val messages: @Composable (Modifier) -> Unit = { modifier ->
         SnackbarHost(snackbar, modifier) { data ->
-            MessageBar(data.visuals.message, (data.visuals as? ToneVisuals)?.tone ?: Message.Tone.Info)
+            val visuals = data.visuals as? ToneVisuals
+            MessageBar(
+                text = data.visuals.message,
+                tone = visuals?.tone ?: Message.Tone.Info,
+                actionLabel = data.visuals.actionLabel,
+                onAction = { data.performAction() },
+            )
         }
     }
     Backdrop(Modifier.fillMaxSize()) {
@@ -243,6 +274,24 @@ private fun AppNavHost(nav: NavHostController) {
 @Composable
 private fun Rail(selected: Tab, onSelect: (Tab) -> Unit) {
     val colors = Amphora.colors
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val itemTops = remember { mutableStateMapOf<Tab, Float>() }
+    val targetTop = itemTops[selected]
+    val indicatorTop = remember { Animatable(0f) }
+    var railPositioned by remember { mutableStateOf(false) }
+    LaunchedEffect(targetTop) {
+        val top = targetTop ?: return@LaunchedEffect
+        if (!railPositioned) {
+            indicatorTop.snapTo(top)
+            railPositioned = true
+        } else {
+            indicatorTop.animateTo(
+                top,
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 600f),
+            )
+        }
+    }
     Column(
         Modifier
             .fillMaxHeight()
@@ -253,8 +302,36 @@ private fun Rail(selected: Tab, onSelect: (Tab) -> Unit) {
     ) {
         AmphoraMark(Modifier.width(22.dp))
         Spacer(Modifier.height(28.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Tab.entries.forEach { tab -> RailItem(tab, tab == selected) { onSelect(tab) } }
+        Box(contentAlignment = Alignment.TopCenter) {
+            if (railPositioned) {
+                // Critically damped indicator pill behind the active tab icon.
+                Box(
+                    Modifier
+                        .offset { IntOffset(0, (indicatorTop.value + with(density) { 8.dp.toPx() }).roundToInt()) }
+                        .size(width = 52.dp, height = 30.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(colors.accentSoft)
+                        .border(1.dp, colors.accent.copy(alpha = 0.30f), RoundedCornerShape(50)),
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Tab.entries.forEach { tab ->
+                    RailItem(
+                        tab = tab,
+                        selected = tab == selected,
+                        drawOwnPill = false,
+                        modifier = Modifier.onGloballyPositioned { coords ->
+                            itemTops[tab] = coords.positionInParent().y
+                        },
+                    ) {
+                        if (tab != selected) AmphoraHaptics.tick(view)
+                        onSelect(tab)
+                    }
+                }
+            }
         }
         Spacer(Modifier.weight(1f))
         StatusLights(onOpenSystem = { onSelect(Tab.System) })
@@ -268,10 +345,16 @@ private fun Rail(selected: Tab, onSelect: (Tab) -> Unit) {
 }
 
 @Composable
-private fun RailItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
+private fun RailItem(
+    tab: Tab,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    drawOwnPill: Boolean = true,
+    onClick: () -> Unit,
+) {
     val colors = Amphora.colors
     val pillBg by animateColorAsState(
-        targetValue = if (selected) colors.accentSoft else colors.canvas.copy(alpha = 0f),
+        targetValue = if (selected && drawOwnPill) colors.accentSoft else colors.canvas.copy(alpha = 0f),
         label = "railPillBg",
     )
     val iconTint by animateColorAsState(
@@ -283,7 +366,7 @@ private fun RailItem(tab: Tab, selected: Boolean, onClick: () -> Unit) {
         label = "railLabelColor",
     )
     Column(
-        Modifier
+        modifier
             .width(76.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(role = Role.Tab, onClick = onClick)
@@ -380,15 +463,20 @@ private fun StatusLights(onOpenSystem: () -> Unit) {
 private class ToneVisuals(message: Message) : SnackbarVisuals {
     val tone: Message.Tone = message.tone
     override val message: String = message.text
-    override val actionLabel: String? = null
+    override val actionLabel: String? = message.actionLabel
     override val withDismissAction: Boolean = false
     override val duration: SnackbarDuration =
-        if (message.tone == Message.Tone.Error) SnackbarDuration.Long else SnackbarDuration.Short
+        when {
+            message.tone == Message.Tone.Error -> SnackbarDuration.Long
+            message.actionLabel != null -> SnackbarDuration.Long
+            else -> SnackbarDuration.Short
+        }
 }
 
 @Composable
-private fun MessageBar(text: String, tone: Message.Tone) {
+private fun MessageBar(text: String, tone: Message.Tone, actionLabel: String? = null, onAction: () -> Unit = {}) {
     val colors = Amphora.colors
+    val view = LocalView.current
     val accent =
         when (tone) {
             Message.Tone.Info -> colors.info
@@ -399,15 +487,37 @@ private fun MessageBar(text: String, tone: Message.Tone) {
     Row(
         Modifier
             .padding(horizontal = 16.dp)
-            .widthIn(max = 560.dp)
+            .widthIn(max = 580.dp)
             .clip(MaterialTheme.shapes.medium)
             .background(colors.surfaceRaised)
             .border(1.dp, colors.hairlineStrong, MaterialTheme.shapes.medium)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(width = 3.dp, height = 18.dp).clip(RoundedCornerShape(2.dp)).background(accent))
         Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = colors.text)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.text,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (actionLabel != null) {
+            Spacer(Modifier.width(14.dp))
+            Text(
+                actionLabel,
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.accent,
+                modifier = Modifier
+                    .clip(MaterialTheme.shapes.small)
+                    .background(colors.accentSoft)
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), MaterialTheme.shapes.small)
+                    .clickable(role = Role.Button) {
+                        AmphoraHaptics.tick(view)
+                        onAction()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
     }
 }
